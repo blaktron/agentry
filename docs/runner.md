@@ -172,7 +172,8 @@ One QuickAgent, one job, one container tree, then gone.
 | `--file PATH` | provide a file or directory to the run, read-only under `/inputs` (repeatable; basename-rooted; duplicate basenames refused); it is checked for malware and turned into text before the agent starts ([running with files](#running-with-files)) |
 | `--knowledge DIR` | attach a knowledge pack read-only at `/knowledge/<name>`, searched with the knowledge tools (repeatable; [below](#knowledge-packs)) |
 | `--voice` / `--no-voice` | attach the [Writing Voice](#a-writing-voice) kept on this computer to this run, or leave it off; with neither, the voice's own flag decides (`agentry voice attach on\|off`) |
-| `--report-theme NAME` | the [report design](#the-report-design) this run's PDFs take, for this run alone: `plain`, `formal`, `brief`, `technical` or `letter` (default: the signed-in account's, else `report.theme` in the CLI's config, else `plain`); any other name refuses the run (exit 2) |
+| `--report-theme NAME` | the built-in theme of the [report design](#the-report-design) this run's PDFs take, for this run alone: `plain`, `classic`, `modern`, `editorial`, `technical`, `boardroom`, `studio`, `field`, `civic` or `lumen`; any other name refuses the run (exit 2). Without it or `--report-design`, the design is chosen in [this order](#the-report-design) |
+| `--report-design NAME\|ID\|FILE` | the report design this run's PDFs take, for this run alone, instead of `--report-theme` (giving both refuses the run, exit 2): the name or id of a design of the signed-in account's library (a name needs a sign-in), or a FILE holding a design document (`"agentryTheme": 3`). A value with a path separator, a `.json` extension or the name of an existing file is a file |
 | `--voice-file FILE` | attach the `VOICE.md` in FILE instead of the one kept here: a regular file, never through a link, at most 32 KiB (for a driver such as a sandbox host) |
 | `--out DIR` | output folder (default `./agentry-out/<ns>-<name>-<runid>/`) |
 | `--deliver-to DIR` | copy the run's [deliverables](#deliverables), the files it was for, to `DIR/<QuickAgent>/<date time> <title>/` once it succeeds (default: `deliver.folder` in the CLI's config, else nowhere; needs agentry-cli v0.6.138 or later) |
@@ -3841,15 +3842,17 @@ reach.
 
 ### PDF reports: `export_pdf`
 
-`export_pdf {source, path?, deliverable?, title?}` turns a Markdown file the agent wrote into a
+`export_pdf {source, path?, form?, deliverable?, title?}` turns a Markdown file the agent wrote into a
 PDF in `reports/`. `source` is `reports/<path>` (a report written with
 `write_report`) or `scratch/<path>`; `path` is the PDF under `reports/`, by
 default the source's name with `.pdf`. `deliverable` and `title` mark the
 PDF as what the run was for, as `write_report`'s do ([deliverables](#deliverables)).
 The Markdown stays where it was.
-The answer names the PDF, its pages, its size and the theme (`report
-written: reports/x.pdf (12 pages, 184 KiB; plain theme)`), or says what to
-fix: a line, a limit, an image.
+`form` is the document's shape: `report` (the default), `letter` or `memo`. The
+agent chooses it; the design is the person's. The answer names the PDF, its
+pages, its size, the form and the design (`report written: reports/x.pdf
+(12 pages, 184 KiB; the report form, in the Plain report design)`), or says
+what to fix: a line, a limit, an image.
 
 The System Prompt tells the agent when to export: when the person asks for
 a PDF, when the report is meant for someone else (a client deliverable, a
@@ -4100,6 +4103,23 @@ the organization's audit log (`org.report_design_create`,
 `org.report_design_update`, naming the image when one changed, and
 `org.report_design_delete`), naming the design and never a byte of it.
 
+**Which design a local run takes.** Report designs need CLI v0.6.88 or later;
+the ten themes, a saved design's name or id and version-3 design documents
+need CLI v0.7.22 or later. The CLI takes the first of these that applies:
+
+1. `--report-design`, or `--report-theme` for a built-in theme (giving both
+   refuses the run, exit 2).
+2. The signed-in account's default design (the CLI lists
+   `/api/v1/user/report-designs`, then reads the default with its images).
+3. `report.design` in the CLI's config (a file; a relative path is read from
+   the config's directory) or `report.theme` (a built-in id). Setting both
+   refuses the run.
+4. Plain.
+
+A design the CLI cannot read from the account is a warning and the run takes
+the next choice. A design file of another version than 3 refuses the run, naming
+both versions (`a theme document version 2; this CLI draws version 3`).
+
 **How a run takes a design.** A hosted run's job carries the design the run
 picked, or the account's default, to a sandbox host that says it takes the
 design's version; a host that reads only version 2 is handed the design's
@@ -4125,27 +4145,30 @@ The agent never picks a design.
 
 ### What the receipt records
 
-The engine writes the run's theme into its own copy of the tools spec with
-the theme's SHA-256, and the tools server refuses a theme that does not
-match. Every run that has `export_pdf` names its theme in the envelope's
+The engine writes the run's design into its own copy of the tools spec with
+the design's SHA-256, and the tools server refuses a design that does not
+match. Every run that has `export_pdf` names its design in the envelope's
 `capabilities_enforced`, whether or not it exports a PDF:
 
 ```json
-"pdf.theme": "letter 1.0.0 (sha256:…), chosen by the --report-theme flag; the model cannot choose another"
+"pdf.design": "\"Technical\", based on technical, version 1 (sha256:…), chosen by the --report-theme flag; the model chooses only each PDF's form (report, letter, memo), never the design"
 ```
 
-"chosen by" is one of `the --report-theme flag`, `the account's report
-theme`, `report.theme in the CLI's config` and `the default`.
+"chosen by" is one of `the --report-theme flag`, `the --report-design flag, a
+file`, `the --report-design flag, a design of the account's library`, `the
+account's default report design`, `report.theme in the CLI's config`,
+`report.design in the CLI's config` and `the default`.
 
 Each export is one line of `receipts/pdfs.ndjson` (the PDF's path,
-SHA-256, pages and size). The envelope in `result.json` gains a `pdfs`
-block naming the theme and each PDF in `reports/` whose bytes still match
+SHA-256, pages, size and form). The envelope in `result.json` gains a `pdfs`
+block naming the design (under the key `theme`, with its `name`, `basedOn`,
+`version`, `sha256` and `from`, what chose it) and each PDF in `reports/` whose bytes still match
 its line:
 
 ```json
 "pdfs": {
-  "theme": {"name": "plain", "version": "1.0.0", "sha256": "…"},
-  "files": [{"path": "reports/letter.pdf", "sha256": "…", "pages": 2, "bytes": 48213}]
+  "theme": {"name": "Plain", "basedOn": "plain", "version": "1", "sha256": "…", "from": "the default"},
+  "files": [{"path": "reports/letter.pdf", "sha256": "…", "pages": 2, "bytes": 48213, "form": "letter"}]
 }
 ```
 
@@ -6762,7 +6785,7 @@ key variable's **name** only.
 | `setup --json` | `policyPath`, `provider`, `model`, `apiKeyEnv` (a name), `baseUrl`, `contextWindow` (when the policy names one; CLI v0.7.9 or later), `harness` (the harness runs on this model use; CLI v0.7.57 or later), `images` ready\|skipped |
 | `harness --json`, `harness use <name> --json` | (CLI v0.7.57 or later) `harness` (the container harness chosen), `default`, `choices[]`, `runsOn` (the harness a run on the default model takes), `policyPath`, and after a change `previous` |
 | `run ns/name --plan --json` (or `--local DIR`) | the consent-free preview a client shows before a person consents: `ref`, `version`, `digest`, `mode`, `modes`, `plan` (the compiled plan, canonical — what a run would enforce), `planSha256` (the receipt's `runPlanSha256`, over the plan's canonical indented form — match it, do not re-derive it from the compact `plan` bytes), `contract`, `contractDigest`, `model` (the saved model the plan was compiled on: `savedModel` with its `id` and `name`, `model` as `<provider>/<model id>`, and `adapter`), `attestation` verified\|unsigned\|local\|mismatch\|unverifiable, `keyId`, `signed`, `installed`, `diff`, `needsConfirmation`, `reason`, `refusals[]` (every refusal the attestation and vulnerable-server gates would meet, in the order a run meets them: `kind` attestation\|vulnerable_server, `message`, `lift` — the flag that lifts it, `--allow-unsigned`, `--allow-unscanned` or `--allow-vulnerable-mcp`, absent when none does), `refusal` (deprecated: the first refusal's message). Asks nothing, records nothing, materializes into a temp home; exit 0 whether or not a run would be refused (`--dry-run` is the plan for a person who consented on the terminal) |
-| `run … --output-format json` | the result envelope: `agentry` (`run/v1`), `status`, `exitCode` and `exitClass`, `error`, for a failed run `stage` and `reason` ([Exit codes, stage and reason](#exit-codes-stage-and-reason)), `runId`, `ref`, `digest`, `attestation`, `capabilities_enforced`, `harness` (with `savedModel`, the saved model's `id` and `name`, beside `model`, `<provider>/<model id>`), `usage` (tokens, cost, time and turns, and [the counts of what the harness did](#the-envelopes-usage-counts)), `result`, `outDir`, `resultFile`, `receipts` (`dir`, `runPlanSha256`), `pdfs` (when the run exported a PDF: `theme` with `name`, `version` and `sha256`, and `files[]` with `path`, `sha256`, `pages` and `bytes`; [what the receipt records](#what-the-receipt-records)), `deliverables` (the files the run was for: `files[]` with `path`, `title`, `sha256`, `bytes`, `type` and `marked`; [deliverables](#deliverables)), `deliveries` (each copy `--deliver-to` made and each send to a [destination](#destinations-sending-a-runs-result-somewhere): `destination`, `kind`, `host` and `onMyNetwork` for a send, `object`, `sha256`, `status` and `error`), `fetchSaves` (when `fetch` saved a body into the scratch folder: `files`, `bytes`, `asked` and `ledger`; [the fetch ledger](#the-fetch-ledger-and-fetchsaves)), and `policy` (`path` of the operator policy file the run enforced, absolute; `source` default\|flag\|env — the runner home's file, `--policy`, or a home relocated by `AGENTRY_RUNNER_HOME`; `sha256`, the plan's `policySha256` — the digest of that file) |
+| `run … --output-format json` | the result envelope: `agentry` (`run/v1`), `status`, `exitCode` and `exitClass`, `error`, for a failed run `stage` and `reason` ([Exit codes, stage and reason](#exit-codes-stage-and-reason)), `runId`, `ref`, `digest`, `attestation`, `capabilities_enforced`, `harness` (with `savedModel`, the saved model's `id` and `name`, beside `model`, `<provider>/<model id>`), `usage` (tokens, cost, time and turns, and [the counts of what the harness did](#the-envelopes-usage-counts)), `result`, `outDir`, `resultFile`, `receipts` (`dir`, `runPlanSha256`), `pdfs` (when the run exported a PDF: `theme`, the design, with `name`, `basedOn`, `version`, `sha256` and `from`, and `files[]` with `path`, `sha256`, `pages`, `bytes` and `form`; [what the receipt records](#what-the-receipt-records)), `deliverables` (the files the run was for: `files[]` with `path`, `title`, `sha256`, `bytes`, `type` and `marked`; [deliverables](#deliverables)), `deliveries` (each copy `--deliver-to` made and each send to a [destination](#destinations-sending-a-runs-result-somewhere): `destination`, `kind`, `host` and `onMyNetwork` for a send, `object`, `sha256`, `status` and `error`), `fetchSaves` (when `fetch` saved a body into the scratch folder: `files`, `bytes`, `asked` and `ledger`; [the fetch ledger](#the-fetch-ledger-and-fetchsaves)), and `policy` (`path` of the operator policy file the run enforced, absolute; `source` default\|flag\|env — the runner home's file, `--policy`, or a home relocated by `AGENTRY_RUNNER_HOME`; `sha256`, the plan's `policySha256` — the digest of that file) |
 | `draft … --json` | the draft itself, `draft.json`: `manifest` (the v2 manifest as JSON), `instructions`, `notes`, `matches[]` (`ref`, `why`), `sources[]` (`url`, `used`, `withheld`), `openQuestions[]`, `drafter` (`ref`, `build`, `model`, `runId`), `aiReview` (the description's verdict, the receipt's web counts as its own fields — `scan`, `pages`, `read`, `passed`, `withheld`, … — `withheldSources[]` with `tool`, `url` and `reason`, and `check`, AI Review's check of the finished draft: `rubric` (`verdict` pass, flagged or not_scanned, `scores`, `findings[]` with `id`, `score` and `path`, `rubricHash`, `failure`), `draft` (`verdict`, `score`, `scores`, `flagged[]`, `questionSet`, `failure`), `model`, `requests`, `inputTokens`, `checks` (how many checks were asked, at most 2), or `unanswered`, the reason it has no answer, with no verdicts), `validation` (the `validate --json` report on the rendered package), `manifestError` |
 | `draft … --output-format json` | the Drafter run's result envelope, as `run … --output-format json` writes one (its `usage`, the attestation `builtin`, the `web` counts), with an empty `result` and the draft's report under `draft`: `file` (where `draft.json` is), `rendered`, `passed`, `manifestError` (a flag), `matches`, `openQuestions` and `withheld` (counts), `corrections` (how many slips were corrected), `repaired` (whether the one repair turn ran) and `check` (AI Review's check as one word: `pass`, `flagged`, `not_scanned`, or `unanswered`; absent for a draft that could not be rendered). The envelope's usage is both turns' together. A draft that stops before the Drafter runs still writes one envelope with its class and stage |
 | `knowledge create NAME --json` / `knowledge add DIR --json` | `dir`, `manifest` (the pack's `manifest.json`: `schema`, `name`, `id`, `created`, `updated`, `creator`, `pages`, `bytes`, `sha256`, and `scan`, the string `not scanned` or a registry's record), `documents[]` (what the run was given), `skipped[]` (documents not ingested), `written[]` (the paths the build applied), `dropped[]` (`path`, `reason`, `kept`), `sources[]` (each `--repo` and `--url`: `kind` repository or url, `url` with any query hidden, `ref`, `commit`, `document` it is cited under, `files`, `bytes`, `leftOut` by reason, and `token`, where the token came from (flag, keychain or prompt), never the token itself), `receipts` (the Creator run's receipt directory), `decode` (the decode step's report, when documents were decoded), `stopped` (the budget or error that stopped the run early, when one did) |
