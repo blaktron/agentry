@@ -141,6 +141,21 @@ later; [`agentry setup`](#agentry-setup)). From CLI v0.7.28 a run asks
 the server for the window itself; the warning stays, because a server
 that does not report it leaves the run without one.
 
+The report also has three rows about the CLI's own standing (CLI v0.6.1013
+or later): `signin`, whether this computer has a sign-in for the registry
+(a warning when it has none, since only public QuickAgents resolve then);
+`version`, this CLI's version against the oldest the registry supports (a
+warning when it is older, a failure when it is a major behind; a development
+build is reported and not compared); and `path`, whether the `agentry` a
+shell finds on `PATH` is the program running doctor (a warning when none is
+found or another one comes first). A check that fails ends with a `fix` line
+under its row saying what to do (under `signin`, to run `agentry login`); a
+warning on these three rows carries one too. A container engine
+that does not answer is named on the `docker` row with how to start it, such
+as `sudo systemctl start docker` on Linux. With `--json` the line is the
+check's `remedy` field, left out when a check has none. A report with a
+failed check ends with exit 1.
+
 ### `agentry run <ns/name[@range]>`
 
 One QuickAgent, one job, one container tree, then gone.
@@ -162,7 +177,7 @@ One QuickAgent, one job, one container tree, then gone.
 | `--output-format text\|json` | stdout carries the result text, or the full envelope |
 | `--keep-profile true\|false` | this run's MCP-profile completion choice (default: the profile's own setting, else policy) |
 | `--reconfigure-profile` | re-run guided profile setup over an existing profile |
-| `--timeout N` / `--max-turns N` / `--max-cost USD` | override the policy budgets (exit 15 / 16 on breach; cost is the harness's running total, `0` = unlimited; `--max-cost` is refused, exit 2, for a run paid by a [model sign-in](#tokens-not-dollars), which records tokens and no dollars) |
+| `--timeout N` / `--max-turns N` / `--max-cost USD` | override the policy budgets (exit 15 / 16 on breach; `0` = unlimited; `--max-cost` holds the running cost the harness reports, so it stops only a run whose harness reports one ([which do](#which-harnesses-report-a-cost)), and a session's `capabilities_enforced["budgets.cost"]` says whether it could; `--max-cost` is refused, exit 2, for a run paid by a [model sign-in](#tokens-not-dollars), which records tokens and no dollars) |
 | `--model NAME` | run on this [saved model](#providers-and-saved-models), by its name or id (default: the default saved model); its provider's credential pays, and the harness follows that credential unless `--adapter` names one; a name this computer does not have, or one whose key or sign-in is not here, is refused (exit 11), never run on the default. With `--on`, its credential alone travels with the run (CLI v0.7.39 or later) |
 | `--adapter NAME` / `--list-adapters` | harness adapter for this run (default: the [container harness](#choosing-the-container-harness) the policy chooses, `docker-agent` unless you chose `agentry-harness`, or the image adapter a [model sign-in](#model-sign-ins) names: `codex-image`, `claude-image` or `copilot-image`; `claude` and `codex` drive your own installation of those CLIs, see below) |
 | `--local DIR` | run an unpublished QuickAgent tree (unsigned by definition: requires `--allow-unsigned`) |
@@ -528,7 +543,11 @@ digest it was created for: a same-digest reinstall reconnects without
 re-prompting; nothing else — no other QuickAgent, no other user, no
 newer version — can ever reference it. The version's
 [connections](#connections) go with the profile, each revoked at its vendor
-where the vendor offers that; `--keep-mcp` keeps them too. Embedded installs
+where the vendor offers that; `--keep-mcp` keeps them too. A connection whose
+client also made connections that stay is named the way `connections remove`
+names them (CLI v0.6.113 or later): `--plan` prints "would remove the connection
+of … (revoked at the vendor where it offers that)" with the same added text, and
+`--json` lists them as `sharesGrantWith` on that entry of `connections`. Embedded installs
 (claude-skill / mcp / agents-md exports) are separate state and untouched.
 
 ### `agentry harness`
@@ -567,15 +586,35 @@ the manifest reference lists as unable to run on an access token alone is
 refused before any consent. A server already connected is left alone; `--again` makes its
 connection again. With several versions installed, name one.
 
+A new consent that replaces a connection made with the same OAuth client at the
+same issuer revokes nothing at the vendor: the old refresh token is dropped from
+this machine, `connections/audit.ndjson` records `action: replaced` with the
+revocation "not attempted: replaced by a grant made with the same client, which a
+vendor that revokes the whole grant would end too", and the CLI says "the
+previous connection is replaced; it was made with the same client, so it is not
+revoked at the vendor". Revoking it would end the new grant at a vendor that
+revokes a client's whole grant (Google), and every other connection made with
+that client. A replacement made with a different client revokes the old
+connection as a removal does. Needs CLI v0.6.113 or later.
+
 ### `agentry connections`
 
 `list` shows every kept connection: the release (ref and digest), the
 server, the issuer, the client kind (`agentry`, `own`, `cimd`, `dcr`), the scopes, its
 state (`connected`, or `broken` with the vendor's reason), the last use, and
 whether its secret half is in the OS keychain or a file. Never a token.
+A connection made with the same client at the same issuer as others names them
+(CLI v0.6.113 or later): the line "made with the same client as: ns/name@version →
+server, …" follows it, and `--json` carries them as `sharesGrantWith`, a list of
+`ns/name@version → server` strings, left out when there are none.
 `remove <ns/name[@version]>` (or `--all`; `--server ADDRESS` narrows it)
 revokes each connection at its vendor where the vendor offers that, deletes
-it, and records the outcome. `client set <issuer> --client-id ID` keeps your
+it, and records the outcome. A removal still revokes, and when it leaves
+connections made with the same client at the same issuer it adds "; at a vendor
+that revokes the whole grant, these, made with the same client, stop working
+too:" and their names, and `--json` lists them as `sharesGrantWith` on that
+entry of `removed` (only where the revocation was done). Connections removed in
+the same command are not named. `client set <issuer> --client-id ID` keeps your
 own OAuth client for a vendor that registers no app on the fly (Google:
 `https://accounts.google.com`), reading the secret from the terminal without
 echo or from stdin; `client list` and `client remove <issuer>` manage them.
@@ -1689,7 +1728,11 @@ its own; the same version's later runs reuse it without asking.
 - **Removal.** A connection is kept until you remove it
   (`agentry connections remove`) or uninstall its version. Either one
   revokes it at the vendor where the vendor offers revocation, and records
-  the outcome in `connections/audit.ndjson`.
+  the outcome in `connections/audit.ndjson`, and names the kept connections
+  made with the same client, which a vendor that revokes the whole grant ends
+  too. A new consent made with the same client replaces a connection without
+  revoking it and records `action: replaced` there
+  (`agentry connect`, above).
 
 What the vendor's server does with the access it is granted is not something
 the run checks: the consent screen and the scopes are where you decide it.
@@ -4940,6 +4983,36 @@ plan, so `agentry run` picks it without `--adapter`.
 | `claude-image` | Claude Code in an image **your computer builds** from pinned npm packages, never published | autonomous, interactive (stream-json) | a container, as above; runs only on a Claude subscription sign-in, and is its default |
 | `copilot-image` | GitHub's Copilot CLI in an image your computer builds from a checksummed release download, never published | autonomous, interactive (Copilot CLI's JSON-RPC server mode, driven by the runner) | a container, as above, with nothing mounted; runs only on a Copilot plan sign-in, and is its default |
 
+### Which harnesses report a cost
+
+`--max-cost` stops a run on the running cost its harness reports, and on
+nothing else. A harness that reports none leaves the ceiling with nothing to
+compare, and `usage.costUsd` stays 0.
+
+| Adapter | Cost reported |
+|---|---|
+| `docker-agent` | autonomous: yes, when the harness's usage carries a `cost`, `cost_usd` or `total_cost_usd`; interactive: no, because Docker Agent's Agent Client Protocol `usage_update` carries `used` and `size` and no cost |
+| `agentry-harness` | yes, both modes, from a price list compiled into the CLI ([The Agentry harness](#the-agentry-harness)) |
+| `claude`, `claude-image` | yes, both modes: `total_cost_usd` on the result message (a sign-in run records no dollars, [Tokens, not dollars](#tokens-not-dollars)) |
+| `codex`, `codex-image` | no |
+| `copilot-image` | no |
+
+An interactive session's envelope names which case applied in
+`capabilities_enforced["budgets.cost"]`, in one of these forms:
+
+- `cost ceiling $2.00 enforced on the harness's reported running cost ($0.4210)`
+- `no cost ceiling requested; the harness reported a running cost of $0.4210`
+- `cost ceiling $2.00 requested but not enforceable: the harness reported no cost
+  on its event stream, so usage.costUsd is 0 because nothing was reported, not
+  because the session cost nothing`
+- with no ceiling and no reported cost, that last reason alone, from `the
+  harness reported no cost` on
+
+A cost of 0 on a harness that reports none is not a free run. Bound such a run
+with `--max-turns` and `--timeout`, which do not depend on the harness. An
+autonomous run writes no `budgets.cost` line, so on a harness that reports no
+cost its ceiling is silent as well.
+
 ### Choosing the container harness
 
 CLI v0.7.57 or later. Two harnesses run a QuickAgent in a container for a
@@ -6642,7 +6715,7 @@ key variable's **name** only.
 | `search --json` | `results[]` (`namespace`, `name`, `modes`, `summary`, `installs30d`, `quarantineState`), `facets`, `total` |
 | `info ns/name --json` | `agent`, `latest` (the resolved release: `manifest` — the capabilities live under it — `digest`, `attestationUrl`, `yanked`, …), or `latestError` when the resolve itself failed |
 | `verify ns/name@v --json` | `ref`, `version`, `registryDigest`, `computedDigest`, `digestMatch`, `yanked`, `attestation` (`state`, `detail`, `keyId`) |
-| `doctor --json` | `ref`, `checks[]` (`name`, `status` ok\|warn\|fail, `detail`); the report prints and the exit is 1 when a check fails |
+| `doctor --json` | `ref`, `checks[]` (`name`, `status` ok\|warn\|fail, `detail`, `remedy` when the check has a fix line; CLI v0.6.1013 or later); the report prints and the exit is 1 when a check fails |
 | `install ns/name --plan --json` | `ref`, `namespace`, `name`, `version`, `digest`, `modes`, `summary`, `yanked`, `contract` (the capabilities as canonical JSON), `contractDigest` (sha256 of exactly those bytes — the document is compact so they arrive unchanged), `attestation` verified\|unsigned\|unscanned\|mismatch\|unverifiable, `keyId`, `signed`, `installed` (`version`, `dir`, when a record exists), `diff` (`widened[]`, `narrowed[]`), `needsConfirmation`, `reason`, `target` runner\|claude-skill\|agents-md, `dir`, `managed`, `refusal` (what an install would stop on: an attestation verdict, unsigned without `--allow-unsigned`, or unscanned without `--allow-unscanned`). Nothing is written; the exit is 0 whether or not an install would be refused |
 | `install ns/name --json` | `ref`, `namespace`, `name`, `version`, `digest`, `target`, `dir`, `managed`, `attestation`, `signed`, `contract`, `contractDigest`, `recorded` |
 | `uninstall ns/name [--plan] --json` | `ref`, `plan`, `installs[]`, `profiles[]`, `keptProfiles[]` (under `--keep-mcp`), `consentRecord` — with `--plan`, what would be removed and nothing removed |

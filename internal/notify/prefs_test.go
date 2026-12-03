@@ -234,12 +234,13 @@ func TestAllowsEmailDecisionAndLogsWithoutADatabase(t *testing.T) {
 		wantNone bool
 	}{
 		{"user unreadable: no mail, warned with the error", memDB{user: failRow(boom), settings: settingsRow(Defaults(id))}, KindQuarantine, false,
-			[]string{"level=WARN", "user row unreadable", "event=mail.suppressed", "user=" + id.String(), "kind=quarantine", "err=\"store unavailable\""}, []string{"@example.test"}, false},
+			[]string{"level=WARN", "user row unreadable", "event=mail.suppressed", "user=" + id.String(), "kind=quarantine", "reason=unreadable", "err=\"store unavailable\""}, []string{"@example.test"}, false},
 		{"address not verified: no mail, noted without the address", memDB{user: userRow("private@example.test", nil), settings: settingsRow(Defaults(id))}, KindAdvisory, false,
-			[]string{"level=INFO", "address not verified", "event=mail.suppressed", "user=" + id.String(), "kind=advisories"}, []string{"private", "@example.test", "email="}, false},
+			[]string{"level=INFO", "address not verified", "event=mail.suppressed", "user=" + id.String(), "kind=advisories", "reason=unverified"}, []string{"private", "@example.test", "email="}, false},
 		{"verified, no settings row: the defaults", memDB{user: userRow("a@example.test", &verified), settings: failRow(pgx.ErrNoRows)}, KindQuarantine, true, nil, nil, true},
 		{"verified, settings unreadable: still mail, nothing logged", memDB{user: userRow("a@example.test", &verified), settings: failRow(boom)}, KindQuarantine, true, nil, nil, true},
-		{"verified, kind switched off: no mail", memDB{user: userRow("a@example.test", &verified), settings: settingsRow(off)}, KindQuarantine, false, nil, nil, true},
+		{"verified, kind switched off: no mail, noted without the address", memDB{user: userRow("a@example.test", &verified), settings: settingsRow(off)}, KindQuarantine, false,
+			[]string{"level=INFO", "switched off", "event=mail.suppressed", "user=" + id.String(), "kind=quarantine", "reason=switched-off"}, []string{"@example.test", "email="}, false},
 		{"verified, another kind switched off: mail", memDB{user: userRow("a@example.test", &verified), settings: settingsRow(off)}, KindAdvisory, true, nil, nil, true},
 		{"verified, unknown kind: mail", memDB{user: userRow("a@example.test", &verified), settings: settingsRow(off)}, Kind("something-new"), true, nil, nil, true},
 	} {

@@ -865,6 +865,7 @@
           "tests": [
             "TestOrgLogoIsReencodedStoredAndServed",
             "TestSearchHitCarriesTheOrganizationsLogo",
+            "TestTagListingHitCarriesTheOrganizationsLogo",
             "TestOrgLogoRefusesWhatItCannotMakeSafe",
             "TestOrgLogoIsGatedOnTheTier"
           ],

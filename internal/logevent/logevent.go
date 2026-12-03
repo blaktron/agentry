@@ -49,7 +49,8 @@ const (
 	FailOpenDirectoryErasure Event = "failopen.directory_erasure"
 	// GitPushRefused is a submission the git door refused after a tag push.
 	GitPushRefused Event = "git.push_refused"
-	// MailSuppressed is a notification withheld from an unverified address.
+	// MailSuppressed is a notification withheld: the address is not verified, the
+	// person switched the kind off, or the user row could not be read.
 	MailSuppressed Event = "mail.suppressed"
 	// WebhookDelivered is one webhook delivery attempt finishing, with its
 	// outcome.
