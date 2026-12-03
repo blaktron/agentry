@@ -2129,6 +2129,19 @@
             "database fixture",
             "HTTP transport"
           ]
+        },
+        {
+          "path": "internal/api/versions_tag_unavailable_test.go",
+          "tests": [
+            "TestSubmitTagWithoutRepositoryStorageIsRefused"
+          ],
+          "fuzz": [],
+          "benchmarks": [],
+          "fixtureEntryPoint": false,
+          "dependencyHints": [
+            "database fixture",
+            "HTTP transport"
+          ]
         }
       ]
     },

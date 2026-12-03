@@ -203,6 +203,10 @@ func (s *Server) writeSubmitError(w http.ResponseWriter, r *http.Request, err er
 		problemNotFound(w, r)
 	case errors.Is(err, registry.ErrTwoFactorRequired):
 		problemForbidden(w, r, "Sign in with a second factor at your sign-in provider before publishing to a public namespace.")
+	case errors.Is(err, registry.ErrTagSubmissionUnavailable):
+		writeProblem(w, r, http.StatusConflict, "tag-submission-unavailable",
+			"Tag submission unavailable",
+			"This server cannot build a package from a git tag. Push the tag to the QuickAgent's git remote, which publishes it, or upload the package as multipart/form-data.")
 	case errors.Is(err, registry.ErrScanNotScheduled):
 		// The version row exists and is in `scanning`; the watchdog will route
 		// it to review. Say so rather than implying nothing happened.
