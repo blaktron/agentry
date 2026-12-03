@@ -6194,6 +6194,12 @@ envelope's `exitClass` names the code (`ok`, `cli`, `usage`, `verify`,
 `policy`, `compile`, `gateway`, `harness`, `timeout`, `budget`,
 `outputSchema`, `blocked`); a client acts on the name, never on the number.
 
+A command used the wrong way exits `2`, the usage code (CLI v0.7.35 or later):
+a flag it does not take, the wrong arguments, a command that does not exist,
+including one under a group such as `agentry agent nosuch`, and `agentry run`
+with neither a reference nor `--local`. The error is followed by `Run
+'agentry <command> --help' for usage.`
+
 **18, blocked.** An autonomous run of a release whose agent could not do its
 task ends `blocked`, not `ok`. The agent says so with the runner's
 `end_blocked` tool, one sentence that lands in the envelope's `error` and in
