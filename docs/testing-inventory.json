@@ -1172,6 +1172,7 @@
             "TestAValueOutsideAnEnumIsRefused",
             "TestSearchFacets",
             "TestRateLimitHeadersOnEveryResponse",
+            "TestRateLimitedProblemNamesItsClass",
             "TestIdempotencyKeyReplaysAndConflicts",
             "TestCursorPagingEmitsLinkHeader",
             "TestReviewSurfaceRequiresReviewActScope",

@@ -17,6 +17,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/blaktron/agentry/internal/api"
 	"github.com/blaktron/agentry/internal/config"
 	"github.com/google/uuid"
 )
@@ -1258,6 +1259,55 @@ func TestRateLimitHeadersOnEveryResponse(t *testing.T) {
 	if err != nil || wait < 1 || wait > 60 || refused.Header.Get("RateLimit-Reset") != refused.Header.Get("Retry-After") ||
 		refused.Header.Get("RateLimit-Limit") != "1" || refused.Header.Get("RateLimit-Remaining") != "0" {
 		t.Fatalf("headers of a refusal: %v", refused.Header)
+	}
+}
+
+// TestRateLimitedProblemNamesItsClass: a 429 from the request limiter says
+// in its class member which budget ran out, so a client does not read the
+// detail sentence to tell the account's limit from the anonymous one.
+func TestRateLimitedProblemNamesItsClass(t *testing.T) {
+	classOf := func(res *http.Response) string {
+		t.Helper()
+		defer func() { _ = res.Body.Close() }()
+		var body struct {
+			Type  string `json:"type"`
+			Class string `json:"class"`
+		}
+		if err := json.NewDecoder(res.Body).Decode(&body); err != nil {
+			t.Fatalf("decoding the 429 problem: %v", err)
+		}
+		if body.Type != api.ProblemTypeBase+"rate-limited" {
+			t.Fatalf("429 type = %q, want the rate-limited slug", body.Type)
+		}
+		return body.Class
+	}
+	refusal := func(env *testEnv, who caller) *http.Response {
+		t.Helper()
+		for i := 0; i < 20; i++ {
+			res := env.do(who, http.MethodGet, "/api/v1/meta", nil)
+			if res.StatusCode == http.StatusTooManyRequests {
+				return res
+			}
+			_ = res.Body.Close()
+		}
+		t.Fatal("the request limiter never refused")
+		return nil
+	}
+
+	anon := newTestEnvCfg(t, func(c *config.Config) { c.Limits.AnonymousPerMin = 1 })
+	if got := classOf(refusal(anon, anonymous)); got != "anonymous" {
+		t.Fatalf("anonymous refusal class = %q, want anonymous", got)
+	}
+
+	authed := newTestEnvCfg(t, func(c *config.Config) {
+		c.Limits.AuthedBurstPerMin = 3
+		c.Limits.AuthedPerHour = 1
+	})
+	user := authed.register("rate-class")
+	authed.verifyEmail(user)
+	sess := authed.login(user)
+	if got := classOf(refusal(authed, sess)); got != "authed" {
+		t.Fatalf("authenticated refusal class = %q, want authed", got)
 	}
 }
 
