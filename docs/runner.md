@@ -4501,7 +4501,7 @@ The step follows no redirect (a `3xx` is a failed delivery), reads at most 64
 KiB of what the receiver answers and keeps none of it. The receiver must begin
 its answer within one minute, which matters to a workflow that answers only
 when it finishes, and the whole request is abandoned after three. All of a
-run's destinations together have twelve minutes. The proxy's
+run's destinations together have twenty-four minutes. The proxy's
 decisions, which name hosts and ports and never a credential or a body, are in
 `receipts/delivery-proxy-<destination>.log`.
 
@@ -4611,7 +4611,7 @@ receiver's or a system's own text:
 | `address` | the host, or an address it resolves to, is not one the step may reach |
 | `unreachable` | nothing answered, the connection ended, or the proxy answered with something other than a tunnel or a refusal |
 | `tls` | the receiver's certificate was not accepted |
-| `timeout` | the receiver did not answer in time, or the twelve minutes of a run's destinations were spent before this one |
+| `timeout` | the receiver did not answer in time, or the twenty-four minutes of a run's destinations were spent before this one |
 | `redirect` | the receiver answered with a redirect, which is never followed |
 | `status` | the receiver answered with an error status |
 | `step` | the delivery step itself failed and left no usable report |
@@ -4623,6 +4623,83 @@ is sent.
 A delivery never changes how the run ended: the run is `ok` with exit 0 whatever
 a receiver says, and the CLI says on stderr what was not sent and which command
 tries it again.
+
+### An S3 bucket
+
+A destination of kind `s3` puts each deliverable into a bucket, as one object
+each (CLI v0.6.140 or later). It is saved with `--bucket` in place of `--url`:
+
+```
+agentry destinations add archive --bucket my-reports --prefix agentry --region eu-west-1 \
+  --access-key-id-env AWS_ACCESS_KEY_ID --secret-env AWS_SECRET_ACCESS_KEY
+agentry destinations add minio --bucket reports --endpoint http://192.168.1.20:9000 \
+  --on-my-network --access-key-id-env MINIO_USER --secret-env MINIO_PASSWORD
+```
+
+| Flag | Meaning |
+|---|---|
+| `--bucket BUCKET` | the bucket: 3 to 63 lower-case letters, digits, `.` and `-` |
+| `--prefix P` | a key prefix of plain `folder/subfolder` segments (letters, digits, `.`, `_`, `-`; at most 200 bytes); none by default |
+| `--region R` | the signing region (`us-east-1`, `eu-west-1`, or `auto` for a service such as Cloudflare R2); required without `--endpoint`; `us-east-1` with one when this is not given |
+| `--endpoint URL` | the address of an S3-compatible service, `https://host[:port]` with no path or query |
+| `--on-my-network` | the service is on your own network; needs `--endpoint`, and allows a private address, http and any port |
+| `--access-key-id-env VAR` | the name of an environment variable holding the access key id |
+| `--secret-env VAR` or `--secret-stdin` | the secret access key, from an environment variable or the first line of stdin |
+
+Without `--endpoint` the bucket is Amazon S3, reached at
+`<bucket>.s3.<region>.amazonaws.com`, so its name has no `.`. With one it is any
+S3-compatible service (MinIO, Backblaze B2, R2), addressed path-style, and the
+address follows the rule for a webhook's: https on port 443 at a public address,
+unless saved with `--on-my-network`. `--generate-secret` and
+`--authorization-env` are for a webhook, and `--prefix`, `--region`, `--endpoint`
+and `--access-key-id-env` are for a bucket; each is a usage error (exit 2) on the
+other kind. A key that is not given is asked for on a terminal, typed and not
+shown, and without a terminal `add` exits 2.
+
+The access key id and the secret access key are kept in the system keychain, so
+`add` fails where the keychain is turned off (`AGENTRY_NO_KEYRING`). Saving a
+bucket again keeps the pair it has. When the bucket moves to another service
+(another endpoint, or from Amazon S3 to an endpoint) the saved pair is not
+kept: stderr says so, and `add` asks for a new one. Two Amazon S3 buckets, in
+any region, are the same service. `agentry destinations list` marks a bucket
+that lacks either half of the pair with `NO ACCESS KEY`, and a run that names
+such a destination exits 2 before it starts.
+
+Each file is one `PUT`, signed with AWS Signature Version 4, to
+`<bucket>/<prefix>/<run id>/<the file's path below reports/>`. Each segment of
+the path is made plain, whatever the agent named the file: a character other
+than a letter, digit, mark, `.`, `_`, `-`, `(`, `)` or a space becomes `_`, and a
+name that collides with another gets ` (2)` before its extension. An object
+already at a key is replaced. A file may be 64 MiB, and one delivery takes at
+most 1 GiB of files; a file past either is refused as `too-large`. The content
+type is set for `pdf`, `md`, `txt`, `csv`, `json`, `png`, `jpg`, `jpeg`, `docx`,
+`xlsx` and `pptx`, and is `application/octet-stream` for any other file. A run
+that left no file sends a bucket nothing and records nothing for it; a webhook
+still gets the result.
+
+The delivery step is the one described above: it holds the key pair on its
+standard input alone, reaches the service's host and port alone, follows no
+redirect, and keeps none of what the service answers. Only the key id and the
+signature leave it, in the request's headers; the secret access key does not. A
+bucket's step has twelve minutes: its files together have ten, and one file's
+request has eight.
+
+A bucket's record in `receipts/deliveries.ndjson` and the envelope's
+`deliveries` block has `"kind": "s3"`, `host` the service's host and port, and
+`object` as `<bucket>/<key>`:
+
+```json
+{"destination": "archive", "kind": "s3", "host": "my-reports.s3.eu-west-1.amazonaws.com:443",
+ "object": "my-reports/agentry/3f9a1c2e/weekly summary.md", "sha256": "…", "status": "delivered"}
+```
+
+The `error` words are those of a webhook's table. For a bucket, `status` means
+the service answered with an error status, `credential` means the key pair is
+missing or cannot be used to sign, and `destination` means the saved bucket
+fields no longer pass their rules. An answer of `401`, `403` or `404`, or a
+connection that fails, ends the delivery: the files after it are `failed` with
+the same word, and nothing more is tried. Any other error answer fails that
+file alone and the next is sent.
 
 ## Searching files: `grep` and `glob`
 
