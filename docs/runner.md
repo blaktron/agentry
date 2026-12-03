@@ -528,7 +528,11 @@ digest it was created for: a same-digest reinstall reconnects without
 re-prompting; nothing else — no other QuickAgent, no other user, no
 newer version — can ever reference it. The version's
 [connections](#connections) go with the profile, each revoked at its vendor
-where the vendor offers that; `--keep-mcp` keeps them too. Embedded installs
+where the vendor offers that; `--keep-mcp` keeps them too. A connection whose
+client also made connections that stay is named the way `connections remove`
+names them (CLI v0.6.113 or later): `--plan` prints "would remove the connection
+of … (revoked at the vendor where it offers that)" with the same added text, and
+`--json` lists them as `sharesGrantWith` on that entry of `connections`. Embedded installs
 (claude-skill / mcp / agents-md exports) are separate state and untouched.
 
 ### `agentry harness`
@@ -567,15 +571,35 @@ the manifest reference lists as unable to run on an access token alone is
 refused before any consent. A server already connected is left alone; `--again` makes its
 connection again. With several versions installed, name one.
 
+A new consent that replaces a connection made with the same OAuth client at the
+same issuer revokes nothing at the vendor: the old refresh token is dropped from
+this machine, `connections/audit.ndjson` records `action: replaced` with the
+revocation "not attempted: replaced by a grant made with the same client, which a
+vendor that revokes the whole grant would end too", and the CLI says "the
+previous connection is replaced; it was made with the same client, so it is not
+revoked at the vendor". Revoking it would end the new grant at a vendor that
+revokes a client's whole grant (Google), and every other connection made with
+that client. A replacement made with a different client revokes the old
+connection as a removal does. Needs CLI v0.6.113 or later.
+
 ### `agentry connections`
 
 `list` shows every kept connection: the release (ref and digest), the
 server, the issuer, the client kind (`agentry`, `own`, `cimd`, `dcr`), the scopes, its
 state (`connected`, or `broken` with the vendor's reason), the last use, and
 whether its secret half is in the OS keychain or a file. Never a token.
+A connection made with the same client at the same issuer as others names them
+(CLI v0.6.113 or later): the line "made with the same client as: ns/name@version →
+server, …" follows it, and `--json` carries them as `sharesGrantWith`, a list of
+`ns/name@version → server` strings, left out when there are none.
 `remove <ns/name[@version]>` (or `--all`; `--server ADDRESS` narrows it)
 revokes each connection at its vendor where the vendor offers that, deletes
-it, and records the outcome. `client set <issuer> --client-id ID` keeps your
+it, and records the outcome. A removal still revokes, and when it leaves
+connections made with the same client at the same issuer it adds "; at a vendor
+that revokes the whole grant, these, made with the same client, stop working
+too:" and their names, and `--json` lists them as `sharesGrantWith` on that
+entry of `removed` (only where the revocation was done). Connections removed in
+the same command are not named. `client set <issuer> --client-id ID` keeps your
 own OAuth client for a vendor that registers no app on the fly (Google:
 `https://accounts.google.com`), reading the secret from the terminal without
 echo or from stdin; `client list` and `client remove <issuer>` manage them.
@@ -1689,7 +1713,11 @@ its own; the same version's later runs reuse it without asking.
 - **Removal.** A connection is kept until you remove it
   (`agentry connections remove`) or uninstall its version. Either one
   revokes it at the vendor where the vendor offers revocation, and records
-  the outcome in `connections/audit.ndjson`.
+  the outcome in `connections/audit.ndjson`, and names the kept connections
+  made with the same client, which a vendor that revokes the whole grant ends
+  too. A new consent made with the same client replaces a connection without
+  revoking it and records `action: replaced` there
+  (`agentry connect`, above).
 
 What the vendor's server does with the access it is granted is not something
 the run checks: the consent screen and the scopes are where you decide it.
