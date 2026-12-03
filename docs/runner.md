@@ -2034,7 +2034,7 @@ its digest, so a run record says which file a run obeyed.
 | `hosts.allow` / `hosts.deny` | IPv4 networks in CIDR form that narrow the addresses a target host may be at: with `allow` set an address must be in one, and one in `deny` is refused either way ([below](#the-hosts-lists-hosts)) |
 | `images.clamavSignatures` | the ClamAV signature bundle, `<registry>/<repository>:<tag>` (default `ghcr.io/blaktron/agentry-clamav-db:latest`); a mirror must carry the publishing workflow's signature |
 | `hybridAnalysis.apiKeyEnv` / `hybridAnalysis.apiKeySource` | your Hybrid Analysis key for the hash lookup: the variable that holds it (default `HYBRID_API_KEY`), which wins when it is set; with `apiKeySource: keyring`, the keychain entry `provider:hybrid-analysis` when it is not; with no key nothing is looked up |
-| `docker.runtime` | the daemon-registered OCI runtime the containers holding the QuickAgent's code are created with (unset: the daemon's default) — below |
+| `docker.runtime` | the daemon-registered OCI runtime a run's containers are created with: the agent, the session store's one-shot, the MCP server installer, the gateway's health probe, and through the run's docker filter the tools server and the declared MCP servers; the llm-proxy, the install proxy and the relays too with `docker.resolvers` (unset: the daemon's default) — below |
 | `docker.gatewayRuntime` | the daemon-registered runtime the gateway alone is created with: a second registration of gVisor with `--host-uds=open` (unset: the daemon's default; needs `docker.runtime`) — below |
 | `docker.resolvers` | at most three IPv4 name servers of the host's that the built-in Drafter's web tools, and under `docker.runtime` the llm-proxy, the MCP server install proxy and the relays, resolve through (unset: docker's DNS) — below |
 | `docker.limits.memory` / `docker.limits.cpus` / `docker.limits.pids` | the memory, whole CPUs and processes each of a run's containers may use (defaults `2g`, `1`, `512`) — below |
@@ -2051,11 +2051,16 @@ docker:
 
 `docker.runtime` names a runtime the docker daemon has registered — gVisor's
 `runsc`, or any name `docker run --runtime` takes — and the runner creates the
-containers that hold **the QuickAgent's code** with it: the agent container,
-an interactive session's agent and the one-shot that gives it the session
-store, and the MCP server installer that builds a declared server's dependency
-closure. Unset, the shipped default, every container takes the daemon's own
-default and the receipt says nothing about a runtime.
+containers that run the QuickAgent's code, and most of the run's other
+containers, with it. Always under the runtime: the agent container, an
+interactive session's agent and the one-shot that gives it the session store,
+the MCP server installer that builds a declared server's dependency closure,
+and the gateway's health probe. Through the run's docker filter, the tools
+server and the declared MCP servers the gateway launches. Four classes take the
+daemon's default unless a setting moves them, each for the reason given below:
+the llm-proxy, the MCP server install proxy, the relays and the gateway. Unset,
+the shipped default, every container takes the daemon's own default and the
+receipt says nothing about a runtime.
 
 The agent container is the harness itself: with the default adapter it runs
 the docker-agent image under `runsc` like the rest of the QuickAgent's code,
@@ -2063,12 +2068,15 @@ and the receipt's `capabilities_enforced.runtime` names it ("the agent
 container (the QuickAgent's code)") with the runtime the engine reported back
 for it before it started.
 
-The runtime also holds the gateway's health probe and,
-through the run's docker filter, the tools server and the declared MCP servers
-the gateway launches. A sandboxed runtime's own network stack does not reach
+The docker filter runs on Linux, macOS and Windows (on a daemon in a virtual
+machine, Docker Desktop among them, as a container beside the gateway). On any
+other platform the tools server and the declared MCP servers take the daemon's
+default. A sandboxed runtime's own network stack does not reach
 docker's embedded DNS at `127.0.0.11`, so the containers under it find the
 ones they talk to through `/etc/hosts` entries pinned from the containers'
-addresses. The runtime is enforced, never assumed: each container that must
+addresses: the gateway's and the llm-proxy's for the agent and the health probe,
+the install proxy's for the installer, and each server's relay links for the
+tools server and the declared servers. The runtime is enforced, never assumed: each container that must
 run under it is created, its runtime read back from the engine (`docker
 inspect`, or `podman inspect` on podman), and started only when the engine
 gave it the runtime asked for; a container the engine put under another
@@ -2144,9 +2152,10 @@ the run's own, and the docker filter binds it read-only at `/etc/resolv.conf`
 in the web tools' server or the `"*"` tools server and, under the runtime,
 in each relay. The runner
 binds it into the llm-proxy too, and the install proxy gets one of its own.
-That server takes no DNS setting, hosts
-entry, volume or tmpfs of the gateway's, and nothing under `/etc` but its
-tools spec.
+The gateway may give that server no DNS
+setting or hosts entry. It may declare no volume, tmpfs, mount or bind at or
+under `/etc`, or over the root, except the tools spec; elsewhere the ordinary
+storage rules apply.
 
 Name the host's upstream name servers: at most three, IPv4 (the run's web
 network has none of IPv6), never a loopback stub such as systemd-resolved's
