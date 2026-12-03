@@ -576,6 +576,14 @@ public approval.
   withdrawn (`POST …/versions/{version}/withdraw`); anything else is a
   `409` whose `detail` says what to do instead.
 
+## An agent's summary
+
+`POST /agents` takes an optional `summary` of at most 140 characters. An
+agent that has none takes the manifest `summary` of the next version
+submitted to it, and listings and search show that text. An agent that has a
+summary keeps it when a version is submitted, whatever the manifest says.
+`PATCH /agents/{ns}/{name}` changes it at any time.
+
 ## Webhooks
 
 Deliveries carry an HMAC signature and travel through an SSRF guard that

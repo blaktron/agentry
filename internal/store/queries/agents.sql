@@ -81,6 +81,12 @@ LEFT JOIN handles oh ON oh.id = oa.namespace_id
 WHERE h.handle = $1 AND a.name = $2
   AND (a.deleted_at IS NULL OR sqlc.arg(include_deleted)::boolean);
 
+-- name: SetAgentSummaryIfEmpty :exec
+-- Gives an agent that has no summary the one its published manifest carries.
+-- An agent that already has a summary is left alone.
+UPDATE agents SET summary = $2, updated_at = now()
+WHERE id = $1 AND summary = '' AND $2::text <> '';
+
 -- name: UpdateAgentSettings :exec
 UPDATE agents SET
   summary = coalesce(sqlc.narg('summary'), summary),
