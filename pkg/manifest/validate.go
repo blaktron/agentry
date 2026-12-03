@@ -171,7 +171,7 @@ func DefaultQuotas() Quotas {
 	}
 }
 
-// FileInfo describes one candidate repo file for V4/V6/V7/V8. Paths are
+// FileInfo describes one candidate repo file for V4/V7/V8. Paths are
 // slash-separated and repo-root-relative (e.g. "prompts/system.md").
 type FileInfo struct {
 	// Path is the repo-relative, slash-separated file path.
@@ -230,10 +230,10 @@ func (s *issues) warnf(rule, p, format string, args ...any) {
 }
 
 // Validate applies every rule that needs only the manifest itself: the
-// closed field grammar of V1, the semver syntax half of V3, the pattern
-// shape half of V4, the capability vocabulary of V5 (with the "*" egress
-// warning), the entrypoint shape half of V6, and the summary/tag quotas of
-// V8. The returned errors are *Issue values; a manifest with only
+// closed field grammar of V1 (the entrypoint shapes included), the semver
+// syntax half of V3, the pattern shape half of V4, the capability
+// vocabulary of V5 (with the "*" egress warning), and the summary/tag
+// quotas of V8. The returned errors are *Issue values; a manifest with only
 // SeverityWarning issues is valid.
 func Validate(m *Manifest) []error {
 	var s issues
@@ -1138,7 +1138,7 @@ func validatePublish(s *issues, p Publish) {
 }
 
 // ValidateInContext applies Validate plus the context rules V2, V3, V4,
-// V6, V7, and V8. It is the full server-side submit check; the returned
+// V7, V8, and V9. It is the full server-side submit check; the returned
 // errors are *Issue values and a result containing only SeverityWarning
 // issues is a pass.
 func ValidateInContext(m *Manifest, ctx Context) []error {
