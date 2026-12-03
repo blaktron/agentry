@@ -1409,6 +1409,23 @@ func (q *Queries) SetAgentReadmeText(ctx context.Context, arg SetAgentReadmeText
 	return err
 }
 
+const setAgentSummaryIfEmpty = `-- name: SetAgentSummaryIfEmpty :exec
+UPDATE agents SET summary = $2, updated_at = now()
+WHERE id = $1 AND summary = '' AND $2::text <> ''
+`
+
+type SetAgentSummaryIfEmptyParams struct {
+	ID      uuid.UUID `json:"id"`
+	Summary string    `json:"summary"`
+}
+
+// Gives an agent that has no summary the one its published manifest carries.
+// An agent that already has a summary is left alone.
+func (q *Queries) SetAgentSummaryIfEmpty(ctx context.Context, arg SetAgentSummaryIfEmptyParams) error {
+	_, err := q.db.Exec(ctx, setAgentSummaryIfEmpty, arg.ID, arg.Summary)
+	return err
+}
+
 const setForkState = `-- name: SetForkState :execrows
 UPDATE agents SET fork_state = $1, fork_detail = $2, updated_at = now()
 WHERE id = $3 AND fork_state = 'copying'
