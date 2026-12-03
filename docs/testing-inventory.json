@@ -2043,7 +2043,8 @@
           "tests": [
             "TestPipelineSkipIsRefusedWhereItMustBe",
             "TestAnUnscannedSubmissionIsPublishedWithoutTheGate",
-            "TestTheFlagAndPublicNeverMeetInARow"
+            "TestTheFlagAndPublicNeverMeetInARow",
+            "TestTheListingServesPipelineSkipToMaintainersOnly"
           ],
           "fuzz": [],
           "benchmarks": [],

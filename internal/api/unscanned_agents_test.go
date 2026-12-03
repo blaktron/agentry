@@ -511,3 +511,60 @@ func TestTheFlagAndPublicNeverMeetInARow(t *testing.T) {
 		t.Fatalf("an update that matched no row: %v", err)
 	}
 }
+
+// The listing of a namespace's agents carries pipelineSkip for the callers
+// who read it on the single agent, those who hold maintain on it, and omits
+// it for everyone else.
+func TestTheListingServesPipelineSkipToMaintainersOnly(t *testing.T) {
+	env := newTestEnvWith(t, onTier(unscannedOn(true)))
+	adminH := env.register("ls-admin")
+	env.verifyEmail(adminH)
+	admin := env.login(adminH)
+	orgH := "lsorg" + env.sfx
+	env.createOrg(admin, orgH)
+	memberH := env.register("ls-member")
+	env.verifyEmail(memberH)
+	env.seedMembership(orgH, memberH, "member", "active")
+	member := env.login(memberH)
+	strangerH := env.register("ls-stranger")
+	env.verifyEmail(strangerH)
+	stranger := env.login(strangerH)
+
+	for name, visibility := range map[string]string{"quiet": "private", "open": "public"} {
+		env.doJSON(admin, http.MethodPost, "/api/v1/agents",
+			map[string]any{"namespace": orgH, "name": name, "modes": []string{"autonomous"}, "visibility": visibility}, nil, http.StatusCreated)
+	}
+	env.doJSON(admin, http.MethodPatch, "/api/v1/agents/"+orgH+"/quiet", map[string]any{"pipelineSkip": true}, nil, http.StatusOK)
+
+	list := func(c caller) map[string]*bool {
+		t.Helper()
+		var out []struct {
+			Name         string `json:"name"`
+			PipelineSkip *bool  `json:"pipelineSkip"`
+		}
+		env.doJSON(c, http.MethodGet, "/api/v1/agents?namespace="+orgH, nil, &out, http.StatusOK)
+		got := map[string]*bool{}
+		for _, a := range out {
+			got[a.Name] = a.PipelineSkip
+		}
+		return got
+	}
+
+	// An administrator and a member both hold maintain on the
+	// organization's agents: each reads the flag on every agent listed.
+	for who, c := range map[string]caller{"an administrator": admin, "a member": member} {
+		got := list(c)
+		if len(got) != 2 || got["quiet"] == nil || !*got["quiet"] || got["open"] == nil || *got["open"] {
+			t.Fatalf("%s's listing: quiet=%v open=%v of %d, want true and false of 2", who, got["quiet"], got["open"], len(got))
+		}
+	}
+
+	// Anyone else sees the public agent only, without the flag.
+	got := list(stranger)
+	if _, ok := got["open"]; len(got) != 1 || !ok {
+		t.Fatalf("a stranger's listing: %v, want the public agent only", got)
+	}
+	if got["open"] != nil {
+		t.Fatalf("a stranger's listing carries pipelineSkip: %v", *got["open"])
+	}
+}
