@@ -122,25 +122,29 @@ func EmailPermitted(verified bool, row storegen.UserNotificationSetting, kind Ki
 // cannot be read is treated as unverified (no mail — the address is the
 // thing in doubt), while a settings row that cannot be read is treated as
 // the defaults (mail — a broken preference read must not silence a security
-// notice). A suppression for an unverified address is logged with the user
-// id and the kind, never the address; a nil log means the default logger,
-// as for the notifiers themselves.
+// notice). Every suppression is logged with the user id, the kind and a
+// reason (unreadable, unverified, switched-off), never the address; a nil
+// log means the default logger, as for the notifiers themselves.
 func AllowsEmail(ctx context.Context, q *storegen.Queries, log *slog.Logger, userID uuid.UUID, kind Kind) bool {
 	if log == nil {
 		log = slog.Default()
 	}
 	u, err := q.GetUserByID(ctx, userID)
 	if err != nil {
-		log.WarnContext(ctx, "notify: suppressed, user row unreadable", logevent.MailSuppressed.Attr(), "user", userID, "kind", kind, "err", err)
+		log.WarnContext(ctx, "notify: suppressed, user row unreadable", logevent.MailSuppressed.Attr(), "user", userID, "kind", kind, "reason", "unreadable", "err", err)
 		return false
 	}
 	if u.EmailVerifiedAt == nil {
-		log.InfoContext(ctx, "notify: suppressed, address not verified", logevent.MailSuppressed.Attr(), "user", userID, "kind", kind)
+		log.InfoContext(ctx, "notify: suppressed, address not verified", logevent.MailSuppressed.Attr(), "user", userID, "kind", kind, "reason", "unverified")
 		return false
 	}
 	row, err := Settings(ctx, q, userID)
 	if err != nil {
 		row = Defaults(userID)
 	}
-	return EmailPermitted(true, row, kind)
+	if !EmailPermitted(true, row, kind) {
+		log.InfoContext(ctx, "notify: suppressed, switched off by the user", logevent.MailSuppressed.Attr(), "user", userID, "kind", kind, "reason", "switched-off")
+		return false
+	}
+	return true
 }
