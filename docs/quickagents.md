@@ -1491,6 +1491,52 @@ namespace, the name, the run modes and the visibility and sets up the git
 repository a tag is pushed to, or with `POST /agents`. The Builder's and
 the desktop's Submit create the record themselves.
 
+### What `agentry publish` prints and exits with
+
+Needs CLI v0.7.35 or later. `agentry publish` follows the submission to the
+registry's verdict. It prints `version <version> accepted (status <status>) —
+waiting for the pipeline verdict` when the registry takes the upload, then
+ends in one of these, and the exit code says which:
+
+| Outcome | Exit | What it prints |
+|---|---|---|
+| `published` | `0` | `report: <address>`, the address of the version's report |
+| `held` | `20` | `report: <address>`. The scan holds the version for a human reviewer, so it is not published yet |
+| `rejected` | `21` | `findings (<n>):` and one line per finding, then `report: <address>` |
+| `not-newer` | `2` | the registry's version rule, ending `raise version in agent.yaml (nothing was uploaded)`. The CLI reads the registry's versions first and refuses a version that is already used or not above the latest on its channel, before it uploads anything |
+| `no-record` | `1` | the error, then the address where the record is created (below) |
+
+A finding line is the severity in capitals, the rule (the scanner's name when
+the finding has no rule), the file and line when there are any, a dash and
+the finding's title. The report's address is the version's page on a
+SecureAgentry site, and `<registry>/api/v1/agents/<namespace>/<name>/versions/<version>/report`
+on any other registry.
+
+A version the registry ends another way (quarantined, blocked or yanked) has
+the outcome `ended` in `--json` and prints no verdict line.
+
+With the root `--json` flag, `agentry publish` prints one JSON object on
+stdout and moves its narration to stderr. Its fields:
+
+- `namespace`, `name` and `version`.
+- `outcome`: `published`, `held`, `rejected`, `ended`, `no-record` or
+  `not-newer`.
+- `status`: the version's state at the registry, when it has one.
+- `reason`: the registry's reason, or what refused the publish.
+- `archiveDigest`: the digest of the archive the registry built.
+- `unscanned`: `true` when the registry admitted the version without a scan.
+- `reportUrl`: the report's address.
+- `findings`: always an array, empty unless the version was rejected. Each
+  finding has `scanner`, `severity` and `title`, and `rule`, `file` and
+  `line` when it has them.
+- `createUrl`: with `no-record`, where the record is created.
+
+A name with no record is answered 404, and the CLI says where to create it.
+On a SecureAgentry site that is the site's `/new` page. On another registry
+it is `POST <registry>/api/v1/agents`, with the namespace and the name. A
+token that publishes to a private QuickAgent also needs the `agent:read`
+scope.
+
 A version the scan holds for a security reviewer waits in `needs_review`.
 `GET /user/submissions` lists every version you submitted, newest first,
 with where each stands and, for a held one, when its review opened

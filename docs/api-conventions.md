@@ -41,6 +41,12 @@ was recorded. `422 private-agent-cap` refuses one more private agent in a
 namespace at its cap, on create and on a `PATCH` that turns an agent
 private; nothing already private is touched.
 
+`409 tag-submission-unavailable` answers a `POST /agents/{ns}/{name}/versions`
+with a JSON `{tag}` body on a server process that cannot read the git
+repositories, as the API process of a deployment that runs the git service
+separately. Push the tag to the QuickAgent's git remote, which publishes it,
+or upload the package as `multipart/form-data`.
+
 The organization problems, each with
 its own slug so a client can offer the right next step. Answered by every
 registry: `409 last-admin` refuses the demotion or removal of an
