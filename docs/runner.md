@@ -1586,6 +1586,25 @@ keeps it a run's own depends on where it runs:
 Either way the relays the run's gateway started are removed at teardown
 by the names the gateway's log gave them.
 
+Declared npm servers install and run on the policy's `images.nodeRuntime`,
+which defaults to Node 26 (`ghcr.io/blaktron/agentry-node-alpine:26-alpine`,
+pinned by digest; CLI v0.6.1009 or later). A policy file that still names a default an earlier CLI
+wrote (`node:22-alpine`, or the `22-alpine` or `24-alpine` tag of
+`agentry-node-alpine`) loads as the current default; any other value is yours and is kept.
+Before it installs an npm server, the runner (CLI v0.6.56 or later) reads the pinned package's
+`engines.node` and checks it against the Node of that runtime image, with the
+semver module npm itself uses. A package that names no `engines.node` passes.
+A package whose range excludes that Node, or is not a range npm can read, is
+refused before anything is installed: the install fails with the message
+`<server> requires Node <range> (its engines.node), and this runtime image
+runs Node <version>; it would install and then fail its tool calls`, naming
+`images.nodeRuntime` as the setting that changes the runtime, and the
+receipt's reason code is `mcp-runtime-excluded`. The check is the runner's own
+because npm only warns (`EBADENGINE`): a server built for a newer Node would
+install, start and then fail every tool call. If the range cannot be checked
+(an unreadable `package.json`, or an image whose npm has no semver module),
+the install fails with the reason `runtime-check` and nothing is installed.
+
 A changed `env` value is a
 change to the server: the install-state diff reports it and asks for
 consent again, and the receipt's server line names the `env` keys, never
@@ -2021,7 +2040,7 @@ its digest, so a run record says which file a run obeyed.
 | `harness.<adapter>.signInTokenRoute` | `auth-command` (the default) or `restart`: how a ChatGPT plan's token reaches Codex ([below](#a-chatgpt-plan)) |
 | `harness.<adapter>.path` | the executable a host-run harness adapter uses instead of looking it up on `PATH` |
 | `harness.<adapter>.baseUrl` / `.model` / `.apiKeyEnv` | the model endpoint that adapter is given, in its own vendor's terms (a block that names a `model` reads as a saved model of its own, named for the adapter, on the provider the model block or the default is on; its key fields apply only to runs on that provider) — a host-run harness speaks its vendor's API, which is not always the one `model.*` describes. The host must also be in `model.proxyAllow` or the run's proxy denies it (`agentry doctor --adapter <name>` says so before a run finds out). |
-| `images.nodeRuntime` / `images.pythonRuntime` | pinned runtime images that install and run declared npm/PyPI MCP servers |
+| `images.nodeRuntime` / `images.pythonRuntime` | pinned runtime images that install and run declared npm/PyPI MCP servers. `nodeRuntime` defaults to Node 26, and an npm server whose `engines.node` excludes that Node is refused before install ([declared MCP servers](#declared-mcp-servers)); a file that names an earlier generated default loads as the current one |
 | `images.pythonFallbackRuntime` | the pinned Python image used instead of `images.pythonRuntime` for a PyPI server whose `requires_python` excludes the default's Python (by default Python 3.14); a policy that sets its own `images.pythonRuntime` gets exactly that image and no fallback |
 | `images.unsafe` | the base of the desktop's Unsafe Mode exec images: `agentry-unsafe-kali`, Kali Linux with a command index and an extras list, pinned by digest (Unsafe Mode refuses a base without `@sha256:` when it loads it). Unset, the CLI's pinned default is used and moves with the CLI. It names an image and turns nothing on: only the desktop's Unsafe Mode switch uses it, for runs on that computer, and no policy key or `agentry run` flag enables Unsafe Mode ([Unsafe Mode](agentry/unsafe-mode.md)) |
 | `images.files` | the files image a run's files are read and checked in, pinned by digest (the default is the one the CLI release names) ([running with files](#running-with-files)) |
