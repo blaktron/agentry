@@ -3647,6 +3647,8 @@ run's own limits (`--max-turns`, `--max-cost`, the timeout) still end a run
 that never stops repeating, and the receipt counts the messages in
 `usage.loopNudges` ([the envelope's `usage` counts](#the-envelopes-usage-counts)). Earlier harnesses, and a policy that pins the vendor's
 docker-agent image, end the run at the fifth identical call.
+[The Agentry harness](#when-the-model-repeats-itself-on-the-agentry-harness)
+sees more kinds of repeating and does more about it.
 
 **What a summary keeps** (CLI v0.7.45 or later, on Agentry's build of
 docker-agent). docker-agent's own request for a summary asks for what was
@@ -3714,11 +3716,48 @@ fails with the same error a third time, a short note follows the result:
 > Note: this is call 3 with these arguments, and the result has not changed.
 > Take a different step toward the goal, read the checklist, or finish.
 
-It comes again at the sixth. The call itself runs and its result is unchanged;
+It comes again at the sixth, and from CLI v0.7.64 at every sixth after that
+(the twelfth, the eighteenth) for as long as the repeating goes on. The call
+itself runs and its result is unchanged;
 the note never refuses a call. A call whose result changed is not a repeat,
 and the `checklist` tool is never counted. This works on every harness, and
-sees a repeat whatever came between, where a harness's own check sees only
-calls in a row.
+sees a repeat whatever came between.
+
+**A file searched piece by piece** (CLI v0.7.64 or later). A model sometimes stops reading
+files and searches one again and again, each search a new call and so never
+a repeat. The server counts the searches of each single file (`grep`,
+`search_inputs`, `scratch_search`) since that file was last read, and every
+fifth one carries a note:
+
+> Note: this is search 5 of /inputs/src/app.py since it was last read. It is
+> 6120 bytes: read_input with path "src/app.py" returns all of it in one
+> call, and then every question about it is answered without another search.
+
+A file that would take more than four reads gets no note: searching it is
+the right way to use it. Reading the file starts its count again.
+
+### A path that names nothing, and a path with its folder in front
+
+CLI v0.7.64 or later. The tools that take a path answer one that names nothing with what
+is there, so the next call can be the one that works:
+
+- `read_input`, `list_inputs`, `search_inputs` and `grep` name up to three
+  inputs whose paths end the way the path asked for ends: `src/app.py` is
+  answered with `repository/src/app.py` when that is where the file is. A
+  path that names a report the run wrote says the input tools do not read
+  it.
+- The scratch tools, and `grep` in any other area, name the deepest folder of
+  the path that exists and what it holds, the names nearest the one asked for
+  first.
+
+A path that begins with the folder of the tool it is given to is the path
+beneath it: `scratch_read` takes `/scratch/notes.md` as `notes.md`, and
+`read_input` takes `/inputs/data/a.csv` as `data/a.csv`, as the workspace
+tools already take a path beneath the workspace. A path in another of the
+run's folders is answered with the tool that reads it there. Any other
+absolute path is refused, and a path written this way passes the same checks
+as the relative one: nothing is reached that the relative path would not
+reach.
 
 ### PDF reports: `export_pdf`
 
@@ -4078,7 +4117,7 @@ envelope lists them and the CLI can copy them to a folder.
 | Argument | Meaning |
 |---|---|
 | `deliverable` | `true` when the file is what the person asked the run for. `false` takes a mark off a file the run marked earlier. |
-| `title` | with `deliverable: true`, a name for the file: one line of plain text of at most 120 characters, with no control, line-break or bidirectional formatting character. Without a title the file's name, less its extension, is the title. A title without `deliverable: true`, or one that is not one line of plain text, is refused before anything is written. |
+| `title` | with `deliverable: true`, a name for the file: one line of plain text of at most 120 characters, with no control, line-break or bidirectional formatting character. Without a title the file's name, less its extension, is the title. From CLI v0.7.64 a title with no `deliverable` marks the file as a deliverable, since only a deliverable has one; a title beside `deliverable: false`, or one that is not one line of plain text, is refused before anything is written. Earlier releases refuse a title without `deliverable: true`. |
 
 The [System Prompt](#the-system-prompt) tells the agent to mark the file the
 person asked for and to leave working notes, drafts and data it only used
@@ -4142,9 +4181,11 @@ out, so most envelopes have none of them:
   several results.
 - `compactions` (CLI v0.7.56 or later) counts the times the conversation was
   replaced by a summary of it, by why: `threshold` when it neared the model's
-  window, `overflow` when the model's server refused it as too long, and
+  window, `overflow` when the model's server refused it as too long,
   `request` when the runner asked for the summary, as it may for a persistent
-  agent's conversation.
+  agent's conversation, and `loop` (CLI v0.7.64 or later, the Agentry harness) when the
+  summary was the harness's answer to a model repeating itself
+  ([when the model repeats itself](#when-the-model-repeats-itself-on-the-agentry-harness)).
 
 A one-shot run's envelope carries them from the versions named. From CLI
 v0.7.56 the envelope of an interactive session and of each segment of a
@@ -4534,7 +4575,9 @@ the path the run sees:
 
 A call may name a folder or a file beneath an area. A path outside the
 areas this run has is refused, and so is a link that would lead out of
-one. The tools exist only while the run has an area to search, and their
+one. From CLI v0.7.64 a path written without its area in front (`osv/ids.md`
+for `/scratch/osv/ids.md`) is searched where one area alone holds it, and
+refused, naming each, where more than one does. The tools exist only while the run has an area to search, and their
 descriptions name the areas it has. A pack's `manifest.json` is never an
 answer.
 
@@ -4560,12 +4603,17 @@ text the gateway scans.
 - `glob`, a file filter relative to `path` (`*.md`, `wiki/**/*.md`; a
   leading `!` leaves matching files out), and `type`, one of ripgrep's file
   types (`md`, `py`, `go`, `json`). Over the inputs, which are searched by
-  name, the server applies the glob itself and refuses a type;
+  name, the server applies the glob itself, and from CLI v0.7.64 the type too,
+  by ripgrep's own list of the names each type is (earlier releases refuse a
+  type there);
 - `ignoreCase` and `fixedStrings`;
 - `output`: `files` (the default) lists the files that match, `content`
   gives each matching line as `path:line: text` (with up to five lines of
   `context` around it, as `path-line- text`; a long line is cut to 400
-  bytes around its match), and `count` gives the matching lines per file;
+  bytes around its match), and `count` gives the matching lines per file.
+  From CLI v0.7.64 a `context` above five is taken as five, which the
+  answer's first line says, and a `context` with no `output` shows the
+  content; earlier releases refuse both;
 - `maxResults` and `offset`, for paging;
 - `view`, over the inputs alone: `text` or `original`.
 
@@ -4957,6 +5005,57 @@ call repeated without a change, go on from an answer cut at the output
 limit, and wait out a model server that is busy. A conversation one harness
 stored is not read by the other.
 
+#### When the model repeats itself, on the Agentry harness
+
+CLI v0.7.64 or later. A model on a long task can stop reasoning and repeat
+calls it has already made, sometimes for hours. The Agentry harness knows a
+call by its tool, its arguments and its result, and watches a turn for three
+things:
+
+- **the same calls in a row**: one call three times, or a round of two to
+  four calls three times;
+- **repeats in any order**: of the newest 20 calls, 12 or more repeat a call
+  made earlier in the turn with the same arguments and the same result. A
+  call whose result changed is never a repeat, so reading a file that is
+  being written, or polling, is not one;
+- **a silent stretch**, on a model server of your own only: 60 calls in a
+  row with no reasoning and no text, from a model that has written some.
+
+What it does about one goes in steps:
+
+1. **A message** after the calls' results, as on `docker-agent`: it names the
+   tools and the count, and tells the model to reach its goal another way, by
+   what its checklist says is left, or to say why the goal cannot be reached.
+   `usage.loopNudges` counts each.
+2. **A summary.** After two messages, the next streak has the conversation
+   replaced by a summary of it, as when it nears the window, followed by a
+   note that names the calls that were repeating. This happens once a turn,
+   and `usage.compactions.loop` counts it.
+3. **The end of the turn.** After that summary and two more messages, the
+   second of which says it is the last, a further streak of repeated calls
+   ends the turn with the error `loop detected: the model kept repeating
+   calls`. A silent stretch alone never ends a turn.
+
+An autonomous run ended that way is
+[started again on its conversation](#when-the-model-stops-without-an-answer),
+asked to take a different step, to finish with what it has or to end as
+blocked; the envelope's `restarts` lists it with the reason `loop_detected`.
+After the run's restarts are spent it ends as failed, with whatever reports
+it wrote, and the CLI's report of the failure says that the model kept
+repeating calls and that another model, or a narrower task, is likelier to
+finish than the same run again. A session's turn ends with the error, and the next message starts
+a new turn on the same conversation.
+
+Earlier releases answer only the same call five times in a row, or a round
+of two to four calls three times, with the message alone, however often.
+
+**The summary's size on a server of your own.** From the same release a
+conversation on a model server of your own is summarised when it reaches
+160,000 tokens, or the share of the window above, whichever is smaller. A
+local server may report a window of a million tokens, and a conversation
+that large makes every request slow long before it is full. Hosted models
+keep the share of their window alone.
+
 ### `claude`
 
 The `claude` adapter does not package or pin Claude Code: it runs the `claude` you
@@ -5147,7 +5246,10 @@ A run on a harness that ends the run when the same call repeats (the
 different step, to finish with what it has, or to end as blocked. The default
 harness does not end a run for repeating: it tells the model, after every
 fifth identical call in a row, to reach the goal another way, and leaves the
-decision to stop to the model and the run's budgets.
+decision to stop to the model and the run's budgets. The Agentry harness
+ends a turn for repeating only after a message, a summary and a last warning
+([when the model repeats itself](#when-the-model-repeats-itself-on-the-agentry-harness)),
+and a run it ends that way is started again like this.
 
 ### When an answer reaches the output limit
 
