@@ -586,13 +586,17 @@ const benchRuntime = "A run works only through the tools the runner gives it, in
 	"sha512sum, sort, stat, strings, tac, tail, tar, tr, tree, uniq, unxz, unzip, wc, xzcat, zcat. A run in Agentry " +
 	"(hosted) refuses any other command, and so does a run on the person's computer unless its operator has added " +
 	"it; only the desktop app's Unsafe Mode installs others. " +
-	"Declared MCP servers: npm packages run on Node 24 and PyPI packages on Python 3.12, on Alpine Linux (musl), " +
-	"installed without install scripts and from wheels only. Each starts as its package's one program with no " +
-	"arguments and no subcommand; only its env entries and its declared secrets, as environment variables, reach it. " +
-	"It speaks stdio only, so a remote or HTTP-only server cannot run. It sees its own installed files read-only and " +
-	"none of the run's files: not the inputs, the workspace or the reports. It reaches only the hosts its own egress " +
-	"lists, on port 443. Its container has no git, no browser, no Docker and no program beyond its own runtime. " +
-	"A server that signs in through a browser cannot run. " +
+	"Declared MCP servers come in two forms. A package server is installed and started by the run: an npm package " +
+	"on Node 26 on Alpine Linux (musl), installed without install scripts, or a PyPI package on Python 3.15 on " +
+	"Debian (glibc), installed from wheels only. It starts as its package's one program with no arguments and no " +
+	"subcommand, and speaks stdio only; only its env entries and its declared secrets, as environment variables, " +
+	"reach it. It sees its own installed files read-only and none of the run's files: not the inputs, the " +
+	"workspace or the reports. It reaches only the hosts its own egress lists, on port 443. Its container has no " +
+	"git, no browser, no Docker and no program beyond its own runtime. " +
+	"A remote server is a vendor's own server declared by its address: nothing is installed or started for it, " +
+	"and the run reaches it over HTTPS on port 443. " +
+	"A sign-in through a browser happens on the person's side before the run, for a remote server or for a " +
+	"package whose declaration carries an oauth block; a package that would open a browser itself cannot sign in. " +
 	"Secrets: only the declared ones; the agent never sees a value, fetch adds one to a request and a server gets its own."
 
 var benchWontRun = judge.Question{ID: benchIDWontRun, Text: "The state holds a person's description of a task " +
