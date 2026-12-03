@@ -2700,6 +2700,7 @@ and a ref with a folder after it (`#main:docs`).
 
 **The access token** is used by the fetch step alone. It is taken, in
 order:
+
 1. from the environment variable `--intake-token <id>=ENV_NAME` names (an
    unset or empty variable is an error, never a quiet anonymous fetch);
 2. from the key saved for the source's host in the system keychain
@@ -2717,6 +2718,7 @@ environment, `intake.json`, a receipt or `result.json`.
 
 **The fetch step.** The runner binary's `source` role, in the files image
 (`agentry-decode:<hash>`), with no git binary and no shell:
+
 - It runs on a network of the run's own whose only route out is a CONNECT
   proxy (the runner's `proxy` role with `--public-only`) allowing the
   source's host on port 443. The proxy resolves the host itself and refuses
@@ -2755,6 +2757,7 @@ own cap, apart from the uploads' 2,000.
 
 **The decode** treats a source's files as it treats uploads, with two
 differences:
+
 - **Malware checks**: ClamAV and Hybrid Analysis check only the
   executable and binary risky files in a source, detected by content with
   their extension as a fallback: PE, ELF and Mach-O executables, libraries
@@ -2865,6 +2868,7 @@ Every target host the QuickAgent declares must be answered: the host link
 holds one relay a host.
 
 **Before anything starts**, for each target host, in this order:
+
 1. **The address.** The name is resolved by your machine's own resolver (a
    Tailscale, mDNS or split-DNS name resolves as your `ssh` would resolve
    it), and the run reaches the first IPv4 address it gives: the relay that
@@ -2908,6 +2912,7 @@ image built on your machine: the hostlink image from agentry-dockerimages
 (OpenSSH from Alpine, pinned by digest, `images.hostlink` in the policy)
 with this CLI's runner binary copied in, minimized to `ssh` and `sftp`
 (`agentry-hostlink-local:<hash>`; built by the first run, or `--prepare`).
+
 - It reaches each target host through one relay to the address and port
   above, and has no other network. The run's docker filter admits that
   relay to that address and port and nothing else; the agent container
@@ -6666,7 +6671,7 @@ One example, `install --plan --json` on a first install of a QuickAgent
 that declares egress, against a registry that publishes no attestation:
 
 ```json
-{"ref":"acme/demo@1.0.0","namespace":"acme","name":"demo","version":"1.0.0","digest":"sha256:…","modes":["autonomous"],"contract":{"filesystem":{"read":"workspace"},"network":{"egress":["api.example.com"]}},"contractDigest":"sha256:…","attestation":"unsigned","signed":false,"diff":{},"needsConfirmation":true,"reason":"a first install of a QuickAgent that declares network egress or exec","target":"claude-skill","dir":"/home/me/.claude/skills/demo","managed":true,"refusal":"unsigned — registry offers no attestation for acme/demo@1.0.0 (…); re-run with --allow-unsigned to install it anyway"}
+{"ref":"acme/demo@1.0.0","namespace":"acme","name":"demo","version":"1.0.0","digest":"sha256:…","modes":["autonomous"],"contract":{"filesystem":{"read":"workspace"},"network":{"egress":["api.example.com"]}},"contractDigest":"sha256:…","attestation":"unsigned","signed":false,"diff":{},"needsConfirmation":true,"reason":"a first install of a QuickAgent that declares network egress","target":"claude-skill","dir":"/home/me/.claude/skills/demo","managed":true,"refusal":"unsigned — registry offers no attestation for acme/demo@1.0.0 (…); re-run with --allow-unsigned to install it anyway"}
 ```
 
 `--plan` adds no way past a gate: it reports what `--yes` and
