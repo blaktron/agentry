@@ -457,6 +457,67 @@ func TestSearchHitCarriesTheOrganizationsLogo(t *testing.T) {
 	}
 }
 
+// A tag listing carries the same logo a search hit does, for the
+// organization's agents only.
+func TestTagListingHitCarriesTheOrganizationsLogo(t *testing.T) {
+	env := newTestEnv(t)
+	adminH := env.register("lgt-admin")
+	env.verifyEmail(adminH)
+	admin := env.login(adminH)
+	orgH := "lgtorg" + env.sfx
+	env.createOrg(admin, orgH)
+	tag := "lg" + env.sfx
+	for _, ns := range []string{orgH, adminH} {
+		env.doJSON(admin, http.MethodPost, "/api/v1/agents", map[string]any{
+			"namespace": ns, "name": "tagged-logo", "modes": []string{"autonomous"}, "visibility": "public",
+		}, nil, http.StatusCreated)
+		_, pat := env.mintPAT(admin, "pub-"+ns, "agent:publish", "agent:read")
+		status, body := env.uploadVersionCLI(ns, "tagged-logo", pat,
+			skillFiles(ns, "tagged-logo", "1.0.0", []string{tag}))
+		if status != http.StatusAccepted {
+			t.Fatalf("publish in %s: %d %s", ns, status, body)
+		}
+		env.waitStatus(ns, "tagged-logo", "1.0.0", "published")
+	}
+
+	type hit struct {
+		Namespace string  `json:"namespace"`
+		LogoUrl   *string `json:"logoUrl"`
+	}
+	find := func(ns string) *hit {
+		t.Helper()
+		var out struct {
+			Results []hit `json:"results"`
+		}
+		env.doJSON(anonymous, http.MethodGet, "/api/v1/tags/"+tag+"?limit=100", nil, &out, http.StatusOK)
+		for i := range out.Results {
+			if out.Results[i].Namespace == ns {
+				return &out.Results[i]
+			}
+		}
+		t.Fatalf("no hit in %s for tag %q: %+v", ns, tag, out.Results)
+		return nil
+	}
+
+	if h := find(orgH); h.LogoUrl != nil {
+		t.Fatalf("an organization without a logo carries one on a tag hit: %q", *h.LogoUrl)
+	}
+	if code, _ := putLogo(t, env, admin, orgH, tinyPNG(t), "logo.png"); code != http.StatusOK {
+		t.Fatalf("upload: %d", code)
+	}
+	var o struct {
+		LogoUrl *string `json:"logoUrl"`
+	}
+	env.doJSON(anonymous, http.MethodGet, "/api/v1/orgs/"+orgH, nil, &o, http.StatusOK)
+	h := find(orgH)
+	if h.LogoUrl == nil || o.LogoUrl == nil || *h.LogoUrl != *o.LogoUrl {
+		t.Fatalf("the tag hit's logoUrl = %v, the resource's = %v; want the same versioned URL", h.LogoUrl, o.LogoUrl)
+	}
+	if h := find(adminH); h.LogoUrl != nil {
+		t.Fatalf("a person's namespace carries a logo on a tag hit: %q", *h.LogoUrl)
+	}
+}
+
 func TestOrgLogoRefusesWhatItCannotMakeSafe(t *testing.T) {
 	env := newTestEnv(t)
 	adminH := env.register("lgr-admin")

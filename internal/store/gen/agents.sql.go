@@ -935,6 +935,9 @@ func (q *Queries) ListAgentsByNamespace(ctx context.Context, arg ListAgentsByNam
 const listAgentsByTag = `-- name: ListAgentsByTag :many
 SELECT a.id, a.name, a.modes, a.summary, a.quarantine_state, a.created_at, a.builtin,
        h.handle AS namespace,
+       -- The publishing organization's logo key, for the badge beside its
+       -- name on a hit; NULL for a person's namespace.
+       o.logo_object_key,
        coalesce(d.installs, 0)::bigint AS installs
 FROM agents a
 JOIN handles h ON h.id = a.namespace_id
@@ -971,6 +974,7 @@ type ListAgentsByTagRow struct {
 	CreatedAt       time.Time `json:"created_at"`
 	Builtin         bool      `json:"builtin"`
 	Namespace       string    `json:"namespace"`
+	LogoObjectKey   *string   `json:"logo_object_key"`
 	Installs        int64     `json:"installs"`
 }
 
@@ -1000,6 +1004,7 @@ func (q *Queries) ListAgentsByTag(ctx context.Context, arg ListAgentsByTagParams
 			&i.CreatedAt,
 			&i.Builtin,
 			&i.Namespace,
+			&i.LogoObjectKey,
 			&i.Installs,
 		); err != nil {
 			return nil, err
