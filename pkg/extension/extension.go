@@ -458,18 +458,6 @@ type ReportDesigns interface {
 	Create(ctx context.Context, user uuid.UUID, document []byte) (*ReportDesign, error)
 }
 
-// ReportSettings is the person's default design as a version-2 document,
-// for a reader that reads only version 2; a reader of version 3 takes
-// ReportDesigns. Deps.ReportSettings is nil without a database.
-type ReportSettings interface {
-	// Design is the version-2 projection of the person's default design,
-	// or nil when they have none, which is not Plain.
-	Design(ctx context.Context, user uuid.UUID) ([]byte, error)
-	// DesignWithLogo is Design with the person's logo in it, when the
-	// design has one, for a reader that draws logos.
-	DesignWithLogo(ctx context.Context, user uuid.UUID) ([]byte, error)
-}
-
 // ManagesSettings is the optional interface for an extension that keeps
 // the managed settings an organization's admins set for its members, which
 // GET /user/managed-settings serves. ManagedSettings returns the envelope
@@ -728,9 +716,6 @@ type Deps struct {
 	// ReportDesigns is the core's store of report design libraries. nil
 	// when the server runs without a database.
 	ReportDesigns ReportDesigns
-	// ReportSettings is the default design as a version-2 document, for a
-	// reader of version 2 alone. nil when the server runs without a database.
-	ReportSettings ReportSettings
 	// Meter is the server's meter under the extension's own scope: an
 	// instrument created on it is scraped from /metrics beside the
 	// core's, with the same resource labels, and leaves through OTLP

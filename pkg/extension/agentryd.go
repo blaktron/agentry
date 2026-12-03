@@ -621,33 +621,6 @@ func reportDesignOf(rec *api.ReportDesignEntry) *ReportDesign {
 	}
 }
 
-// reportSettingsOf adapts the library's default design to ReportSettings,
-// the version-2 read: nil without a database.
-func reportSettingsOf(srv *api.Server, pool *pgxpool.Pool) ReportSettings {
-	if pool == nil {
-		return nil
-	}
-	return serverReportSettings{serverReportDesigns{srv}}
-}
-
-type serverReportSettings struct{ designs serverReportDesigns }
-
-func (r serverReportSettings) Design(ctx context.Context, user uuid.UUID) ([]byte, error) {
-	d, err := r.designs.Default(ctx, user)
-	if err != nil || d == nil {
-		return nil, err
-	}
-	return d.Version2, nil
-}
-
-func (r serverReportSettings) DesignWithLogo(ctx context.Context, user uuid.UUID) ([]byte, error) {
-	d, err := r.designs.Default(ctx, user)
-	if err != nil || d == nil {
-		return nil, err
-	}
-	return d.Version2WithLogo, nil
-}
-
 // meterOf is the server's meter under the extension's scope, or a no-op
 // one when the server runs without a database, as every other
 // dependency is absent then.
@@ -1159,7 +1132,7 @@ func applyExtensions(srv *api.Server, exts []Extension) {
 				Entitlements: srv.CoreEntitlements(), Blobs: srv.Blobs(), Orgs: orgsOf(srv, pool), OrgGate: orgGateOf(srv, pool), OrgSSO: orgSSOOf(srv, pool), Agents: agentsOf(srv, pool), Versions: versionsOf(srv, pool), Principals: principalsOf(srv, pool),
 				ScheduleCredentials: scheduleCredentialsOf(srv, pool),
 				Notifier:            notifierOf(srv, pool), Webhooks: webhooksOf(srv, pool), Knowledge: knowledgeOf(srv, pool),
-				Voice: voiceOf(srv, pool), ReportDesigns: reportDesignsOf(srv, pool), ReportSettings: reportSettingsOf(srv, pool), Meter: meterOf(srv, pool, e.Name()), BaseURL: srv.BaseURL(),
+				Voice: voiceOf(srv, pool), ReportDesigns: reportDesignsOf(srv, pool), Meter: meterOf(srv, pool, e.Name()), BaseURL: srv.BaseURL(),
 				Staff: staffOf(srv, pool), Members: membersOf(srv, pool, e.Name()), Accounts: accountsOf(srv, pool, e.Name()), RememberedBrowsers: rememberedBrowsersOf(srv, pool, e.Name()), Sealer: sealerOf(srv, e.Name()),
 				ErasedAddressKey: srv.ErasedAddressKey, ManagedSettings: srv.ManagedSettingsSigner()})
 		}
