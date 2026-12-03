@@ -927,11 +927,17 @@ func stageArchive(root string, include []manifest.FileInfo, dst io.Writer) (Arch
 	return b.info, nil
 }
 
+// ErrTagSubmissionUnavailable reports that this process cannot read the
+// git repositories (no repository storage), so it cannot build a package
+// from a tag. A tag push to the git service, or an uploaded package, still
+// publishes.
+var ErrTagSubmissionUnavailable = errors.New("registry: git-tag submissions unavailable on this role (no repo storage)")
+
 // SubmitTag prepares a workspace from a repo tag and submits it (git-tag
 // source; used by POST /versions {tag} and the post-receive auto-publish).
 func (s *Service) SubmitTag(ctx context.Context, p *auth.Principal, a Agent, tag string, actorEvent audit.Event) (Version, error) {
 	if s.gitArchiver == nil {
-		return Version{}, errors.New("registry: git-tag submissions unavailable on this role (no repo storage)")
+		return Version{}, ErrTagSubmissionUnavailable
 	}
 	ws, err := os.MkdirTemp("", "agentry-ws-*")
 	if err != nil {

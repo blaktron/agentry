@@ -2660,6 +2660,15 @@ paths:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/Problem"
+        "409":
+          description: >-
+            `tag-submission-unavailable`: this server cannot build a
+            package from a git tag (JSON `{tag}`). Push the tag to the
+            QuickAgent's git remote, or upload the package.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
         "503":
           description: >-
             `scan-not-scheduled` (the version was recorded and a watchdog
