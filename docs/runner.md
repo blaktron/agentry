@@ -162,7 +162,7 @@ One QuickAgent, one job, one container tree, then gone.
 | `--output-format text\|json` | stdout carries the result text, or the full envelope |
 | `--keep-profile true\|false` | this run's MCP-profile completion choice (default: the profile's own setting, else policy) |
 | `--reconfigure-profile` | re-run guided profile setup over an existing profile |
-| `--timeout N` / `--max-turns N` / `--max-cost USD` | override the policy budgets (exit 15 / 16 on breach; cost is the harness's running total, `0` = unlimited; `--max-cost` is refused, exit 2, for a run paid by a [model sign-in](#tokens-not-dollars), which records tokens and no dollars) |
+| `--timeout N` / `--max-turns N` / `--max-cost USD` | override the policy budgets (exit 15 / 16 on breach; `0` = unlimited; `--max-cost` holds the running cost the harness reports, so it stops only a run whose harness reports one ([which do](#which-harnesses-report-a-cost)), and a session's `capabilities_enforced["budgets.cost"]` says whether it could; `--max-cost` is refused, exit 2, for a run paid by a [model sign-in](#tokens-not-dollars), which records tokens and no dollars) |
 | `--model NAME` | run on this [saved model](#providers-and-saved-models), by its name or id (default: the default saved model); its provider's credential pays, and the harness follows that credential unless `--adapter` names one; a name this computer does not have, or one whose key or sign-in is not here, is refused (exit 11), never run on the default. With `--on`, its credential alone travels with the run (CLI v0.7.39 or later) |
 | `--adapter NAME` / `--list-adapters` | harness adapter for this run (default: the [container harness](#choosing-the-container-harness) the policy chooses, `docker-agent` unless you chose `agentry-harness`, or the image adapter a [model sign-in](#model-sign-ins) names: `codex-image`, `claude-image` or `copilot-image`; `claude` and `codex` drive your own installation of those CLIs, see below) |
 | `--local DIR` | run an unpublished QuickAgent tree (unsigned by definition: requires `--allow-unsigned`) |
@@ -4939,6 +4939,36 @@ plan, so `agentry run` picks it without `--adapter`.
 | `codex-image` | OpenAI's Codex CLI in agentry-dockerimages' signed `agentry-codex` image, pinned by digest | autonomous, interactive (codex's app-server; an autonomous run is one session turn) | a container on the run's internal network, as for `docker-agent`; the default for a ChatGPT plan |
 | `claude-image` | Claude Code in an image **your computer builds** from pinned npm packages, never published | autonomous, interactive (stream-json) | a container, as above; runs only on a Claude subscription sign-in, and is its default |
 | `copilot-image` | GitHub's Copilot CLI in an image your computer builds from a checksummed release download, never published | autonomous, interactive (Copilot CLI's JSON-RPC server mode, driven by the runner) | a container, as above, with nothing mounted; runs only on a Copilot plan sign-in, and is its default |
+
+### Which harnesses report a cost
+
+`--max-cost` stops a run on the running cost its harness reports, and on
+nothing else. A harness that reports none leaves the ceiling with nothing to
+compare, and `usage.costUsd` stays 0.
+
+| Adapter | Cost reported |
+|---|---|
+| `docker-agent` | autonomous: yes, when the harness's usage carries a `cost`, `cost_usd` or `total_cost_usd`; interactive: no, because Docker Agent's Agent Client Protocol `usage_update` carries `used` and `size` and no cost |
+| `agentry-harness` | yes, both modes, from a price list compiled into the CLI ([The Agentry harness](#the-agentry-harness)) |
+| `claude`, `claude-image` | yes, both modes: `total_cost_usd` on the result message (a sign-in run records no dollars, [Tokens, not dollars](#tokens-not-dollars)) |
+| `codex`, `codex-image` | no |
+| `copilot-image` | no |
+
+An interactive session's envelope names which case applied in
+`capabilities_enforced["budgets.cost"]`, in one of these forms:
+
+- `cost ceiling $2.00 enforced on the harness's reported running cost ($0.4210)`
+- `no cost ceiling requested; the harness reported a running cost of $0.4210`
+- `cost ceiling $2.00 requested but not enforceable: the harness reported no cost
+  on its event stream, so usage.costUsd is 0 because nothing was reported, not
+  because the session cost nothing`
+- with no ceiling and no reported cost, that last reason alone, from `the
+  harness reported no cost` on
+
+A cost of 0 on a harness that reports none is not a free run. Bound such a run
+with `--max-turns` and `--timeout`, which do not depend on the harness. An
+autonomous run writes no `budgets.cost` line, so on a harness that reports no
+cost its ceiling is silent as well.
 
 ### Choosing the container harness
 
