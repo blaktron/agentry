@@ -493,6 +493,60 @@ func TestCSPIsExactlyThisString(t *testing.T) {
 	}
 }
 
+// A deployment's stylesheet and mark reach the page as the layout's link and
+// image, on a signed-in page as on the sign-in page, and their origins are
+// the only ones the policy gains: no script, font or connection source
+// comes with a brand. A page with no brand carries neither element.
+func TestBrandStylesheetAndMarkReachThePageAndOnlyTheirOriginsThePolicy(t *testing.T) {
+	const (
+		cssURL  = "https://cdn.brand.example/assets/theme.css"
+		logoURL = "https://img.brand.example/marks/logo.png"
+		link    = `<link rel="stylesheet" href="` + cssURL + `">`
+		mark    = `<img src="` + logoURL + `" alt="" height="24">`
+	)
+	branded := newUI(t, Options{Brand: Brand{CSSURL: cssURL, LogoURL: logoURL}})
+	pages := map[string][]*http.Cookie{
+		"/ui/login": nil,
+		"/ui/authorize?port=40123&state=abcdefghij": {sessCookie, csrfCookieV},
+	}
+	for path, cookies := range pages {
+		w := get(branded, path, cookies...)
+		if w.Code != http.StatusOK {
+			t.Fatalf("%s: %d, want a rendered page", path, w.Code)
+		}
+		body := w.Body.String()
+		if strings.Count(body, link) != 1 {
+			t.Errorf("%s: the page does not carry the brand's stylesheet link once", path)
+		}
+		if strings.Count(body, mark) != 1 {
+			t.Errorf("%s: the page does not carry the brand's mark once", path)
+		}
+		csp := w.Header().Get("Content-Security-Policy")
+		for _, want := range []string{
+			"default-src 'none'",
+			"style-src 'self' https://cdn.brand.example;",
+			"img-src 'self' data: https://img.brand.example;",
+		} {
+			if !strings.Contains(csp, want) {
+				t.Errorf("%s: csp lacks %q: %q", path, want, csp)
+			}
+		}
+		for _, banned := range []string{"script-src", "font-src", "connect-src", "/assets/", "/marks/", "unsafe-"} {
+			if strings.Contains(csp, banned) {
+				t.Errorf("%s: csp carries %q: %q", path, banned, csp)
+			}
+		}
+		if n := strings.Count(csp, "brand.example"); n != 2 {
+			t.Errorf("%s: csp names the brand's hosts %d times, want once each: %q", path, n, csp)
+		}
+	}
+
+	plain := get(newUI(t, Options{}), "/ui/login").Body.String()
+	if strings.Contains(plain, `<link rel="stylesheet" href="https://`) || strings.Contains(plain, `height="24"`) {
+		t.Error("a page with no brand carries a brand stylesheet link or a mark")
+	}
+}
+
 // A page's API call runs under the browser request's context: whatever the
 // server attached to that request (its id, the resolved client address)
 // reaches the handler the call lands on, so the call is part of the request

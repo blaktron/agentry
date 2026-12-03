@@ -63,14 +63,22 @@ keep more, up to 10, each checked when it is saved, and `agentry run
 
 | provider | default model | key env var | agent-container egress |
 |---|---|---|---|
-| `anthropic` | claude-sonnet-4-5 | `ANTHROPIC_API_KEY` | api.anthropic.com:443 |
-| `openai` | gpt-5.2 | `OPENAI_API_KEY` | api.openai.com:443 |
-| `google` | gemini-3-pro | `GEMINI_API_KEY` | generativelanguage.googleapis.com:443 |
+| `anthropic` | claude-sonnet-5-5 | `ANTHROPIC_API_KEY` | api.anthropic.com:443 |
+| `openai` | gpt-6.1-sol | `OPENAI_API_KEY` | api.openai.com:443 |
+| `google` | gemini-4-argon | `GEMINI_API_KEY` | generativelanguage.googleapis.com:443 |
 | `openrouter`, `poe`, `huggingface` | none: you type the model id | `OPENROUTER_API_KEY`, `POE_API_KEY`, `HF_TOKEN` | openrouter.ai, api.poe.com, router.huggingface.co :443 |
 | `vultr` | none: you pick one from Vultr's model list or pass `--model` | `VULTR_INFERENCE_API_KEY` | api.vultrinference.com:443 |
 | `agentry` | chosen by the registry; `--model` is not used | none: your Agentry credits, signed in with `agentry login` | the registry you are signed in to |
 | `copilot` | asked | none: your Copilot plan, signed in with GitHub | the Copilot API host of your plan |
 | `custom` | asked | asked | derived from `--base-url` |
+
+The default models of `anthropic`, `openai` and `google` are each provider's
+newest release line (CLI v0.6.1013 or later; an earlier CLI writes an older
+one). When the key variable setup names is not set in the environment setup
+runs in, and no keychain entry stands in for it, setup warns that a run
+started from there would find no key, and says how to give it one: export
+the variable in the shell that runs `agentry`, or run `agentry setup` on a
+terminal and accept its offer to keep the key in the OS keychain.
 
 For a model server of your own (`custom`, or `openai` with `--base-url`),
 setup also asks the server for the model's context window, or takes

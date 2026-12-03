@@ -18,7 +18,7 @@
 //     everywhere and the schemaVersion major checked.
 //   - Validate applies every rule that needs only the manifest itself.
 //   - ValidateInContext applies Validate plus the rules that need
-//     server-supplied context (V2, V3, V4, V6, V7, V8, V9): repo identity, git
+//     server-supplied context (V2, V3, V4, V7, V8, V9): repo identity, git
 //     tag, existing versions, visibility, and the candidate file listing.
 //
 // Validation results are []error whose elements are *Issue values carrying
@@ -383,7 +383,8 @@ type InteractiveHints struct {
 	IdleTimeoutSeconds int `yaml:"idleTimeoutSeconds,omitempty" json:"idleTimeoutSeconds,omitempty"`
 }
 
-// MCPEntrypoint launches an MCP server (kind=mcp-server, V6).
+// MCPEntrypoint is the entrypoints.mcp block. No kind accepts it: it is
+// parsed so that validation can refuse it by name.
 type MCPEntrypoint struct {
 	// Command is the executable to run (e.g. node, python).
 	Command string `yaml:"command" json:"command"`

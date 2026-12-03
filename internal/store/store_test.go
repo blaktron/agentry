@@ -377,6 +377,50 @@ func TestWithTxCommitsOnNilAndRollsBackOtherwise(t *testing.T) {
 	}
 }
 
+// siblingDatabaseURL is base with its database replaced by name. A URL keeps
+// everything else it carries, its options above all: a server that accepts
+// only TLS is reached through base's sslmode, and the sibling must be
+// reached the same way. A DSN in the keyword form is rebuilt from cfg, the
+// parsed form of base.
+func siblingDatabaseURL(base string, cfg *pgx.ConnConfig, name string) string {
+	if u, err := url.Parse(base); err == nil && (u.Scheme == "postgres" || u.Scheme == "postgresql") {
+		u.Path = "/" + name
+		u.RawPath = ""
+		return u.String()
+	}
+	return fmt.Sprintf("postgres://%s:%s@%s:%d/%s",
+		cfg.User, url.PathEscape(cfg.Password), cfg.Host, cfg.Port, name)
+}
+
+func TestSiblingDatabaseURLKeepsTheOptions(t *testing.T) {
+	for _, tc := range []struct{ base, want string }{
+		{"postgres://u:p@db.example:5432/agentry?sslmode=require", "postgres://u:p@db.example:5432/other?sslmode=require"},
+		{"postgres://u:p%40ss@db.example:6432/agentry?sslmode=require&connect_timeout=5&application_name=a%20b", "postgres://u:p%40ss@db.example:6432/other?sslmode=require&connect_timeout=5&application_name=a%20b"},
+		{"postgresql://u:p@localhost:5432/agentry?sslmode=disable", "postgresql://u:p@localhost:5432/other?sslmode=disable"},
+		{"postgres://u:p@localhost:5432/agentry", "postgres://u:p@localhost:5432/other"},
+		{"host=localhost port=5433 user=u password=p dbname=agentry", "postgres://u:p@localhost:5433/other"},
+	} {
+		cfg, err := pgx.ParseConfig(tc.base)
+		if err != nil {
+			t.Fatalf("parse %q: %v", tc.base, err)
+		}
+		got := siblingDatabaseURL(tc.base, cfg, "other")
+		if got != tc.want {
+			t.Errorf("siblingDatabaseURL(%q) = %q, want %q", tc.base, got, tc.want)
+		}
+		sibling, err := pgx.ParseConfig(got)
+		if err != nil {
+			t.Fatalf("parse the sibling %q: %v", got, err)
+		}
+		if sibling.Database != "other" || sibling.Host != cfg.Host || sibling.Port != cfg.Port || sibling.User != cfg.User || sibling.Password != cfg.Password {
+			t.Errorf("the sibling of %q connects as %s@%s:%d/%s, want the base's own server and user", tc.base, sibling.User, sibling.Host, sibling.Port, sibling.Database)
+		}
+		if (sibling.TLSConfig == nil) != (cfg.TLSConfig == nil) {
+			t.Errorf("the sibling of %q changed whether the connection uses TLS", tc.base)
+		}
+	}
+}
+
 // TestMigrateConcurrentFreshDatabase pins Migrate's doc promise: N migrators
 // racing at a database that has never been migrated must all succeed. Without
 // the advisory lock the run races through goose's version-table bootstrap
@@ -395,8 +439,7 @@ func TestMigrateConcurrentFreshDatabase(t *testing.T) {
 	// Name is generated, so it is safe to interpolate: digits and one
 	// underscore only. CREATE/DROP DATABASE cannot take parameters.
 	scratch := fmt.Sprintf("agentry_migrate_race_%d", time.Now().UnixNano())
-	scratchURL := fmt.Sprintf("postgres://%s:%s@%s:%d/%s?sslmode=disable",
-		cfg.User, url.PathEscape(cfg.Password), cfg.Host, cfg.Port, scratch)
+	scratchURL := siblingDatabaseURL(baseURL, cfg, scratch)
 
 	admin, err := Connect(ctx, baseURL)
 	if err != nil {
