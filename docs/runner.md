@@ -141,6 +141,21 @@ later; [`agentry setup`](#agentry-setup)). From CLI v0.7.28 a run asks
 the server for the window itself; the warning stays, because a server
 that does not report it leaves the run without one.
 
+The report also has three rows about the CLI's own standing (CLI v0.6.1013
+or later): `signin`, whether this computer has a sign-in for the registry
+(a warning when it has none, since only public QuickAgents resolve then);
+`version`, this CLI's version against the oldest the registry supports (a
+warning when it is older, a failure when it is a major behind; a development
+build is reported and not compared); and `path`, whether the `agentry` a
+shell finds on `PATH` is the program running doctor (a warning when none is
+found or another one comes first). A check that fails ends with a `fix` line
+under its row saying what to do (under `signin`, to run `agentry login`); a
+warning on these three rows carries one too. A container engine
+that does not answer is named on the `docker` row with how to start it, such
+as `sudo systemctl start docker` on Linux. With `--json` the line is the
+check's `remedy` field, left out when a check has none. A report with a
+failed check ends with exit 1.
+
 ### `agentry run <ns/name[@range]>`
 
 One QuickAgent, one job, one container tree, then gone.
@@ -6642,7 +6657,7 @@ key variable's **name** only.
 | `search --json` | `results[]` (`namespace`, `name`, `modes`, `summary`, `installs30d`, `quarantineState`), `facets`, `total` |
 | `info ns/name --json` | `agent`, `latest` (the resolved release: `manifest` — the capabilities live under it — `digest`, `attestationUrl`, `yanked`, …), or `latestError` when the resolve itself failed |
 | `verify ns/name@v --json` | `ref`, `version`, `registryDigest`, `computedDigest`, `digestMatch`, `yanked`, `attestation` (`state`, `detail`, `keyId`) |
-| `doctor --json` | `ref`, `checks[]` (`name`, `status` ok\|warn\|fail, `detail`); the report prints and the exit is 1 when a check fails |
+| `doctor --json` | `ref`, `checks[]` (`name`, `status` ok\|warn\|fail, `detail`, `remedy` when the check has a fix line; CLI v0.6.1013 or later); the report prints and the exit is 1 when a check fails |
 | `install ns/name --plan --json` | `ref`, `namespace`, `name`, `version`, `digest`, `modes`, `summary`, `yanked`, `contract` (the capabilities as canonical JSON), `contractDigest` (sha256 of exactly those bytes — the document is compact so they arrive unchanged), `attestation` verified\|unsigned\|unscanned\|mismatch\|unverifiable, `keyId`, `signed`, `installed` (`version`, `dir`, when a record exists), `diff` (`widened[]`, `narrowed[]`), `needsConfirmation`, `reason`, `target` runner\|claude-skill\|agents-md, `dir`, `managed`, `refusal` (what an install would stop on: an attestation verdict, unsigned without `--allow-unsigned`, or unscanned without `--allow-unscanned`). Nothing is written; the exit is 0 whether or not an install would be refused |
 | `install ns/name --json` | `ref`, `namespace`, `name`, `version`, `digest`, `target`, `dir`, `managed`, `attestation`, `signed`, `contract`, `contractDigest`, `recorded` |
 | `uninstall ns/name [--plan] --json` | `ref`, `plan`, `installs[]`, `profiles[]`, `keptProfiles[]` (under `--keep-mcp`), `consentRecord` — with `--plan`, what would be removed and nothing removed |
