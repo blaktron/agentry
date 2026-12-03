@@ -4476,6 +4476,7 @@
             "TestVerifyEmailConfirmsThroughTheAPI",
             "TestCSPAdmitsTheSignOutOrigin",
             "TestCSPIsExactlyThisString",
+            "TestFooterCarriesTheSecurityContactWhenConfigured",
             "TestBrandStylesheetAndMarkReachThePageAndOnlyTheirOriginsThePolicy",
             "TestAPICallRunsUnderTheBrowserRequestsContext"
           ],
