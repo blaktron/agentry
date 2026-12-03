@@ -4403,6 +4403,7 @@
           "tests": [
             "TestMigrateAndConnect",
             "TestWithTxCommitsOnNilAndRollsBackOtherwise",
+            "TestSiblingDatabaseURLKeepsTheOptions",
             "TestMigrateConcurrentFreshDatabase"
           ],
           "fuzz": [],
