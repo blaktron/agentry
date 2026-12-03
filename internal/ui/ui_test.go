@@ -493,6 +493,43 @@ func TestCSPIsExactlyThisString(t *testing.T) {
 	}
 }
 
+// The footer carries the deployment's security contact as a mail link when
+// one is configured, beside the support link, on a signed-in page as on the
+// sign-in page. With none configured the footer has no such link.
+func TestFooterCarriesTheSecurityContactWhenConfigured(t *testing.T) {
+	const (
+		support  = `<a href="mailto:help@brand.example">Support</a>`
+		security = `<a href="mailto:security@brand.example">Security</a>`
+	)
+	with := newUI(t, Options{Brand: Brand{SupportEmail: "help@brand.example", SecurityEmail: "security@brand.example"}})
+	pages := map[string][]*http.Cookie{
+		"/ui/login": nil,
+		"/ui/authorize?port=40123&state=abcdefghij": {sessCookie, csrfCookieV},
+	}
+	for path, cookies := range pages {
+		w := get(with, path, cookies...)
+		if w.Code != http.StatusOK {
+			t.Fatalf("%s: %d, want a rendered page", path, w.Code)
+		}
+		body := w.Body.String()
+		footer := body[strings.Index(body, "<footer>"):]
+		if strings.Count(footer, security) != 1 {
+			t.Errorf("%s: the footer does not carry the security contact once: %q", path, footer)
+		}
+		if strings.Count(footer, support) != 1 {
+			t.Errorf("%s: the footer does not carry the support link once: %q", path, footer)
+		}
+		if strings.Count(body, "security@brand.example") != 1 {
+			t.Errorf("%s: the security contact appears outside the footer", path)
+		}
+	}
+
+	without := get(newUI(t, Options{Brand: Brand{SupportEmail: "help@brand.example"}}), "/ui/login").Body.String()
+	if strings.Contains(without, ">Security</a>") || strings.Count(without, support) != 1 {
+		t.Errorf("a page with no security contact: want the support link alone in the footer")
+	}
+}
+
 // A deployment's stylesheet and mark reach the page as the layout's link and
 // image, on a signed-in page as on the sign-in page, and their origins are
 // the only ones the policy gains: no script, font or connection source
