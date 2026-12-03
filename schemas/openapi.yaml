@@ -8511,6 +8511,16 @@ components:
                 type: string
               message:
                 type: string
+        class:
+          type: string
+          enum: [authed, anonymous]
+          description: >-
+            Present on a `429 rate-limited` answer from the request limiter
+            and names the budget that ran out. `authed` is a signed-in
+            account's limit: wait for `Retry-After`. `anonymous` is the limit
+            on requests without a valid credential, counted per client
+            address: the caller is signed out, or its session is no longer
+            valid. Other 429 answers carry no `class`.
 
     WebhookEndpoint:
       type: object

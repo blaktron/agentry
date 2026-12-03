@@ -948,6 +948,24 @@ func (e PendingOrgVia) Valid() bool {
 	}
 }
 
+// Defines values for ProblemClass.
+const (
+	Anonymous ProblemClass = "anonymous"
+	Authed    ProblemClass = "authed"
+)
+
+// Valid indicates whether the value is a known member of the ProblemClass enum.
+func (e ProblemClass) Valid() bool {
+	switch e {
+	case Anonymous:
+		return true
+	case Authed:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for PutVoiceRequestSource.
 const (
 	PutVoiceRequestSourceEdit   PutVoiceRequestSource = "edit"
@@ -3472,7 +3490,9 @@ type PlatformReinstateAccepted struct {
 
 // Problem RFC 9457 problem details.
 type Problem struct {
-	Detail *string `json:"detail,omitempty"`
+	// Class Present on a `429 rate-limited` answer from the request limiter and names the budget that ran out. `authed` is a signed-in account's limit: wait for `Retry-After`. `anonymous` is the limit on requests without a valid credential, counted per client address: the caller is signed out, or its session is no longer valid. Other 429 answers carry no `class`.
+	Class  *ProblemClass `json:"class,omitempty"`
+	Detail *string       `json:"detail,omitempty"`
 
 	// Errors Field-level validation errors when applicable.
 	Errors *[]struct {
@@ -3488,6 +3508,9 @@ type Problem struct {
 	// Example: https://agentry.dev/problems/validation
 	Type string `json:"type"`
 }
+
+// ProblemClass Present on a `429 rate-limited` answer from the request limiter and names the budget that ran out. `authed` is a signed-in account's limit: wait for `Retry-After`. `anonymous` is the limit on requests without a valid credential, counted per client address: the caller is signed out, or its session is no longer valid. Other 429 answers carry no `class`.
+type ProblemClass string
 
 // PublicUser defines model for PublicUser.
 type PublicUser struct {

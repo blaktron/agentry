@@ -149,6 +149,22 @@ func problemTooMany(w http.ResponseWriter, r *http.Request, detail string) {
 	writeProblem(w, r, http.StatusTooManyRequests, "rate-limited", "Too many requests", detail)
 }
 
+// The rate classes of the request chokepoint, as the class member of a
+// rate-limited problem names them.
+const (
+	rateClassAuthed    = "authed"
+	rateClassAnonymous = "anonymous"
+)
+
+// problemTooManyClass is problemTooMany for a refusal by one of the
+// chokepoint's classes: the class member says which budget ran out, so a
+// client can tell a signed-in account's limit from the anonymous one
+// without reading detail.
+func problemTooManyClass(w http.ResponseWriter, r *http.Request, class, detail string) {
+	writeProblemWith(w, r, http.StatusTooManyRequests, "rate-limited", "Too many requests", detail,
+		map[string]any{"class": class})
+}
+
 // problemAdmissionRefused answers a registry admission refusal with the refusal's own status and slug — 402
 // credits-exhausted from the billing extension, which says so explicitly —
 // and its fields at top level. A refusal that names no status is a 403
