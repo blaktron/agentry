@@ -81,6 +81,12 @@ LEFT JOIN handles oh ON oh.id = oa.namespace_id
 WHERE h.handle = $1 AND a.name = $2
   AND (a.deleted_at IS NULL OR sqlc.arg(include_deleted)::boolean);
 
+-- name: SetAgentSummaryIfEmpty :exec
+-- Gives an agent that has no summary the one its published manifest carries.
+-- An agent that already has a summary is left alone.
+UPDATE agents SET summary = $2, updated_at = now()
+WHERE id = $1 AND summary = '' AND $2::text <> '';
+
 -- name: UpdateAgentSettings :exec
 UPDATE agents SET
   summary = coalesce(sqlc.narg('summary'), summary),
@@ -418,6 +424,9 @@ GROUP BY 1 ORDER BY n DESC, 1 LIMIT 20;
 -- the cursor is stable across inserts.
 SELECT a.id, a.name, a.modes, a.summary, a.quarantine_state, a.created_at, a.builtin,
        h.handle AS namespace,
+       -- The publishing organization's logo key, for the badge beside its
+       -- name on a hit; NULL for a person's namespace.
+       o.logo_object_key,
        coalesce(d.installs, 0)::bigint AS installs
 FROM agents a
 JOIN handles h ON h.id = a.namespace_id

@@ -353,7 +353,7 @@ brand:
   logoURL: ""           # optional; the /ui/ pages show it
   cssURL: ""            # optional stylesheet the /ui/ pages load
   supportEmail: ""      # shown where people need help
-  securityEmail: ""     # shown on the security notes
+  securityEmail: ""     # shown on the security notes and in the /ui/ footer
 
 judge:
   provider: none        # none | static | openai | anthropic | bedrock | typesafe | classifier
@@ -1459,6 +1459,51 @@ Env: `AGENTRY_ORGS_DECOMMISSION_HOLD`, `AGENTRY_ORGS_PENDING_DIGEST_EVERY`.
   tagged `ruleset/v<semver>` in the core repository
   ([pkg/ruleset/README.md](https://github.com/blaktron/agentry/blob/main/pkg/ruleset/README.md)).
 - Runbooks for the failure modes above: [docs/ops/runbooks.md](ops/runbooks.md).
+
+## Images the CLI's runner uses
+
+This concerns the machine that runs QuickAgents with the CLI, not the
+registry server. A run needs several container images, and the CLI takes
+their defaults from the registry host `ghcr.io/blaktron`, never from Docker
+Hub:
+
+- **Pulled:** the MCP gateway (`images.gateway`) and the harness
+  (`images.harnessImages.docker-agent`). An MCP server a QuickAgent declares
+  runs on `images.nodeRuntime` or `images.pythonRuntime`, pulled when the
+  release needs it.
+- **Built locally:** the runner image. Its source is embedded in the CLI
+  binary and built on first use, so its own code needs no registry, but the
+  build pulls its bases: the Go builder (`images.goBuilder`, passed to the
+  build as `GO_IMAGE`), a runtime base (`RUNTIME_IMAGE`) and the images that
+  carry the PDF renderer (`TYPST_IMAGE`) and the search tool
+  (`RIPGREP_IMAGE`).
+
+The defaults are Agentry's own mirrors, published from
+[blaktron/agentry-dockerimages](https://github.com/blaktron/agentry-dockerimages).
+Each mirror's digest was verified equal to the digest of the upstream image
+it mirrors, and every default is pinned by digest, so the tag is a label and
+the digest fixes the bytes. The mirrors keep a first run off Docker Hub,
+which rate-limits anonymous pulls per IP address.
+
+To use another registry, set the policy fields in
+`~/.agentry/runner/policy.yaml` to refs on it and pin the digest of what you
+serve: `images.gateway`, `images.harnessImages.docker-agent`,
+`images.goBuilder`, `images.nodeRuntime` and `images.pythonRuntime`. The
+policy file's generated comments say the same. `images.goBuilder` must carry
+a Go at least as new as the CLI's own. `RUNTIME_IMAGE`, `TYPST_IMAGE` and
+`RIPGREP_IMAGE` have no policy field and the CLI never passes them: to
+change one, build the `runnerimage` directory of the CLI's source yourself with
+`--build-arg RUNTIME_IMAGE=<ref>` (or the other argument) and name the
+result in `images.runner`.
+
+The runner is therefore not independent of Agentry's registry by default.
+First use needs `ghcr.io/blaktron` for the gateway, the harness and the
+build bases, and a run that installs an MCP server needs its runtime image
+too. For offline or air-gapped first use, copy those images to a registry
+you control, point the fields above at it, build the runner image with your
+own bases, and name it in `images.runner`. The policy's [key
+table](runner.md#the-operator-policy-agentryrunnerpolicyyaml) lists every
+image field.
 
 ## What you are responsible for
 

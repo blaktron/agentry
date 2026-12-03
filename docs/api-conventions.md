@@ -218,6 +218,12 @@ anonymous traffic, and burst and sustained budgets are separate. The
 model-input routes draw from a budget of their own per caller, a staff
 member or one hosted job ([model-input.md](model-input.md)).
 
+A `429 rate-limited` problem from those two budgets says which one ran out in
+its `class` member: `authed` for the account's own limit, `anonymous` for the
+per-address limit on requests with no valid credential. A signed-in client
+that reads `anonymous` was treated as signed out: its session is no longer
+valid. Other `429` answers carry no `class`.
+
 Self-hosters behind a load balancer must configure trusted proxies or all
 anonymous traffic shares one bucket. See
 [self-hosting.md](self-hosting.md#running-behind-a-proxy).
@@ -575,6 +581,14 @@ public approval.
   version in `needs_review` whose review item is still open can be
   withdrawn (`POST …/versions/{version}/withdraw`); anything else is a
   `409` whose `detail` says what to do instead.
+
+## An agent's summary
+
+`POST /agents` takes an optional `summary` of at most 140 characters. An
+agent that has none takes the manifest `summary` of the next version
+submitted to it, and listings and search show that text. An agent that has a
+summary keeps it when a version is submitted, whatever the manifest says.
+`PATCH /agents/{ns}/{name}` changes it at any time.
 
 ## Webhooks
 

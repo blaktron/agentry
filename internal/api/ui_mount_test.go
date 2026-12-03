@@ -261,6 +261,7 @@ func TestUIMountsBesideGitPatterns(t *testing.T) {
 			`<link rel="stylesheet" href="https://cdn.brand.example/theme.css">`,
 			`<img src="https://img.brand.example/logo.png"`,
 			`<a href="mailto:help@brand.example">Support</a>`,
+			`<a href="mailto:security@brand.example">Security</a>`,
 			`<a href="https://brand.example/privacy">Privacy</a>`,
 			`<a href="https://brand.example/terms">Terms</a>`,
 		} {
@@ -268,8 +269,12 @@ func TestUIMountsBesideGitPatterns(t *testing.T) {
 				t.Errorf("the page lacks %s: %s", frag, body)
 			}
 		}
-		if strings.Contains(body, "security@brand.example") {
-			t.Errorf("the page prints the security address: %s", body)
+		// Each contact is printed once, in its own link: neither stands in
+		// for the other.
+		for _, addr := range []string{"help@brand.example", "security@brand.example"} {
+			if n := strings.Count(body, addr); n != 1 {
+				t.Errorf("the page prints %s %d times, want once: %s", addr, n, body)
+			}
 		}
 		// With a site in front, signed-out people are sent to its sign-in.
 		if res, _ := fetch(t, s.URL, http.MethodGet, "/ui/"); res.Header.Get("Location") != "https://site.example/login" {

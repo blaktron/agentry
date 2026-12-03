@@ -935,6 +935,9 @@ func (q *Queries) ListAgentsByNamespace(ctx context.Context, arg ListAgentsByNam
 const listAgentsByTag = `-- name: ListAgentsByTag :many
 SELECT a.id, a.name, a.modes, a.summary, a.quarantine_state, a.created_at, a.builtin,
        h.handle AS namespace,
+       -- The publishing organization's logo key, for the badge beside its
+       -- name on a hit; NULL for a person's namespace.
+       o.logo_object_key,
        coalesce(d.installs, 0)::bigint AS installs
 FROM agents a
 JOIN handles h ON h.id = a.namespace_id
@@ -971,6 +974,7 @@ type ListAgentsByTagRow struct {
 	CreatedAt       time.Time `json:"created_at"`
 	Builtin         bool      `json:"builtin"`
 	Namespace       string    `json:"namespace"`
+	LogoObjectKey   *string   `json:"logo_object_key"`
 	Installs        int64     `json:"installs"`
 }
 
@@ -1000,6 +1004,7 @@ func (q *Queries) ListAgentsByTag(ctx context.Context, arg ListAgentsByTagParams
 			&i.CreatedAt,
 			&i.Builtin,
 			&i.Namespace,
+			&i.LogoObjectKey,
 			&i.Installs,
 		); err != nil {
 			return nil, err
@@ -1401,6 +1406,23 @@ type SetAgentReadmeTextParams struct {
 // to contain.
 func (q *Queries) SetAgentReadmeText(ctx context.Context, arg SetAgentReadmeTextParams) error {
 	_, err := q.db.Exec(ctx, setAgentReadmeText, arg.ID, arg.ReadmeText)
+	return err
+}
+
+const setAgentSummaryIfEmpty = `-- name: SetAgentSummaryIfEmpty :exec
+UPDATE agents SET summary = $2, updated_at = now()
+WHERE id = $1 AND summary = '' AND $2::text <> ''
+`
+
+type SetAgentSummaryIfEmptyParams struct {
+	ID      uuid.UUID `json:"id"`
+	Summary string    `json:"summary"`
+}
+
+// Gives an agent that has no summary the one its published manifest carries.
+// An agent that already has a summary is left alone.
+func (q *Queries) SetAgentSummaryIfEmpty(ctx context.Context, arg SetAgentSummaryIfEmptyParams) error {
+	_, err := q.db.Exec(ctx, setAgentSummaryIfEmpty, arg.ID, arg.Summary)
 	return err
 }
 

@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -724,6 +725,16 @@ func (s *Service) SubmitVersion(ctx context.Context, p *auth.Principal, a Agent,
 		if err != nil {
 			return err
 		}
+		// An agent created without a summary takes the manifest's, so a
+		// published agent never lists as empty. A summary set on the agent
+		// stays.
+		if locked.Summary == "" {
+			if err := q.SetAgentSummaryIfEmpty(ctx, storegen.SetAgentSummaryIfEmptyParams{
+				ID: a.ID, Summary: truncateRunes(strings.TrimSpace(m.Summary), manifest.MaxSummaryChars),
+			}); err != nil {
+				return err
+			}
+		}
 		if err := q.SetVersionArchive(ctx, storegen.SetVersionArchiveParams{
 			ID: v.ID, ArchiveDigest: &info.Digest, ArchiveKey: &key, ArchiveSize: &info.Size,
 		}); err != nil {
@@ -954,4 +965,12 @@ func (s *Service) existingVersions(ctx context.Context, agentID uuid.UUID) (map[
 func isUniqueViolationErr(err error) bool {
 	var pgErr *pgconn.PgError
 	return errors.As(err, &pgErr) && pgErr.Code == "23505"
+}
+
+// truncateRunes cuts s to at most n Unicode code points.
+func truncateRunes(s string, n int) string {
+	if utf8.RuneCountInString(s) <= n {
+		return s
+	}
+	return string([]rune(s)[:n])
 }

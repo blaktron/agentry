@@ -865,6 +865,7 @@
           "tests": [
             "TestOrgLogoIsReencodedStoredAndServed",
             "TestSearchHitCarriesTheOrganizationsLogo",
+            "TestTagListingHitCarriesTheOrganizationsLogo",
             "TestOrgLogoRefusesWhatItCannotMakeSafe",
             "TestOrgLogoIsGatedOnTheTier"
           ],
@@ -1172,6 +1173,7 @@
             "TestAValueOutsideAnEnumIsRefused",
             "TestSearchFacets",
             "TestRateLimitHeadersOnEveryResponse",
+            "TestRateLimitedProblemNamesItsClass",
             "TestIdempotencyKeyReplaysAndConflicts",
             "TestCursorPagingEmitsLinkHeader",
             "TestReviewSurfaceRequiresReviewActScope",
@@ -1799,6 +1801,19 @@
           ]
         },
         {
+          "path": "internal/api/agent_summary_from_manifest_test.go",
+          "tests": [
+            "TestPublishFillsAnEmptyAgentSummaryFromTheManifest"
+          ],
+          "fuzz": [],
+          "benchmarks": [],
+          "fixtureEntryPoint": false,
+          "dependencyHints": [
+            "database fixture",
+            "HTTP transport"
+          ]
+        },
+        {
           "path": "internal/api/builtin_agents_test.go",
           "tests": [
             "TestOnlyStaffMarkABuiltInAgentInTheFirstPartyNamespace"
@@ -2042,7 +2057,8 @@
           "tests": [
             "TestPipelineSkipIsRefusedWhereItMustBe",
             "TestAnUnscannedSubmissionIsPublishedWithoutTheGate",
-            "TestTheFlagAndPublicNeverMeetInARow"
+            "TestTheFlagAndPublicNeverMeetInARow",
+            "TestTheListingServesPipelineSkipToMaintainersOnly"
           ],
           "fuzz": [],
           "benchmarks": [],
@@ -4475,6 +4491,7 @@
             "TestVerifyEmailConfirmsThroughTheAPI",
             "TestCSPAdmitsTheSignOutOrigin",
             "TestCSPIsExactlyThisString",
+            "TestFooterCarriesTheSecurityContactWhenConfigured",
             "TestBrandStylesheetAndMarkReachThePageAndOnlyTheirOriginsThePolicy",
             "TestAPICallRunsUnderTheBrowserRequestsContext"
           ],

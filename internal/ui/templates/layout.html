@@ -22,6 +22,7 @@
 <footer>
   <span>{{.Brand.Name}}</span>
   {{if .Brand.SupportEmail}} · <a href="mailto:{{.Brand.SupportEmail}}">Support</a>{{end}}
+  {{if .Brand.SecurityEmail}} · <a href="mailto:{{.Brand.SecurityEmail}}">Security</a>{{end}}
   {{if .Brand.PrivacyURL}} · <a href="{{.Brand.PrivacyURL}}">Privacy</a>{{end}}
   {{if .Brand.TermsURL}} · <a href="{{.Brand.TermsURL}}">Terms</a>{{end}}
 </footer>
