@@ -93,8 +93,12 @@ Prepares a machine for QuickAgent runs — re-runnable, idempotent:
    sign-ins](#model-sign-ins), which sign in through your browser; they apply
    to local runs only, and setup then prepares the image of the harness that
    choice needs instead of docker-agent's.
-2. Stands up the **docker-mcp-gateway plane**: verifies the
-   [container engine](#container-engines), pulls the pinned gateway and harness images, and builds the
+2. Stands up the **MCP gateway plane**: verifies the
+   [container engine](#container-engines), pulls the gateway image
+   `images.gateway` pins and the harness image, both from Agentry's
+   mirrors on `ghcr.io/blaktron` by default ([the operator
+   policy](#the-operator-policy-agentryrunnerpolicyyaml) can name any
+   registry), and builds the
    local runner image from the CLI's embedded, stdlib-only build context
    (`--skip-images` configures policy only). The harness image is the one
    runs on this model use: docker-agent's, a model sign-in's, or none when
@@ -1560,7 +1564,7 @@ only its own secret values, and its plain `env` map (manifest v2; see the
 starts with — alongside the agentry tools server. A server's declared hosts
 are reached through the gateway's per-host TCP relays on its relay
 network; nothing else resolves from the server. The pinned
-docker/mcp-gateway gives that network one fixed name, and how the runner
+gateway image (`images.gateway`) gives that network one fixed name, and how the runner
 keeps it a run's own depends on where it runs:
 
 - **Where the run's docker filter runs (Linux, and Docker Desktop on macOS
