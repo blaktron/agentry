@@ -480,11 +480,13 @@ public part of each key it signs with, keeps the old one listed as `retired`,
 and at the next start queues a sweep that countersigns every attestation the
 new key has not signed (the log says how many were pending and how many it
 signed; a start on a key that some attestation still lacks queues it again),
-so nothing already published stays unverifiable — but a client that pinned
-the old key is told the advertised key ids changed and has to re-pin
-deliberately before it verifies anything published afterwards. Rotate on
-purpose, not by accident; the rotation runbook in `docs/ops/runbooks.md`
-has the steps.
+so nothing already published stays unverifiable. A planned rotation keeps
+the old key for one start (`AGENTRY_SIGNING_PREVIOUS_KEY_FILE`) so that it
+hands over to the new one, which lets a client that pinned it trust the new
+key; a lost key cannot hand over, and then a client that pinned it is told
+the advertised key ids changed and has to re-pin deliberately before it
+verifies anything published afterwards. Rotate on purpose, not by accident;
+the rotation runbook in `docs/ops/runbooks.md` has the steps.
 
 With the compose stack, two lines in `.env` wire the key in (the quickstart
 above writes them; `AGENTRY_SIGNING_KIND` is `file` by default):
@@ -1608,7 +1610,11 @@ the anonymous rate class skips (`Unthrottles`: a payment provider's signed
 webhook), accept bearer tokens it mints itself for its own routes
 (`TakesOwnTokens`: an `agy…_` prefix of its own, valid only under its own
 mount, where the caller carries no scopes and no roles, and "not recognized"
-everywhere else), receive the database pool, the logger, an audit writer and a meter
+everywhere else), name the routes that open, renew and end its credits
+sessions (`ServesCreditsSessions`: the only routes where a token carrying
+`credits:session` reaches a handler; the core refuses such a token on every
+other path, its own routes, the anonymous reads and git over HTTP included,
+but for the token revoking itself), receive the database pool, the logger, an audit writer and a meter
 for its own metrics at start-up (`Binds`), delete the rows it keeps about a person inside the
 account erasure's and the data clear's own transaction (`ErasesAccounts`),
 keep a keyed hash of an erased account's address, never the address, for as long
@@ -1616,6 +1622,19 @@ as it needs to recognize the same mailbox signing up again
 (`RemembersErasedAddresses`, with `Deps.ErasedAddressKey` to key a new account's
 address the same way), run a job on a period, and register audit actions under
 its own name.
+
+An extension that acts on a QuickAgent asks the core rather than reading its
+tables. `Deps.Agents` answers whether a person or a token may read, maintain
+or publish to an agent, as the core's own routes decide it. `Deps.Versions`
+answers what the core knows of one version of an agent the caller may read:
+its status (published, yanked, quarantined, or still being scanned or
+reviewed), the agent's own quarantine or block, and the published advisories
+whose affected range names that version, each with the first published
+version on its channel that the range leaves out. An extension that runs a
+pinned version, such as a schedule, uses it to tell the owner that the
+version can no longer run, or that a newer one fixes an advisory against it.
+An agent the caller may not read and a version that does not exist are the
+same "no" in both.
 
 An extension can also be the deployment's directory, the service that holds
 people's sign-in accounts. It supplies the directory the registry erases

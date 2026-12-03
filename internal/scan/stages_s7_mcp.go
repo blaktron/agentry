@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -142,6 +143,7 @@ const (
 	noDataLookupFailed = "lookup failed"
 	noDataEcosystem    = "ecosystem not covered"
 	noDataNoVersion    = "no pinned version"
+	noDataDesktop      = "an application on the person's computer, with the server they approve there; the registry cannot know which, so nothing is looked up and what it reaches is not known"
 )
 
 // scored reports whether every advisory on the row was read with CVSS
@@ -209,6 +211,25 @@ func mcpServerEntries(manifestJSON []byte) (declared []declaredServer, uncovered
 		uncovered = append(uncovered, ref)
 		reasons[ref] = why
 	}
+	// An application the desktop line uses runs on the person's computer,
+	// with the server they approved there: the registry cannot know which,
+	// so there is nothing to look up and its reach is not known. Each is
+	// named as not covered, with why.
+	if d := m.Capabilities.Desktop; d != nil {
+		for _, srv := range d.Servers {
+			if !srv.UsesServer() {
+				continue
+			}
+			ref := "desktop:" + srv.ID
+			if srv.Choose {
+				ref = "desktop:(an application the person chooses)"
+			}
+			if !slices.Contains(uncovered, ref) {
+				uncovered = append(uncovered, ref)
+				reasons[ref] = noDataDesktop
+			}
+		}
+	}
 	sort.Slice(declared, func(a, b int) bool {
 		if declared[a].Ecosystem != declared[b].Ecosystem {
 			return declared[a].Ecosystem < declared[b].Ecosystem
@@ -246,7 +267,8 @@ func remoteServerFindings(remote []manifest.MCPServer) []Finding {
 
 // Run implements Stage.
 func (s S7MCPServers) Run(sc stageContext, in *Input) StageResult {
-	res := StageResult{Scanner: "S7", NoCache: true}
+	res := StageResult{Scanner: "S7", NoCache: true, Subagents: in.Subagents}
+	res.Findings = subagentFindings(in.Subagents)
 	servers, noData, reasons, remote := mcpServerEntries(in.ManifestJSON)
 	res.Findings = append(res.Findings, remoteServerFindings(remote)...)
 	if len(servers) == 0 && len(noData) == 0 {

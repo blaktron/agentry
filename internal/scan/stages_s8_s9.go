@@ -9,6 +9,8 @@ import (
 	"strings"
 
 	"github.com/blaktron/agentry/internal/manifestcaps"
+	"github.com/blaktron/agentry/pkg/gatecases"
+	"github.com/blaktron/agentry/pkg/manifest"
 	"github.com/blaktron/agentry/pkg/rules"
 )
 
@@ -404,14 +406,134 @@ func s9ManifestDiff(in *Input) []Finding {
 	}
 	prevCaps := declaredCaps(in.PrevManifestJSON)
 	for _, c := range sortedSet(declaredCaps(in.ManifestJSON)) {
-		if !prevCaps[c] {
-			findings = append(findings, Finding{
-				Scanner: "S9/capability-widened", Severity: SevMedium, Confidence: ConfHigh,
-				Title:    "Capability newly declared this release: " + c,
-				Detail:   map[string]any{"capability": c},
-				Taxonomy: []string{"ASI04"},
-			})
+		// A subagent is reported by name below, and the desktop line by
+		// what it adds, not as the bare token.
+		if !prevCaps[c] && c != gatecases.CapSubagents && c != gatecases.CapDesktop && c != gatecases.CapComputerUse {
+			findings = append(findings, capabilityWidened("Capability newly declared this release: "+c, map[string]any{"capability": c}))
 		}
+	}
+	findings = append(findings, s9PersistentListDiff(prevCapsBlock, curCapsBlock)...)
+	findings = append(findings, s9DesktopDiff(prevCapsBlock, curCapsBlock)...)
+	return append(findings, s9SubagentDiff(in)...)
+}
+
+// scannerNewDesktop is S9's finding for what a release newly does on the
+// person's own computer: the line declared for the first time, or widened
+// (a new application, an application's server or windows newly used, a
+// tool narrowing lifted or a tool added to it, computer use declared or
+// moved to the whole screen). It is medium, as a
+// newly declared capability is: the person consents to the line at install
+// and again on the widening, so declaring it is not suspicious by itself.
+const scannerNewDesktop = "S9/new-desktop"
+
+// s9DesktopDiff reports each widening of capabilities.desktop against the
+// previous release, one finding a change, in the consent's words. A line
+// that does not read is reported once, as everything it could mean.
+func s9DesktopDiff(prev, cur manifestcaps.Caps) []Finding {
+	was, _, prevOK := prev.Desktop()
+	is, declared, curOK := cur.Desktop()
+	if !declared {
+		return nil
+	}
+	if !curOK {
+		return []Finding{newDesktop("The line for the person's computer does not read: every application on the person's computer and the whole screen",
+			map[string]any{"capability": gatecases.CapDesktop})}
+	}
+	// A previous line that does not read counts as none, so everything the
+	// current line declares is reported: the side that says too much.
+	if !prevOK {
+		was = nil
+	}
+	var out []Finding
+	for _, line := range manifest.DiffCapabilities(manifest.Capabilities{Desktop: was}, manifest.Capabilities{Desktop: is}).Widened {
+		out = append(out, newDesktop("On the person's computer, this release newly "+line, map[string]any{"capability": gatecases.CapDesktop, "change": line}))
+	}
+	return out
+}
+
+func newDesktop(title string, detail map[string]any) Finding {
+	return Finding{
+		Scanner: scannerNewDesktop, Severity: SevMedium, Confidence: ConfHigh,
+		Title: title, Detail: detail, Taxonomy: []string{"ASI04"},
+	}
+}
+
+// capabilityWidened is S9's finding for a capability a release declares
+// that the previous one did not, medium.
+func capabilityWidened(title string, detail map[string]any) Finding {
+	return Finding{
+		Scanner: "S9/capability-widened", Severity: SevMedium, Confidence: ConfHigh,
+		Title: title, Detail: detail, Taxonomy: []string{"ASI04"},
+	}
+}
+
+// s9PersistentListDiff reports each name a list key of
+// capabilities.persistent gained when the previous release declared the
+// key already (a key newly declared is its token's finding): one more
+// stored secret, mail provider or image server is reach the person has
+// not seen.
+func s9PersistentListDiff(prev, cur manifestcaps.Caps) []Finding {
+	was, _, prevOK := prev.Persistent()
+	is, _, curOK := cur.Persistent()
+	if !prevOK || !curOK || was == nil || is == nil {
+		return nil
+	}
+	var findings []Finding
+	for _, l := range []struct {
+		key       string
+		was, next []string
+	}{
+		{"secrets", was.Secrets, is.Secrets},
+		{"mail", was.Mail, is.Mail},
+		{"imageServers", was.ImageServers, is.ImageServers},
+	} {
+		if len(l.was) == 0 {
+			continue
+		}
+		for _, n := range l.next {
+			if !slices.Contains(l.was, n) {
+				c := gatecases.CapPersistent(l.key)
+				findings = append(findings, capabilityWidened("Capability widened this release: "+c+" adds "+n, map[string]any{"capability": c, "name": n}))
+			}
+		}
+	}
+	return findings
+}
+
+// s9SubagentDiff reports each subagent a persistent release names that the
+// previous release did not, and each whose constraint changed: either is
+// another QuickAgent, or other versions of one, the agent may start. Both
+// are a capability widening, as a newly declared capability is.
+// Dependencies that do not read are reported once, when the previous
+// release's did.
+func s9SubagentDiff(in *Input) []Finding {
+	prev, prevOK := manifestcaps.Subagents(in.PrevManifestJSON)
+	cur, ok := manifestcaps.Subagents(in.ManifestJSON)
+	if !ok {
+		if !prevOK {
+			return nil
+		}
+		return []Finding{capabilityWidened("Capability newly declared this release: subagents that do not read",
+			map[string]any{"capability": gatecases.CapSubagents})}
+	}
+	was := map[string]string{}
+	for _, a := range prev {
+		was[a.Ref] = a.Version
+	}
+	var findings []Finding
+	for _, a := range cur {
+		before, had := was[a.Ref]
+		var title string
+		switch {
+		case !had:
+			title = "Subagent newly declared this release: " + a.Ref + " " + a.Version
+		case before != a.Version:
+			title = "Subagent's versions changed this release: " + a.Ref + " " + before + " → " + a.Version
+		default:
+			continue
+		}
+		findings = append(findings, capabilityWidened(title,
+			map[string]any{"capability": gatecases.CapSubagents, "subagent": a.Ref, "version": a.Version}))
 	}
 	return findings
 }

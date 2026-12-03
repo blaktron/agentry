@@ -100,7 +100,7 @@ or with one that leaves a pack out, is `422
 knowledge-shipping-unacknowledged`; an entry for a pack the release does
 not ship, or an origin that is not true, is `422
 knowledge-shipping-invalid`; both carry the pack names as `packs`. `PATCH`
-to public while a version other than a yanked or rejected one ships a pack,
+to public while a version other than a yanked, rejected or withdrawn one ships a pack,
 without `acknowledgeShippedKnowledge: true`, is `409
 shipped-knowledge-unacknowledged`, carrying `versions`. See
 [knowledge.md](knowledge.md#confirming-what-a-release-ships).
@@ -110,7 +110,8 @@ both open to the namespace's administrators. `POST
 /agents/{ns}/{name}/retire` makes it private and marks it `retiredAt`.
 Every submission to it is then refused with `409 agent-retired`, as is
 `PATCH` to public, and it holds no place under the private-agent cap.
-`POST …/restore` returns the visibility it had, under the same rules as
+While it is retired, its record's `retiredVisibility` says the visibility
+it had. `POST …/restore` returns that visibility, under the same rules as
 any agent becoming public (`409 agent-unscanned`). Back to private it is
 under the cap again (`422 private-agent-cap`). It answers `409
 agent-not-retired` when there is nothing to restore.
@@ -285,7 +286,7 @@ It revokes every personal access token and SSH key, deletes
 every remembered browser (the ones that skip the second factor), consumes
 every pending desktop sign-in code, ends every session except the caller's,
 removes every account install, clears the display name, resets the
-notification settings to their defaults and clears the report theme. The handle, the email, the sign-in
+notification settings to their defaults and removes the report design library. The handle, the email, the sign-in
 account at the directory, organization memberships, QuickAgents with their
 versions and repositories, stars, the subscription and credits stay. It
 answers `204`, and the caller stays signed in.
@@ -336,7 +337,7 @@ admins) can put it away or end it, and anyone signed in can copy a public
 one.
 
 **Retire.** `POST /agents/{ns}/{name}/retire` makes the agent private and
-labels it `retiredAt`, keeping the visibility it had. A retired agent takes
+labels it `retiredAt`, keeping the visibility it had as `retiredVisibility`. A retired agent takes
 no submission (`409 agent-retired`) and holds no place under the
 private-agent cap. `POST …/restore` puts the visibility back, under the
 rules of any agent becoming public (`409 agent-unscanned`) or of a private
@@ -383,7 +384,9 @@ fork-source`), and have a published version (`409 nothing-to-fork`). A fork:
   origin, whatever their role on it. The objects are copied rather than
   shared, so retiring or deleting the origin later changes nothing in the
   fork. It writes one commit, *Fork of ns/name@version*, that renames the
-  manifest into the fork's namespace. The fork's default branch and a
+  manifest into the fork's namespace and name, and, when the instruction
+  file's frontmatter names the agent, renames it there too, since the
+  frontmatter's name must match the manifest's. The fork's default branch and a
   `v<version>` tag point at it. That tag is submitted through the pipeline
   like any submission, charged like one; a fork's first version is always
   scanned. The fork's history runs back through the origin's release. A
@@ -429,6 +432,8 @@ scopes:
 | `secret:write` | set and delete the account's hosted-run secrets; never list or read one |
 | `voice:read` | read the account's Writing Voice: every version's text and its AI Review report |
 | `voice:write` | put a new version of the account's Writing Voice for review, restore the previous one, drop the pending one, set always-attach and delete the voice |
+| `credits:session` | open, renew and end a credits session, which pays for a run's model with the account's credits; nothing else, so a machine that runs the account's work unattended can pay for its model without holding an account-wide token |
+| `connection:broker` | connect a vendor whose token endpoint needs a client secret: start the sign-in, which the registry completes with the deployment's secret, collect it, and refresh and revoke that connection through the registry; the connection stays on the person's machine and the registry keeps nothing |
 
 `run:read` and `run:write` are consumed only by a registry that mounts the
 runs extension (`GET /meta` lists it); on a registry without it a token
@@ -437,11 +442,18 @@ scope is. [Hosted runs](hosted-runs.md) is what those routes do, route by
 route. `secret:write` is likewise consumed only by a registry that mounts
 the vault extension, which is to admit it for setting and deleting a
 secret and keeps the list of them for a
-signed-in session. The desktop app's sign-in grant
+signed-in session. `credits:session` is consumed only by a registry that
+mounts the credits extension, which admits it for opening, renewing and
+ending a credits session (`/api/v1/x/inference/sessions`); every other
+route, the core's and every extension's, refuses a token carrying only it,
+but for revoking itself, and the sign-in grant does not ask for it.
+`connection:broker` is consumed only by a registry that mounts the vault
+extension. A
+remote runhost's grant asks for it alone (below). The desktop app's sign-in grant
 asks for a fixed set (`agent:read`, `agent:publish`, `agent:manage`,
 `repo:read`, `repo:write`, `user:profile`, `run:read`, `run:write`,
 `knowledge:read`, `knowledge:write`, `secret:write`, `voice:read`,
-`voice:write`). `agent:manage` lets the desktop's Publisher
+`voice:write`, `connection:broker`). `agent:manage` lets the desktop's Publisher
 section make a QuickAgent public or private, retire, restore and delete
 it; the caller must still be the namespace itself or an admin of its
 organization, and no other setting of the agent, grant or organization
@@ -465,6 +477,16 @@ API).
 exchanges the resulting one-time code for its PAT at `POST
 /auth/desktop/exchange` from its own process — the code is single-use and
 valid for 60 seconds, and the token never rides a URL.
+
+**A remote runhost's credits token**: the CLI and the desktop app mint the
+token a remote runhost pays for its runs' models with through the same
+grant, with `runhost` set to the runhost's name. They open
+`/ui/authorize?port=…&state=…&runhost=<name>`, which tells the person what
+the token can do and where it is kept, and the grant mints `credits:session`
+alone, named `Runhost <name> (credits only)`. A personal access token may
+revoke itself with `DELETE /user/tokens/{tokenId}`, whatever its scopes, so
+a runhost ends its own token when it is removed; revoking any other token
+takes a signed-in session.
 
 ## Dependency alerts and scanned MCP servers
 
@@ -548,6 +570,11 @@ public approval.
   `detail` says so.
 - Yanked versions still resolve by exact pin, with a warning, and are
   excluded from range resolution.
+- A **withdrawn** version (its publisher took it back while it waited in
+  review) never resolves or downloads; its number stays used. Only a
+  version in `needs_review` whose review item is still open can be
+  withdrawn (`POST …/versions/{version}/withdraw`); anything else is a
+  `409` whose `detail` says what to do instead.
 
 ## Webhooks
 
@@ -555,6 +582,19 @@ Deliveries carry an HMAC signature and travel through an SSRF guard that
 re-resolves per attempt, requires every resolved address to be public
 unicast, dials the verified IP to defeat DNS rebinding, and follows no
 redirects.
+
+An endpoint subscribes to events by name, from a closed catalogue:
+`agent.created`, `version.submitted`, `version.published`,
+`version.rejected`, `version.needs_review`, `version.yanked`,
+`agent.quarantined`, `agent.reinstated`, `advisory.published`,
+`agent.dependency_alert`, `scan.completed`, `member.added`,
+`member.removed`, `policy.updated`, `run.ended` and `managed.updated`. A
+name outside it is refused with `422`. `run.ended` is for a run of one of the organization's
+QuickAgents In Agentry ending, in any state; only a registry that runs
+QuickAgents delivers it, and a registry without that service accepts the
+subscription and never delivers it. `managed.updated` is for a change the
+organization's admins make to its managed settings, and likewise only a
+registry that keeps managed settings delivers it.
 
 `POST /orgs/{org}/webhooks/{id}/ping` records its delivery with event type
 `ping`, which is deliberately absent from the subscribable event catalogue;

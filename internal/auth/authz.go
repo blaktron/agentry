@@ -2,6 +2,7 @@ package auth
 
 import (
 	"errors"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -95,6 +96,13 @@ const (
 	// marked exportable, which the handler decides with the pack in hand.
 	ActOrgKnowledgeRead  Action = "org.knowledge.read"
 	ActOrgKnowledgeWrite Action = "org.knowledge.write" // admin
+	// An organization's house report designs: org-scoped, so membership
+	// is checked at every call through the roles the request resolved.
+	// Read covers the library and each design with its images, for any
+	// active member, since a member's run picks one; write covers the
+	// rest, for its admins, since a house design is the organization's.
+	ActOrgReportDesignsRead  Action = "org.report_designs.read"
+	ActOrgReportDesignsWrite Action = "org.report_designs.write" // admin
 	// The caller's own Writing Voice: self-scoped, since a voice is found
 	// only by its owner.
 	// Read covers every version's text and review; write covers the rest.
@@ -169,6 +177,14 @@ func (p *Principal) ScopeBound() bool {
 	return p != nil && (p.Via == "pat" || p.Via == "schedule" || p.Via == "extension")
 }
 
+// CreditsOnly reports whether the principal is a token minted with
+// ScopeCreditsSession, which carries no other scope: it may open, renew and
+// end a credits session on the routes an extension declares for them and
+// is refused everywhere else, the anonymous reads included.
+func (p *Principal) CreditsOnly() bool {
+	return p != nil && p.Via == "pat" && HasScope(p.Scopes, ScopeCreditsSession)
+}
+
 // SSOSatisfied reports whether the caller meets an org's enforced-SSO
 // requirement: a session must carry an sso tag for the org refreshed
 // within maxAge; a PAT must be bound to the org. Anonymous callers and
@@ -209,6 +225,25 @@ var (
 	ErrForbidden    = errors.New("forbidden")
 )
 
+// ScopeError is a forbidden answer whose cause is a token that lacks the
+// scope the action needs: any one of Scopes admits it. errors.Is(err,
+// ErrForbidden) holds for it, so a caller that only maps 403 needs nothing
+// new; one that can name the scope finds it with errors.As.
+type ScopeError struct {
+	Scopes []Scope
+}
+
+func (e *ScopeError) Error() string {
+	names := make([]string, len(e.Scopes))
+	for i, s := range e.Scopes {
+		names[i] = string(s)
+	}
+	return "forbidden: the token lacks the scope " + strings.Join(names, " or ")
+}
+
+// Unwrap makes a ScopeError an ErrForbidden.
+func (e *ScopeError) Unwrap() error { return ErrForbidden }
+
 // scopeFor maps each action to the PAT scope that unlocks it.
 // Actions absent here are session-only for PATs (minting PATs, org
 // settings) — a deliberate least-privilege default.
@@ -234,26 +269,33 @@ var scopeFor = map[Action]Scope{
 	ActKnowledgeWrite:       ScopeKnowledgeWrite,
 	ActOrgKnowledgeRead:     ScopeKnowledgeRead,
 	ActOrgKnowledgeWrite:    ScopeKnowledgeWrite,
-	ActVoiceRead:            ScopeVoiceRead,
-	ActVoiceWrite:           ScopeVoiceWrite,
+	// A member's run reads a house design with the profile scope its
+	// sign-in carries, as it reads the person's own library; changing
+	// the organization's designs is an administrator's act.
+	ActOrgReportDesignsRead:  ScopeUserProfile,
+	ActOrgReportDesignsWrite: ScopeOrgAdmin,
+	ActVoiceRead:             ScopeVoiceRead,
+	ActVoiceWrite:            ScopeVoiceWrite,
 }
 
 // minRole is the role threshold per org-scoped action.
 var minRole = map[Action]OrgRole{
-	ActOrgUpdate:            RoleAdmin,
-	ActOrgMembersRead:       RoleMember,
-	ActOrgMembersManage:     RoleAdmin,
-	ActOrgMembersElevate:    RoleAdmin,
-	ActOrgTeamsRead:         RoleMember,
-	ActOrgTeamsManage:       RoleAdmin,
-	ActOrgAuditRead:         RoleAdmin,
-	ActOrgSettingsManage:    RoleAdmin,
-	ActOrgBrandingManage:    RoleAdmin,
-	ActOrgInvitationsManage: RoleAdmin,
-	ActOrgDecommission:      RoleAdmin,
-	ActOrgLeave:             RoleMember,
-	ActOrgKnowledgeRead:     RoleMember,
-	ActOrgKnowledgeWrite:    RoleAdmin,
+	ActOrgUpdate:             RoleAdmin,
+	ActOrgMembersRead:        RoleMember,
+	ActOrgMembersManage:      RoleAdmin,
+	ActOrgMembersElevate:     RoleAdmin,
+	ActOrgTeamsRead:          RoleMember,
+	ActOrgTeamsManage:        RoleAdmin,
+	ActOrgAuditRead:          RoleAdmin,
+	ActOrgSettingsManage:     RoleAdmin,
+	ActOrgBrandingManage:     RoleAdmin,
+	ActOrgInvitationsManage:  RoleAdmin,
+	ActOrgDecommission:       RoleAdmin,
+	ActOrgLeave:              RoleMember,
+	ActOrgKnowledgeRead:      RoleMember,
+	ActOrgKnowledgeWrite:     RoleAdmin,
+	ActOrgReportDesignsRead:  RoleMember,
+	ActOrgReportDesignsWrite: RoleAdmin,
 }
 
 // ReadOnly reports whether an action only reads. The audit export creates
@@ -262,7 +304,7 @@ func ReadOnly(act Action) bool {
 	switch act {
 	case ActOrgRead, ActOrgMembersRead, ActOrgTeamsRead, ActOrgAuditRead,
 		ActPublicRead, ActUserSelfRead, ActUserTokensRead,
-		ActAgentRead, ActAgentRepoRead, ActKnowledgeRead, ActOrgKnowledgeRead:
+		ActAgentRead, ActAgentRepoRead, ActKnowledgeRead, ActOrgKnowledgeRead, ActOrgReportDesignsRead:
 		return true
 	}
 	return false
@@ -303,7 +345,7 @@ func Check(p *Principal, res Resource, act Action) error {
 			return ErrForbidden // session-only action
 		}
 		if !HasScope(p.Scopes, sc) {
-			return ErrForbidden
+			return &ScopeError{Scopes: []Scope{sc}}
 		}
 	}
 

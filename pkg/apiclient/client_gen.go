@@ -105,6 +105,24 @@ func (e AgentQuarantineState) Valid() bool {
 	}
 }
 
+// Defines values for AgentRetiredVisibility.
+const (
+	AgentRetiredVisibilityPrivate AgentRetiredVisibility = "private"
+	AgentRetiredVisibilityPublic  AgentRetiredVisibility = "public"
+)
+
+// Valid indicates whether the value is a known member of the AgentRetiredVisibility enum.
+func (e AgentRetiredVisibility) Valid() bool {
+	switch e {
+	case AgentRetiredVisibilityPrivate:
+		return true
+	case AgentRetiredVisibilityPublic:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for AgentVisibility.
 const (
 	AgentVisibilityPrivate AgentVisibility = "private"
@@ -467,19 +485,34 @@ func (e DraftSetCheckFlagged) Valid() bool {
 
 // Defines values for DraftUngrantedToolGrant.
 const (
-	Browser         DraftUngrantedToolGrant = "browser"
-	Egress          DraftUngrantedToolGrant = "egress"
-	Exec            DraftUngrantedToolGrant = "exec"
-	FilesystemRead  DraftUngrantedToolGrant = "filesystem.read"
-	FilesystemWrite DraftUngrantedToolGrant = "filesystem.write"
-	McpServers      DraftUngrantedToolGrant = "mcpServers"
-	TargetHosts     DraftUngrantedToolGrant = "targetHosts"
+	Browser                 DraftUngrantedToolGrant = "browser"
+	ComputerUse             DraftUngrantedToolGrant = "computerUse"
+	Desktop                 DraftUngrantedToolGrant = "desktop"
+	Egress                  DraftUngrantedToolGrant = "egress"
+	Exec                    DraftUngrantedToolGrant = "exec"
+	FilesystemRead          DraftUngrantedToolGrant = "filesystem.read"
+	FilesystemWrite         DraftUngrantedToolGrant = "filesystem.write"
+	McpServers              DraftUngrantedToolGrant = "mcpServers"
+	PersistentClock         DraftUngrantedToolGrant = "persistent.clock"
+	PersistentHelper        DraftUngrantedToolGrant = "persistent.helper"
+	PersistentMeetings      DraftUngrantedToolGrant = "persistent.meetings"
+	PersistentMemory        DraftUngrantedToolGrant = "persistent.memory"
+	PersistentReview        DraftUngrantedToolGrant = "persistent.review"
+	PersistentSelfConfigure DraftUngrantedToolGrant = "persistent.selfConfigure"
+	PersistentWeb           DraftUngrantedToolGrant = "persistent.web"
+	Skills                  DraftUngrantedToolGrant = "skills"
+	Subagents               DraftUngrantedToolGrant = "subagents"
+	TargetHosts             DraftUngrantedToolGrant = "targetHosts"
 )
 
 // Valid indicates whether the value is a known member of the DraftUngrantedToolGrant enum.
 func (e DraftUngrantedToolGrant) Valid() bool {
 	switch e {
 	case Browser:
+		return true
+	case ComputerUse:
+		return true
+	case Desktop:
 		return true
 	case Egress:
 		return true
@@ -490,6 +523,24 @@ func (e DraftUngrantedToolGrant) Valid() bool {
 	case FilesystemWrite:
 		return true
 	case McpServers:
+		return true
+	case PersistentClock:
+		return true
+	case PersistentHelper:
+		return true
+	case PersistentMeetings:
+		return true
+	case PersistentMemory:
+		return true
+	case PersistentReview:
+		return true
+	case PersistentSelfConfigure:
+		return true
+	case PersistentWeb:
+		return true
+	case Skills:
+		return true
+	case Subagents:
 		return true
 	case TargetHosts:
 		return true
@@ -561,6 +612,21 @@ func (e KnowledgeScanReportFindingsSeverity) Valid() bool {
 	case KnowledgeScanReportFindingsSeverityLow:
 		return true
 	case KnowledgeScanReportFindingsSeverityMedium:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ManagedSettingsEnvelopePayloadType.
+const (
+	ApplicationvndAgentryManagedSettingsJson ManagedSettingsEnvelopePayloadType = "application/vnd.agentry.managed-settings+json"
+)
+
+// Valid indicates whether the value is a known member of the ManagedSettingsEnvelopePayloadType enum.
+func (e ManagedSettingsEnvelopePayloadType) Valid() bool {
+	switch e {
+	case ApplicationvndAgentryManagedSettingsJson:
 		return true
 	default:
 		return false
@@ -902,13 +968,13 @@ func (e PutVoiceRequestSource) Valid() bool {
 
 // Defines values for ReportDesignAgentryTheme.
 const (
-	ReportDesignVersion2 ReportDesignAgentryTheme = 2
+	ReportDesignVersion3 ReportDesignAgentryTheme = 3
 )
 
 // Valid indicates whether the value is a known member of the ReportDesignAgentryTheme enum.
 func (e ReportDesignAgentryTheme) Valid() bool {
 	switch e {
-	case ReportDesignVersion2:
+	case ReportDesignVersion3:
 		return true
 	default:
 		return false
@@ -917,23 +983,38 @@ func (e ReportDesignAgentryTheme) Valid() bool {
 
 // Defines values for ReportDesignBasedOn.
 const (
+	ReportDesignBasedOnBoardroom ReportDesignBasedOn = "boardroom"
+	ReportDesignBasedOnCivic     ReportDesignBasedOn = "civic"
 	ReportDesignBasedOnClassic   ReportDesignBasedOn = "classic"
 	ReportDesignBasedOnEditorial ReportDesignBasedOn = "editorial"
+	ReportDesignBasedOnField     ReportDesignBasedOn = "field"
+	ReportDesignBasedOnLumen     ReportDesignBasedOn = "lumen"
 	ReportDesignBasedOnModern    ReportDesignBasedOn = "modern"
 	ReportDesignBasedOnPlain     ReportDesignBasedOn = "plain"
+	ReportDesignBasedOnStudio    ReportDesignBasedOn = "studio"
 	ReportDesignBasedOnTechnical ReportDesignBasedOn = "technical"
 )
 
 // Valid indicates whether the value is a known member of the ReportDesignBasedOn enum.
 func (e ReportDesignBasedOn) Valid() bool {
 	switch e {
+	case ReportDesignBasedOnBoardroom:
+		return true
+	case ReportDesignBasedOnCivic:
+		return true
 	case ReportDesignBasedOnClassic:
 		return true
 	case ReportDesignBasedOnEditorial:
 		return true
+	case ReportDesignBasedOnField:
+		return true
+	case ReportDesignBasedOnLumen:
+		return true
 	case ReportDesignBasedOnModern:
 		return true
 	case ReportDesignBasedOnPlain:
+		return true
+	case ReportDesignBasedOnStudio:
 		return true
 	case ReportDesignBasedOnTechnical:
 		return true
@@ -942,22 +1023,119 @@ func (e ReportDesignBasedOn) Valid() bool {
 	}
 }
 
+// Defines values for ReportDesignCoverShows.
+const (
+	Author          ReportDesignCoverShows = "author"
+	Brand           ReportDesignCoverShows = "brand"
+	Confidentiality ReportDesignCoverShows = "confidentiality"
+	Date            ReportDesignCoverShows = "date"
+	Logo            ReportDesignCoverShows = "logo"
+	Subtitle        ReportDesignCoverShows = "subtitle"
+	Title           ReportDesignCoverShows = "title"
+)
+
+// Valid indicates whether the value is a known member of the ReportDesignCoverShows enum.
+func (e ReportDesignCoverShows) Valid() bool {
+	switch e {
+	case Author:
+		return true
+	case Brand:
+		return true
+	case Confidentiality:
+		return true
+	case Date:
+		return true
+	case Logo:
+		return true
+	case Subtitle:
+		return true
+	case Title:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ReportDesignCoverStyle.
+const (
+	ReportDesignCoverStyleBand      ReportDesignCoverStyle = "band"
+	ReportDesignCoverStyleCustom    ReportDesignCoverStyle = "custom"
+	ReportDesignCoverStyleFramed    ReportDesignCoverStyle = "framed"
+	ReportDesignCoverStyleGeometric ReportDesignCoverStyle = "geometric"
+	ReportDesignCoverStyleLargeType ReportDesignCoverStyle = "largeType"
+	ReportDesignCoverStylePlate     ReportDesignCoverStyle = "plate"
+	ReportDesignCoverStyleSplit     ReportDesignCoverStyle = "split"
+)
+
+// Valid indicates whether the value is a known member of the ReportDesignCoverStyle enum.
+func (e ReportDesignCoverStyle) Valid() bool {
+	switch e {
+	case ReportDesignCoverStyleBand:
+		return true
+	case ReportDesignCoverStyleCustom:
+		return true
+	case ReportDesignCoverStyleFramed:
+		return true
+	case ReportDesignCoverStyleGeometric:
+		return true
+	case ReportDesignCoverStyleLargeType:
+		return true
+	case ReportDesignCoverStylePlate:
+		return true
+	case ReportDesignCoverStyleSplit:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ReportDesignCoverWhen.
+const (
+	Always ReportDesignCoverWhen = "always"
+	Long   ReportDesignCoverWhen = "long"
+	Never  ReportDesignCoverWhen = "never"
+)
+
+// Valid indicates whether the value is a known member of the ReportDesignCoverWhen enum.
+func (e ReportDesignCoverWhen) Valid() bool {
+	switch e {
+	case Always:
+		return true
+	case Long:
+		return true
+	case Never:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ReportDesignFontsBody.
 const (
-	ReportDesignFontsBodyEBGaramond   ReportDesignFontsBody = "EB Garamond"
-	ReportDesignFontsBodyIBMPlexSans  ReportDesignFontsBody = "IBM Plex Sans"
-	ReportDesignFontsBodyIBMPlexSerif ReportDesignFontsBody = "IBM Plex Serif"
-	ReportDesignFontsBodyInter        ReportDesignFontsBody = "Inter"
-	ReportDesignFontsBodyLora         ReportDesignFontsBody = "Lora"
-	ReportDesignFontsBodyMerriweather ReportDesignFontsBody = "Merriweather"
-	ReportDesignFontsBodySourceSans3  ReportDesignFontsBody = "Source Sans 3"
-	ReportDesignFontsBodySourceSerif4 ReportDesignFontsBody = "Source Serif 4"
-	ReportDesignFontsBodyWorkSans     ReportDesignFontsBody = "Work Sans"
+	ReportDesignFontsBodyCrimsonPro       ReportDesignFontsBody = "Crimson Pro"
+	ReportDesignFontsBodyDMSans           ReportDesignFontsBody = "DM Sans"
+	ReportDesignFontsBodyEBGaramond       ReportDesignFontsBody = "EB Garamond"
+	ReportDesignFontsBodyIBMPlexSans      ReportDesignFontsBody = "IBM Plex Sans"
+	ReportDesignFontsBodyIBMPlexSerif     ReportDesignFontsBody = "IBM Plex Serif"
+	ReportDesignFontsBodyInter            ReportDesignFontsBody = "Inter"
+	ReportDesignFontsBodyLibreBaskerville ReportDesignFontsBody = "Libre Baskerville"
+	ReportDesignFontsBodyLora             ReportDesignFontsBody = "Lora"
+	ReportDesignFontsBodyMerriweather     ReportDesignFontsBody = "Merriweather"
+	ReportDesignFontsBodyNunitoSans       ReportDesignFontsBody = "Nunito Sans"
+	ReportDesignFontsBodyRaleway          ReportDesignFontsBody = "Raleway"
+	ReportDesignFontsBodySourceSans3      ReportDesignFontsBody = "Source Sans 3"
+	ReportDesignFontsBodySourceSerif4     ReportDesignFontsBody = "Source Serif 4"
+	ReportDesignFontsBodySpaceGrotesk     ReportDesignFontsBody = "Space Grotesk"
+	ReportDesignFontsBodyWorkSans         ReportDesignFontsBody = "Work Sans"
 )
 
 // Valid indicates whether the value is a known member of the ReportDesignFontsBody enum.
 func (e ReportDesignFontsBody) Valid() bool {
 	switch e {
+	case ReportDesignFontsBodyCrimsonPro:
+		return true
+	case ReportDesignFontsBodyDMSans:
+		return true
 	case ReportDesignFontsBodyEBGaramond:
 		return true
 	case ReportDesignFontsBodyIBMPlexSans:
@@ -966,13 +1144,21 @@ func (e ReportDesignFontsBody) Valid() bool {
 		return true
 	case ReportDesignFontsBodyInter:
 		return true
+	case ReportDesignFontsBodyLibreBaskerville:
+		return true
 	case ReportDesignFontsBodyLora:
 		return true
 	case ReportDesignFontsBodyMerriweather:
 		return true
+	case ReportDesignFontsBodyNunitoSans:
+		return true
+	case ReportDesignFontsBodyRaleway:
+		return true
 	case ReportDesignFontsBodySourceSans3:
 		return true
 	case ReportDesignFontsBodySourceSerif4:
+		return true
+	case ReportDesignFontsBodySpaceGrotesk:
 		return true
 	case ReportDesignFontsBodyWorkSans:
 		return true
@@ -983,6 +1169,7 @@ func (e ReportDesignFontsBody) Valid() bool {
 
 // Defines values for ReportDesignFontsCode.
 const (
+	ReportDesignFontsCodeFiraCode      ReportDesignFontsCode = "Fira Code"
 	ReportDesignFontsCodeIBMPlexMono   ReportDesignFontsCode = "IBM Plex Mono"
 	ReportDesignFontsCodeJetBrainsMono ReportDesignFontsCode = "JetBrains Mono"
 	ReportDesignFontsCodeSourceCodePro ReportDesignFontsCode = "Source Code Pro"
@@ -991,6 +1178,8 @@ const (
 // Valid indicates whether the value is a known member of the ReportDesignFontsCode enum.
 func (e ReportDesignFontsCode) Valid() bool {
 	switch e {
+	case ReportDesignFontsCodeFiraCode:
+		return true
 	case ReportDesignFontsCodeIBMPlexMono:
 		return true
 	case ReportDesignFontsCodeJetBrainsMono:
@@ -1004,26 +1193,42 @@ func (e ReportDesignFontsCode) Valid() bool {
 
 // Defines values for ReportDesignFontsHeadings.
 const (
-	ReportDesignFontsHeadingsEBGaramond      ReportDesignFontsHeadings = "EB Garamond"
-	ReportDesignFontsHeadingsIBMPlexMono     ReportDesignFontsHeadings = "IBM Plex Mono"
-	ReportDesignFontsHeadingsIBMPlexSans     ReportDesignFontsHeadings = "IBM Plex Sans"
-	ReportDesignFontsHeadingsIBMPlexSerif    ReportDesignFontsHeadings = "IBM Plex Serif"
-	ReportDesignFontsHeadingsInter           ReportDesignFontsHeadings = "Inter"
-	ReportDesignFontsHeadingsJetBrainsMono   ReportDesignFontsHeadings = "JetBrains Mono"
-	ReportDesignFontsHeadingsLora            ReportDesignFontsHeadings = "Lora"
-	ReportDesignFontsHeadingsMerriweather    ReportDesignFontsHeadings = "Merriweather"
-	ReportDesignFontsHeadingsMontserrat      ReportDesignFontsHeadings = "Montserrat"
-	ReportDesignFontsHeadingsPlayfairDisplay ReportDesignFontsHeadings = "Playfair Display"
-	ReportDesignFontsHeadingsSourceCodePro   ReportDesignFontsHeadings = "Source Code Pro"
-	ReportDesignFontsHeadingsSourceSans3     ReportDesignFontsHeadings = "Source Sans 3"
-	ReportDesignFontsHeadingsSourceSerif4    ReportDesignFontsHeadings = "Source Serif 4"
-	ReportDesignFontsHeadingsWorkSans        ReportDesignFontsHeadings = "Work Sans"
+	ReportDesignFontsHeadingsCrimsonPro       ReportDesignFontsHeadings = "Crimson Pro"
+	ReportDesignFontsHeadingsDMSans           ReportDesignFontsHeadings = "DM Sans"
+	ReportDesignFontsHeadingsEBGaramond       ReportDesignFontsHeadings = "EB Garamond"
+	ReportDesignFontsHeadingsFiraCode         ReportDesignFontsHeadings = "Fira Code"
+	ReportDesignFontsHeadingsFraunces         ReportDesignFontsHeadings = "Fraunces"
+	ReportDesignFontsHeadingsIBMPlexMono      ReportDesignFontsHeadings = "IBM Plex Mono"
+	ReportDesignFontsHeadingsIBMPlexSans      ReportDesignFontsHeadings = "IBM Plex Sans"
+	ReportDesignFontsHeadingsIBMPlexSerif     ReportDesignFontsHeadings = "IBM Plex Serif"
+	ReportDesignFontsHeadingsInter            ReportDesignFontsHeadings = "Inter"
+	ReportDesignFontsHeadingsJetBrainsMono    ReportDesignFontsHeadings = "JetBrains Mono"
+	ReportDesignFontsHeadingsLibreBaskerville ReportDesignFontsHeadings = "Libre Baskerville"
+	ReportDesignFontsHeadingsLora             ReportDesignFontsHeadings = "Lora"
+	ReportDesignFontsHeadingsMerriweather     ReportDesignFontsHeadings = "Merriweather"
+	ReportDesignFontsHeadingsMontserrat       ReportDesignFontsHeadings = "Montserrat"
+	ReportDesignFontsHeadingsNunitoSans       ReportDesignFontsHeadings = "Nunito Sans"
+	ReportDesignFontsHeadingsPlayfairDisplay  ReportDesignFontsHeadings = "Playfair Display"
+	ReportDesignFontsHeadingsRaleway          ReportDesignFontsHeadings = "Raleway"
+	ReportDesignFontsHeadingsSourceCodePro    ReportDesignFontsHeadings = "Source Code Pro"
+	ReportDesignFontsHeadingsSourceSans3      ReportDesignFontsHeadings = "Source Sans 3"
+	ReportDesignFontsHeadingsSourceSerif4     ReportDesignFontsHeadings = "Source Serif 4"
+	ReportDesignFontsHeadingsSpaceGrotesk     ReportDesignFontsHeadings = "Space Grotesk"
+	ReportDesignFontsHeadingsWorkSans         ReportDesignFontsHeadings = "Work Sans"
 )
 
 // Valid indicates whether the value is a known member of the ReportDesignFontsHeadings enum.
 func (e ReportDesignFontsHeadings) Valid() bool {
 	switch e {
+	case ReportDesignFontsHeadingsCrimsonPro:
+		return true
+	case ReportDesignFontsHeadingsDMSans:
+		return true
 	case ReportDesignFontsHeadingsEBGaramond:
+		return true
+	case ReportDesignFontsHeadingsFiraCode:
+		return true
+	case ReportDesignFontsHeadingsFraunces:
 		return true
 	case ReportDesignFontsHeadingsIBMPlexMono:
 		return true
@@ -1035,19 +1240,27 @@ func (e ReportDesignFontsHeadings) Valid() bool {
 		return true
 	case ReportDesignFontsHeadingsJetBrainsMono:
 		return true
+	case ReportDesignFontsHeadingsLibreBaskerville:
+		return true
 	case ReportDesignFontsHeadingsLora:
 		return true
 	case ReportDesignFontsHeadingsMerriweather:
 		return true
 	case ReportDesignFontsHeadingsMontserrat:
 		return true
+	case ReportDesignFontsHeadingsNunitoSans:
+		return true
 	case ReportDesignFontsHeadingsPlayfairDisplay:
+		return true
+	case ReportDesignFontsHeadingsRaleway:
 		return true
 	case ReportDesignFontsHeadingsSourceCodePro:
 		return true
 	case ReportDesignFontsHeadingsSourceSans3:
 		return true
 	case ReportDesignFontsHeadingsSourceSerif4:
+		return true
+	case ReportDesignFontsHeadingsSpaceGrotesk:
 		return true
 	case ReportDesignFontsHeadingsWorkSans:
 		return true
@@ -1077,6 +1290,54 @@ func (e ReportDesignFooterPageNumbers) Valid() bool {
 	}
 }
 
+// Defines values for ReportDesignHeaderStyle.
+const (
+	ReportDesignHeaderStyleBrandLine    ReportDesignHeaderStyle = "brandLine"
+	ReportDesignHeaderStyleLogoLeft     ReportDesignHeaderStyle = "logoLeft"
+	ReportDesignHeaderStyleNone         ReportDesignHeaderStyle = "none"
+	ReportDesignHeaderStyleRule         ReportDesignHeaderStyle = "rule"
+	ReportDesignHeaderStyleTitleAndPage ReportDesignHeaderStyle = "titleAndPage"
+)
+
+// Valid indicates whether the value is a known member of the ReportDesignHeaderStyle enum.
+func (e ReportDesignHeaderStyle) Valid() bool {
+	switch e {
+	case ReportDesignHeaderStyleBrandLine:
+		return true
+	case ReportDesignHeaderStyleLogoLeft:
+		return true
+	case ReportDesignHeaderStyleNone:
+		return true
+	case ReportDesignHeaderStyleRule:
+		return true
+	case ReportDesignHeaderStyleTitleAndPage:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ReportDesignHeadingScale.
+const (
+	ReportDesignHeadingScaleCompact  ReportDesignHeadingScale = "compact"
+	ReportDesignHeadingScaleGenerous ReportDesignHeadingScale = "generous"
+	ReportDesignHeadingScaleRegular  ReportDesignHeadingScale = "regular"
+)
+
+// Valid indicates whether the value is a known member of the ReportDesignHeadingScale enum.
+func (e ReportDesignHeadingScale) Valid() bool {
+	switch e {
+	case ReportDesignHeadingScaleCompact:
+		return true
+	case ReportDesignHeadingScaleGenerous:
+		return true
+	case ReportDesignHeadingScaleRegular:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ReportDesignHeadings.
 const (
 	ReportDesignHeadingsBar       ReportDesignHeadings = "bar"
@@ -1098,6 +1359,27 @@ func (e ReportDesignHeadings) Valid() bool {
 	case ReportDesignHeadingsRule:
 		return true
 	case ReportDesignHeadingsSmallcaps:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ReportDesignMargins.
+const (
+	ReportDesignMarginsNarrow  ReportDesignMargins = "narrow"
+	ReportDesignMarginsRegular ReportDesignMargins = "regular"
+	ReportDesignMarginsWide    ReportDesignMargins = "wide"
+)
+
+// Valid indicates whether the value is a known member of the ReportDesignMargins enum.
+func (e ReportDesignMargins) Valid() bool {
+	switch e {
+	case ReportDesignMarginsNarrow:
+		return true
+	case ReportDesignMarginsRegular:
+		return true
+	case ReportDesignMarginsWide:
 		return true
 	default:
 		return false
@@ -1164,15 +1446,15 @@ func (e ReportDesignTitleBlock) Valid() bool {
 	}
 }
 
-// Defines values for ReportSettingsInclude.
+// Defines values for ReportDesignInclude.
 const (
-	ReportSettingsIncludeLogo ReportSettingsInclude = "logo"
+	ReportDesignIncludeAssets ReportDesignInclude = "assets"
 )
 
-// Valid indicates whether the value is a known member of the ReportSettingsInclude enum.
-func (e ReportSettingsInclude) Valid() bool {
+// Valid indicates whether the value is a known member of the ReportDesignInclude enum.
+func (e ReportDesignInclude) Valid() bool {
 	switch e {
-	case ReportSettingsIncludeLogo:
+	case ReportDesignIncludeAssets:
 		return true
 	default:
 		return false
@@ -1307,22 +1589,24 @@ func (e ScanFindingVerdict) Valid() bool {
 
 // Defines values for Scope.
 const (
-	AgentManage    Scope = "agent:manage"
-	AgentPublish   Scope = "agent:publish"
-	AgentRead      Scope = "agent:read"
-	AuditRead      Scope = "audit:read"
-	KnowledgeRead  Scope = "knowledge:read"
-	KnowledgeWrite Scope = "knowledge:write"
-	OrgAdmin       Scope = "org:admin"
-	RepoRead       Scope = "repo:read"
-	RepoWrite      Scope = "repo:write"
-	ReviewAct      Scope = "review:act"
-	RunRead        Scope = "run:read"
-	RunWrite       Scope = "run:write"
-	SecretWrite    Scope = "secret:write"
-	UserProfile    Scope = "user:profile"
-	VoiceRead      Scope = "voice:read"
-	VoiceWrite     Scope = "voice:write"
+	AgentManage      Scope = "agent:manage"
+	AgentPublish     Scope = "agent:publish"
+	AgentRead        Scope = "agent:read"
+	AuditRead        Scope = "audit:read"
+	ConnectionBroker Scope = "connection:broker"
+	CreditsSession   Scope = "credits:session"
+	KnowledgeRead    Scope = "knowledge:read"
+	KnowledgeWrite   Scope = "knowledge:write"
+	OrgAdmin         Scope = "org:admin"
+	RepoRead         Scope = "repo:read"
+	RepoWrite        Scope = "repo:write"
+	ReviewAct        Scope = "review:act"
+	RunRead          Scope = "run:read"
+	RunWrite         Scope = "run:write"
+	SecretWrite      Scope = "secret:write"
+	UserProfile      Scope = "user:profile"
+	VoiceRead        Scope = "voice:read"
+	VoiceWrite       Scope = "voice:write"
 )
 
 // Valid indicates whether the value is a known member of the Scope enum.
@@ -1335,6 +1619,10 @@ func (e Scope) Valid() bool {
 	case AgentRead:
 		return true
 	case AuditRead:
+		return true
+	case ConnectionBroker:
+		return true
+	case CreditsSession:
 		return true
 	case KnowledgeRead:
 		return true
@@ -1404,6 +1692,24 @@ func (e ShippedPackOriginKind) Valid() bool {
 	}
 }
 
+// Defines values for SubagentReachBrowser.
+const (
+	SubagentReachBrowserPublic SubagentReachBrowser = "public"
+	SubagentReachBrowserSite   SubagentReachBrowser = "site"
+)
+
+// Valid indicates whether the value is a known member of the SubagentReachBrowser enum.
+func (e SubagentReachBrowser) Valid() bool {
+	switch e {
+	case SubagentReachBrowserPublic:
+		return true
+	case SubagentReachBrowserSite:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for UIInfoMode.
 const (
 	Authorize UIInfoMode = "authorize"
@@ -1435,6 +1741,7 @@ const (
 	VersionStatusRejected    VersionStatus = "rejected"
 	VersionStatusScanning    VersionStatus = "scanning"
 	VersionStatusSubmitted   VersionStatus = "submitted"
+	VersionStatusWithdrawn   VersionStatus = "withdrawn"
 	VersionStatusYanked      VersionStatus = "yanked"
 )
 
@@ -1456,6 +1763,8 @@ func (e VersionStatus) Valid() bool {
 	case VersionStatusScanning:
 		return true
 	case VersionStatusSubmitted:
+		return true
+	case VersionStatusWithdrawn:
 		return true
 	case VersionStatusYanked:
 		return true
@@ -2123,9 +2432,12 @@ type Agent struct {
 	QuarantineState AgentQuarantineState `json:"quarantineState"`
 
 	// RetiredAt When the agent was retired: it is private, takes no submission, and `POST …/restore` returns the visibility it had. Absent on an agent that is not retired.
-	RetiredAt  *time.Time      `json:"retiredAt,omitempty"`
-	Summary    string          `json:"summary"`
-	Visibility AgentVisibility `json:"visibility"`
+	RetiredAt *time.Time `json:"retiredAt,omitempty"`
+
+	// RetiredVisibility The visibility the agent had when it was retired, which `POST …/restore` gives back: `public` means Restore makes it public again. Present only while the agent is retired.
+	RetiredVisibility *AgentRetiredVisibility `json:"retiredVisibility,omitempty"`
+	Summary           string                  `json:"summary"`
+	Visibility        AgentVisibility         `json:"visibility"`
 }
 
 // AgentForkState Present on a fork: `copying` until a worker has copied the repository and submitted the first version, `ready` after, `failed` with `forkDetail`.
@@ -2133,6 +2445,9 @@ type AgentForkState string
 
 // AgentQuarantineState defines model for Agent.QuarantineState.
 type AgentQuarantineState string
+
+// AgentRetiredVisibility The visibility the agent had when it was retired, which `POST …/restore` gives back: `public` means Restore makes it public again. Present only while the agent is retired.
+type AgentRetiredVisibility string
 
 // AgentVisibility defines model for Agent.Visibility.
 type AgentVisibility string
@@ -2195,7 +2510,7 @@ type AgentVersion struct {
 	// Source Where the version came from: a repository tag, an uploaded package, or an uploaded package the scan proved was a hosted Drafter revision of the agent's current release (`drafter-revision`), which S9 scans with the benefit of the doubt. The set grows by addition, so it is declared extensible: a client keeps a source it does not know as the string it is rather than failing on it.
 	Source string `json:"source"`
 
-	// Status Publication state machine states. `approved` is reserved and never produced: a reviewer's approval publishes directly (needs_review → published), so clients will not observe it; it is kept because removing an enum value is a breaking change.
+	// Status Publication state machine states. `approved` is reserved and never produced: a reviewer's approval publishes directly (needs_review → published), so clients will not observe it; it is kept because removing an enum value is a breaking change. `withdrawn`: the publisher took the version back while it waited in review; terminal, never installable.
 	Status       VersionStatus `json:"status"`
 	StatusReason *string       `json:"statusReason,omitempty"`
 	Version      string        `json:"version"`
@@ -2405,6 +2720,9 @@ type DesktopGrant struct {
 
 // DesktopGrantRequest defines model for DesktopGrantRequest.
 type DesktopGrantRequest struct {
+	// Runhost A remote runhost's name. The grant then mints a token that can only open a credits session, for that runhost to pay for its runs' models, in place of the sign-in set.
+	Runhost *string `json:"runhost,omitempty"`
+
 	// State The desktop app's nonce; the exchange must present the same value.
 	State string `json:"state"`
 }
@@ -2565,7 +2883,7 @@ type DraftUngrantedTool struct {
 	// Reason One sentence saying why, which quotes nothing of the instruction but the tool's name (and, for a server's tool, the server's).
 	Reason string `json:"reason"`
 
-	// Tool The tool as the instruction names it (`browser_click`, `run_command`, `fetch`), `browser_*` or `host_*` for a whole family, or `<server>__<tool>` for a declared server's tool.
+	// Tool The tool as the instruction names it (`browser_click`, `run_command`, `fetch`), `browser_*` or `host_*` for a whole family, or `<server>__<tool>` for a declared server's tool or an application server's on the person's computer.
 	Tool string `json:"tool"`
 }
 
@@ -2594,6 +2912,12 @@ type EmailNotificationSettings struct {
 
 	// ReviewDecisions A reviewer decided one of the person's submissions, or the gate held one for review.
 	ReviewDecisions bool `json:"reviewDecisions"`
+
+	// RunFailures A run of a QuickAgent In Agentry failed after it started or was refused by the queue: a run, a draft, a knowledge build or a scheduled fire (the hosted product's mail; a registry that runs no QuickAgents sends none). Off until the person turns it on. Not required on a write: a client that predates the switch leaves it as it was rather than changing it by omission.
+	RunFailures *bool `json:"runFailures,omitempty"`
+
+	// RunFinished A run of a QuickAgent In Agentry completed (the hosted product's mail; a registry that runs no QuickAgents sends none). Off until the person turns it on. Not required on a write: a client that predates the switch leaves it as it was rather than changing it by omission.
+	RunFinished *bool `json:"runFinished,omitempty"`
 
 	// Schedules A scheduled run in Agentry failed, or one of the person's schedules paused (the hosted product's schedule mail; never a success, and a registry without hosted schedules sends none). Not required on a write: a client that predates the switch leaves it as it was rather than turning it off by omission.
 	Schedules *bool `json:"schedules,omitempty"`
@@ -2808,6 +3132,23 @@ type LoginResult struct {
 	User      User   `json:"user"`
 }
 
+// ManagedSettingsEnvelope A DSSE envelope over a managed settings document. Verify the signature over the DSSE pre-authentication encoding of `payloadType` and the decoded `payload` with a key the client already trusts for this registry, and refuse any other payload type.
+type ManagedSettingsEnvelope struct {
+	// Payload The document, base64.
+	Payload     []byte                             `json:"payload"`
+	PayloadType ManagedSettingsEnvelopePayloadType `json:"payloadType"`
+	Signatures  []struct {
+		// Keyid A label the signer attached. Never choose the verifying key by it.
+		Keyid string `json:"keyid"`
+
+		// Sig ECDSA P-256 over SHA-256 of the pre-authentication encoding, ASN.1, base64.
+		Sig []byte `json:"sig"`
+	} `json:"signatures"`
+}
+
+// ManagedSettingsEnvelopePayloadType defines model for ManagedSettingsEnvelope.PayloadType.
+type ManagedSettingsEnvelopePayloadType string
+
 // McpAdvisory defines model for McpAdvisory.
 type McpAdvisory struct {
 	Aliases *[]string `json:"aliases,omitempty"`
@@ -3021,6 +3362,52 @@ type Org struct {
 	VerifiedDomains *[]string `json:"verifiedDomains,omitempty"`
 }
 
+// OrgReportDesignCreate defines model for OrgReportDesignCreate.
+type OrgReportDesignCreate struct {
+	// Design A report design, the theme document version 3: a whole brand. Defined by the core's pkg/reportdesign, whose JSON Schema this mirrors (a core test holds them equal). Beyond what the schema says: the accent must reach 4.5:1 contrast on white where it carries text (titleBlock `band`, headings `smallcaps` or `numbered`, or a cover that is drawn in the `band`, `largeType` or `plate` style, or `split` with no secondary) and 3:1 otherwise; the secondary 4.5:1 where a drawn `split` cover puts the brand on it and 3:1 otherwise; every text (`name`, the brand's lines, each header and footer slot) is one line with no control, line-break, bidirectional formatting or other invisible format characters; `brand.website` is a host name or an https address, drawn as text; a cover fact is named once; the custom cover's source is at most 32 KiB of text, its images at most six and 2 MB in all as stored, its thumbnail a PNG of at most 300 KB; each image's base64 holds a PNG or a JPEG within its bounds. Each colour's tint is derived: 12% of it over white. The ten built-in themes are each a value of it. `logo`, `coverImage` and `customCover` are optional, not counted in the 24 KB, answered only on `include=assets`, and null reads as none.
+	Design ReportDesign `json:"design"`
+}
+
+// OrgReportDesignList An organization's house designs, oldest first. There is no default: a member picks one per run, and a run that picks none takes the person's own default.
+type OrgReportDesignList struct {
+	Designs []OrgReportDesignSummary `json:"designs"`
+
+	// Org The organization's handle, which a run names a house design under.
+	Org string `json:"org"`
+}
+
+// OrgReportDesignRecord One house design with its document in canonical form. The images are in the document only on `include=assets`; the three flags say which it has.
+type OrgReportDesignRecord struct {
+	CreatedAt time.Time `json:"createdAt"`
+
+	// Design A report design, the theme document version 3: a whole brand. Defined by the core's pkg/reportdesign, whose JSON Schema this mirrors (a core test holds them equal). Beyond what the schema says: the accent must reach 4.5:1 contrast on white where it carries text (titleBlock `band`, headings `smallcaps` or `numbered`, or a cover that is drawn in the `band`, `largeType` or `plate` style, or `split` with no secondary) and 3:1 otherwise; the secondary 4.5:1 where a drawn `split` cover puts the brand on it and 3:1 otherwise; every text (`name`, the brand's lines, each header and footer slot) is one line with no control, line-break, bidirectional formatting or other invisible format characters; `brand.website` is a host name or an https address, drawn as text; a cover fact is named once; the custom cover's source is at most 32 KiB of text, its images at most six and 2 MB in all as stored, its thumbnail a PNG of at most 300 KB; each image's base64 holds a PNG or a JPEG within its bounds. Each colour's tint is derived: 12% of it over white. The ten built-in themes are each a value of it. `logo`, `coverImage` and `customCover` are optional, not counted in the 24 KB, answered only on `include=assets`, and null reads as none.
+	Design         ReportDesign       `json:"design"`
+	HasCoverImage  bool               `json:"hasCoverImage"`
+	HasCustomCover bool               `json:"hasCustomCover"`
+	HasLogo        bool               `json:"hasLogo"`
+	Id             openapi_types.UUID `json:"id"`
+
+	// Org The organization's handle.
+	Org       string    `json:"org"`
+	UpdatedAt time.Time `json:"updatedAt"`
+}
+
+// OrgReportDesignSummary One house design of an organization's library, without its document's body or images.
+type OrgReportDesignSummary struct {
+	// BasedOn The built-in theme it started from.
+	BasedOn        string             `json:"basedOn"`
+	CreatedAt      time.Time          `json:"createdAt"`
+	HasCoverImage  bool               `json:"hasCoverImage"`
+	HasCustomCover bool               `json:"hasCustomCover"`
+	HasLogo        bool               `json:"hasLogo"`
+	Id             openapi_types.UUID `json:"id"`
+
+	// Name The design's name, unique within the organization; what a run names it by.
+	Name      string    `json:"name"`
+	UpdatedAt time.Time `json:"updatedAt"`
+	Version   int       `json:"version"`
+}
+
 // OrgRole An organization role, ordered admin > security_reviewer | member. Admins manage the organization, its members, settings and sign-in policy, and hold the security reviewer's powers; security_reviewer is a platform-internal role that exists only inside a first-party organization; there is no owner role, only admins. An organization always keeps one admin: demoting or removing the last one is 409 last-admin.
 type OrgRole string
 
@@ -3139,17 +3526,61 @@ type RedTeamReport struct {
 	RulesetSemver string                 `json:"rulesetSemver"`
 }
 
-// ReportDesign A report design, the theme document version 2. Defined by the core's pkg/reportdesign, whose JSON Schema this mirrors (a core test holds them equal). Beyond what the schema says, the accent must reach 4.5:1 contrast on white when it touches text (titleBlock `band`, headings `smallcaps` or `numbered`) and 3:1 otherwise, and `name` and `footer.text` are one line with no control, line-break, bidirectional formatting or other invisible format characters. The tint is derived: 12% of the accent over white. The five built-in themes are each a value of it. `logo` is optional and not counted in the 16 KB; `"logo": null` is read as no logo.
+// ReportDesign A report design, the theme document version 3: a whole brand. Defined by the core's pkg/reportdesign, whose JSON Schema this mirrors (a core test holds them equal). Beyond what the schema says: the accent must reach 4.5:1 contrast on white where it carries text (titleBlock `band`, headings `smallcaps` or `numbered`, or a cover that is drawn in the `band`, `largeType` or `plate` style, or `split` with no secondary) and 3:1 otherwise; the secondary 4.5:1 where a drawn `split` cover puts the brand on it and 3:1 otherwise; every text (`name`, the brand's lines, each header and footer slot) is one line with no control, line-break, bidirectional formatting or other invisible format characters; `brand.website` is a host name or an https address, drawn as text; a cover fact is named once; the custom cover's source is at most 32 KiB of text, its images at most six and 2 MB in all as stored, its thumbnail a PNG of at most 300 KB; each image's base64 holds a PNG or a JPEG within its bounds. Each colour's tint is derived: 12% of it over white. The ten built-in themes are each a value of it. `logo`, `coverImage` and `customCover` are optional, not counted in the 24 KB, answered only on `include=assets`, and null reads as none.
 type ReportDesign struct {
-	// Accent The one colour, lower-case hex.
+	// Accent The first colour, lower-case hex.
 	Accent string `json:"accent"`
 
-	// AgentryTheme The document version, always 2.
+	// AgentryTheme The document version, always 3.
 	AgentryTheme ReportDesignAgentryTheme `json:"agentryTheme"`
 
 	// BasedOn The built-in theme the design started from.
 	BasedOn ReportDesignBasedOn `json:"basedOn"`
-	Fonts   struct {
+
+	// Brand Who the report is from; every line optional and drawn as text where a header, a footer or a cover asks for it.
+	Brand struct {
+		// Confidentiality The {confidentiality} token.
+		Confidentiality string   `json:"confidentiality"`
+		Contact         []string `json:"contact"`
+
+		// Name The {brand} token.
+		Name      string `json:"name"`
+		Strapline string `json:"strapline"`
+
+		// Website A host name or an https address, drawn as text, never a link.
+		Website string `json:"website"`
+	} `json:"brand"`
+
+	// Cover The cover page.
+	Cover struct {
+		// Shows The facts the cover carries, each once.
+		Shows []ReportDesignCoverShows `json:"shows"`
+
+		// Style A built-in layout, or custom for the design's custom cover, which falls back to band when it cannot be drawn.
+		Style ReportDesignCoverStyle `json:"style"`
+
+		// When long draws the cover for a titled report past the template's length threshold, always for every titled report, never for none.
+		When ReportDesignCoverWhen `json:"when"`
+	} `json:"cover"`
+
+	// CoverImage The design's cover image, drawn by the plate style and offered to a custom cover: a PNG or a JPEG the core encoded from the upload, at most 2 MB and 2048 pixels each way, under the key that names its format.
+	CoverImage *struct {
+		Jpeg *string `json:"jpeg,omitempty"`
+		Png  *string `json:"png,omitempty"`
+	} `json:"coverImage,omitempty"`
+
+	// CustomCover The design's custom cover, drawn when the cover style is custom: its Typst source, the images it may draw (each a PNG or a JPEG the core encoded, named by the renderer in this order) and a PNG thumbnail of its last render.
+	CustomCover *struct {
+		Images []struct {
+			Jpeg *string `json:"jpeg,omitempty"`
+			Png  *string `json:"png,omitempty"`
+		} `json:"images"`
+		Source    string `json:"source"`
+		Thumbnail *struct {
+			Png string `json:"png"`
+		} `json:"thumbnail,omitempty"`
+	} `json:"customCover,omitempty"`
+	Fonts struct {
 		Body     ReportDesignFontsBody     `json:"body"`
 		Code     ReportDesignFontsCode     `json:"code"`
 		Headings ReportDesignFontsHeadings `json:"headings"`
@@ -3157,16 +3588,28 @@ type ReportDesign struct {
 	Footer struct {
 		PageNumbers ReportDesignFooterPageNumbers `json:"pageNumbers"`
 
-		// Text One line, set as text, never evaluated; empty for none.
-		Text string `json:"text"`
+		// Slots As the header's.
+		Slots []string `json:"slots"`
 	} `json:"footer"`
-	Headings ReportDesignHeadings `json:"headings"`
 
-	// Logo The person's logo, drawn only in the title block; absent for none. Answered only when asked for (`include=logo`).
+	// Header The running header: from page 2 on a report, every page of a memo, never on a letter.
+	Header struct {
+		// Slots Left, centre and right: literal text and tokens from the closed set {title}, {author}, {date}, {page}, {pages}, {brand}, {section}, {confidentiality}, which the template substitutes before it sets the text; anything else between braces is literal.
+		Slots []string                `json:"slots"`
+		Style ReportDesignHeaderStyle `json:"style"`
+	} `json:"header"`
+
+	// HeadingScale How much larger than the body each heading level is set.
+	HeadingScale ReportDesignHeadingScale `json:"headingScale"`
+	Headings     ReportDesignHeadings     `json:"headings"`
+
+	// Logo The person's logo, a PNG the core encoded from their upload, at most 512 KB and 1024 pixels each way; absent for none.
 	Logo *struct {
-		// Png A PNG in standard base64, at most 512 KB and 1024 pixels each way, as the core encoded it from the person's upload.
 		Png string `json:"png"`
 	} `json:"logo,omitempty"`
+
+	// Margins The page's margins.
+	Margins ReportDesignMargins `json:"margins"`
 
 	// Name The design's label, a built-in's own name or the person's.
 	Name string `json:"name"`
@@ -3174,7 +3617,10 @@ type ReportDesign struct {
 	// Paper A4, or US Letter.
 	Paper  ReportDesignPaper  `json:"paper"`
 	Quotes ReportDesignQuotes `json:"quotes"`
-	Tables struct {
+
+	// Secondary The second colour, lower-case hex, or empty for none.
+	Secondary string `json:"secondary"`
+	Tables    struct {
 		Banded bool `json:"banded"`
 		Tinted bool `json:"tinted"`
 	} `json:"tables"`
@@ -3184,11 +3630,20 @@ type ReportDesign struct {
 	Version int `json:"version"`
 }
 
-// ReportDesignAgentryTheme The document version, always 2.
+// ReportDesignAgentryTheme The document version, always 3.
 type ReportDesignAgentryTheme int
 
 // ReportDesignBasedOn The built-in theme the design started from.
 type ReportDesignBasedOn string
+
+// ReportDesignCoverShows defines model for ReportDesign.Cover.Shows.
+type ReportDesignCoverShows string
+
+// ReportDesignCoverStyle A built-in layout, or custom for the design's custom cover, which falls back to band when it cannot be drawn.
+type ReportDesignCoverStyle string
+
+// ReportDesignCoverWhen long draws the cover for a titled report past the template's length threshold, always for every titled report, never for none.
+type ReportDesignCoverWhen string
 
 // ReportDesignFontsBody defines model for ReportDesign.Fonts.Body.
 type ReportDesignFontsBody string
@@ -3202,8 +3657,17 @@ type ReportDesignFontsHeadings string
 // ReportDesignFooterPageNumbers defines model for ReportDesign.Footer.PageNumbers.
 type ReportDesignFooterPageNumbers string
 
+// ReportDesignHeaderStyle defines model for ReportDesign.Header.Style.
+type ReportDesignHeaderStyle string
+
+// ReportDesignHeadingScale How much larger than the body each heading level is set.
+type ReportDesignHeadingScale string
+
 // ReportDesignHeadings defines model for ReportDesign.Headings.
 type ReportDesignHeadings string
+
+// ReportDesignMargins The page's margins.
+type ReportDesignMargins string
 
 // ReportDesignPaper A4, or US Letter.
 type ReportDesignPaper string
@@ -3214,14 +3678,79 @@ type ReportDesignQuotes string
 // ReportDesignTitleBlock defines model for ReportDesign.TitleBlock.
 type ReportDesignTitleBlock string
 
-// ReportSettings The caller's report settings, a profile setting. No `design` means the person never chose one.
-type ReportSettings struct {
-	// Design A report design, the theme document version 2. Defined by the core's pkg/reportdesign, whose JSON Schema this mirrors (a core test holds them equal). Beyond what the schema says, the accent must reach 4.5:1 contrast on white when it touches text (titleBlock `band`, headings `smallcaps` or `numbered`) and 3:1 otherwise, and `name` and `footer.text` are one line with no control, line-break, bidirectional formatting or other invisible format characters. The tint is derived: 12% of the accent over white. The five built-in themes are each a value of it. `logo` is optional and not counted in the 16 KB; `"logo": null` is read as no logo.
-	Design *ReportDesign `json:"design,omitempty"`
+// ReportDesignCreate defines model for ReportDesignCreate.
+type ReportDesignCreate struct {
+	// Default Make the new design the default. Off, the default is unchanged, so an account whose first design is added without it still has no default.
+	Default *bool `json:"default,omitempty"`
+
+	// Design A report design, the theme document version 3: a whole brand. Defined by the core's pkg/reportdesign, whose JSON Schema this mirrors (a core test holds them equal). Beyond what the schema says: the accent must reach 4.5:1 contrast on white where it carries text (titleBlock `band`, headings `smallcaps` or `numbered`, or a cover that is drawn in the `band`, `largeType` or `plate` style, or `split` with no secondary) and 3:1 otherwise; the secondary 4.5:1 where a drawn `split` cover puts the brand on it and 3:1 otherwise; every text (`name`, the brand's lines, each header and footer slot) is one line with no control, line-break, bidirectional formatting or other invisible format characters; `brand.website` is a host name or an https address, drawn as text; a cover fact is named once; the custom cover's source is at most 32 KiB of text, its images at most six and 2 MB in all as stored, its thumbnail a PNG of at most 300 KB; each image's base64 holds a PNG or a JPEG within its bounds. Each colour's tint is derived: 12% of it over white. The ten built-in themes are each a value of it. `logo`, `coverImage` and `customCover` are optional, not counted in the 24 KB, answered only on `include=assets`, and null reads as none.
+	Design ReportDesign `json:"design"`
 }
 
-// ReportSettingsInclude What a report settings answer carries beyond the design.
-type ReportSettingsInclude string
+// ReportDesignCustomCover A design's custom cover: its Typst source (at most 32 KiB of text), up to six images (each a PNG or a JPEG, 2 MB in all as stored; the core encodes each again) and a PNG thumbnail of its last render (at most 300 KB).
+type ReportDesignCustomCover struct {
+	Images []struct {
+		Jpeg *string `json:"jpeg,omitempty"`
+		Png  *string `json:"png,omitempty"`
+	} `json:"images"`
+	Source    string `json:"source"`
+	Thumbnail *struct {
+		Png string `json:"png"`
+	} `json:"thumbnail,omitempty"`
+}
+
+// ReportDesignDefault Which design is the default: an id of the caller's, or none.
+type ReportDesignDefault struct {
+	// Id The design to make the default; absent or null for none.
+	Id *openapi_types.UUID `json:"id,omitempty"`
+}
+
+// ReportDesignInclude What a report design answer carries beyond the document.
+type ReportDesignInclude string
+
+// ReportDesignList The caller's library: the designs, oldest first, and which is the default. No `default` means no design is: a run then falls to the client's own choice, never Plain at the API.
+type ReportDesignList struct {
+	// Default The default design's id; absent when none is.
+	Default *openapi_types.UUID   `json:"default,omitempty"`
+	Designs []ReportDesignSummary `json:"designs"`
+}
+
+// ReportDesignRecord One design with its document in canonical form. The images are in the document only on `include=assets`; the three flags say which it has.
+type ReportDesignRecord struct {
+	CreatedAt time.Time `json:"createdAt"`
+	Default   bool      `json:"default"`
+
+	// Design A report design, the theme document version 3: a whole brand. Defined by the core's pkg/reportdesign, whose JSON Schema this mirrors (a core test holds them equal). Beyond what the schema says: the accent must reach 4.5:1 contrast on white where it carries text (titleBlock `band`, headings `smallcaps` or `numbered`, or a cover that is drawn in the `band`, `largeType` or `plate` style, or `split` with no secondary) and 3:1 otherwise; the secondary 4.5:1 where a drawn `split` cover puts the brand on it and 3:1 otherwise; every text (`name`, the brand's lines, each header and footer slot) is one line with no control, line-break, bidirectional formatting or other invisible format characters; `brand.website` is a host name or an https address, drawn as text; a cover fact is named once; the custom cover's source is at most 32 KiB of text, its images at most six and 2 MB in all as stored, its thumbnail a PNG of at most 300 KB; each image's base64 holds a PNG or a JPEG within its bounds. Each colour's tint is derived: 12% of it over white. The ten built-in themes are each a value of it. `logo`, `coverImage` and `customCover` are optional, not counted in the 24 KB, answered only on `include=assets`, and null reads as none.
+	Design         ReportDesign       `json:"design"`
+	HasCoverImage  bool               `json:"hasCoverImage"`
+	HasCustomCover bool               `json:"hasCustomCover"`
+	HasLogo        bool               `json:"hasLogo"`
+	Id             openapi_types.UUID `json:"id"`
+	UpdatedAt      time.Time          `json:"updatedAt"`
+}
+
+// ReportDesignSummary One design of the library, without its document's body or images.
+type ReportDesignSummary struct {
+	// BasedOn The built-in theme it started from.
+	BasedOn   string    `json:"basedOn"`
+	CreatedAt time.Time `json:"createdAt"`
+
+	// Default Whether a run takes this design when the person picks none.
+	Default        bool               `json:"default"`
+	HasCoverImage  bool               `json:"hasCoverImage"`
+	HasCustomCover bool               `json:"hasCustomCover"`
+	HasLogo        bool               `json:"hasLogo"`
+	Id             openapi_types.UUID `json:"id"`
+	Name           string             `json:"name"`
+	UpdatedAt      time.Time          `json:"updatedAt"`
+	Version        int                `json:"version"`
+}
+
+// ReportDesignUpdate defines model for ReportDesignUpdate.
+type ReportDesignUpdate struct {
+	// Design A report design, the theme document version 3: a whole brand. Defined by the core's pkg/reportdesign, whose JSON Schema this mirrors (a core test holds them equal). Beyond what the schema says: the accent must reach 4.5:1 contrast on white where it carries text (titleBlock `band`, headings `smallcaps` or `numbered`, or a cover that is drawn in the `band`, `largeType` or `plate` style, or `split` with no secondary) and 3:1 otherwise; the secondary 4.5:1 where a drawn `split` cover puts the brand on it and 3:1 otherwise; every text (`name`, the brand's lines, each header and footer slot) is one line with no control, line-break, bidirectional formatting or other invisible format characters; `brand.website` is a host name or an https address, drawn as text; a cover fact is named once; the custom cover's source is at most 32 KiB of text, its images at most six and 2 MB in all as stored, its thumbnail a PNG of at most 300 KB; each image's base64 holds a PNG or a JPEG within its bounds. Each colour's tint is derived: 12% of it over white. The ten built-in themes are each a value of it. `logo`, `coverImage` and `customCover` are optional, not counted in the 24 KB, answered only on `include=assets`, and null reads as none.
+	Design ReportDesign `json:"design"`
+}
 
 // ReportVerdict What a report is: `scanned` when a scan run stands behind it (the findings say the rest), `unscanned` when the version was admitted without one — never conflated with "scanned with a known gap". Absent while a scan is still pending.
 type ReportVerdict string
@@ -3297,11 +3826,11 @@ type ReviewItem struct {
 	Namespace string             `json:"namespace"`
 	Queue     ReviewItemQueue    `json:"queue"`
 
-	// State Where the item stands. `superseded`: no person decided; the version was published by the gate when a new ruleset judged the review queue again and it passed. The set grows by addition, so it is declared extensible: a client keeps a state it does not know as the string it is rather than failing on it.
+	// State Where the item stands. `superseded`: no person decided; the version was published by the gate when a new ruleset judged the review queue again and it passed. `withdrawn`: the version's publisher took it back before anyone decided. The set grows by addition, so it is declared extensible: a client keeps a state it does not know as the string it is rather than failing on it.
 	State   string `json:"state"`
 	Version string `json:"version"`
 
-	// VersionStatus Publication state machine states. `approved` is reserved and never produced: a reviewer's approval publishes directly (needs_review → published), so clients will not observe it; it is kept because removing an enum value is a breaking change.
+	// VersionStatus Publication state machine states. `approved` is reserved and never produced: a reviewer's approval publishes directly (needs_review → published), so clients will not observe it; it is kept because removing an enum value is a breaking change. `withdrawn`: the publisher took the version back while it waited in review; terminal, never installable.
 	VersionStatus *VersionStatus `json:"versionStatus,omitempty"`
 }
 
@@ -3319,17 +3848,26 @@ type RulesetRelease struct {
 
 // ScanFinding defines model for ScanFinding.
 type ScanFinding struct {
-	Confidence ScanFindingConfidence   `json:"confidence"`
-	Detail     *map[string]interface{} `json:"detail,omitempty"`
-	Excerpt    *string                 `json:"excerpt,omitempty"`
-	FilePath   *string                 `json:"filePath,omitempty"`
-	Id         *openapi_types.UUID     `json:"id,omitempty"`
-	LineEnd    *int                    `json:"lineEnd,omitempty"`
-	LineStart  *int                    `json:"lineStart,omitempty"`
-	Scanner    string                  `json:"scanner"`
-	Severity   ScanFindingSeverity     `json:"severity"`
-	Title      string                  `json:"title"`
-	Verdict    ScanFindingVerdict      `json:"verdict"`
+	Confidence ScanFindingConfidence `json:"confidence"`
+
+	// Description What the finding's rule detects and why it matters, from the rule bundle this registry runs. Absent for a finding no bundle rule raised (a stage's own check, AI Review), or whose rule that bundle no longer holds.
+	Description *string                 `json:"description,omitempty"`
+	Detail      *map[string]interface{} `json:"detail,omitempty"`
+	Excerpt     *string                 `json:"excerpt,omitempty"`
+	FilePath    *string                 `json:"filePath,omitempty"`
+	Id          *openapi_types.UUID     `json:"id,omitempty"`
+	LineEnd     *int                    `json:"lineEnd,omitempty"`
+	LineStart   *int                    `json:"lineStart,omitempty"`
+
+	// References The rule's external references (OWASP ids, advisories, documentation), from the same bundle. Absent when the rule names none or no bundle rule raised the finding.
+	References *[]string `json:"references,omitempty"`
+
+	// Remediation What a publisher can change so the rule no longer fires, where the rule says. Null when the rule gives none.
+	Remediation *string             `json:"remediation,omitempty"`
+	Scanner     string              `json:"scanner"`
+	Severity    ScanFindingSeverity `json:"severity"`
+	Title       string              `json:"title"`
+	Verdict     ScanFindingVerdict  `json:"verdict"`
 
 	// VerdictReason Why a reviewer dismissed or confirmed this finding. Dismissed findings stay on the public report WITH their rationale. A finding that vanishes without explanation is exactly what the report exists to prevent.
 	VerdictReason *string `json:"verdictReason,omitempty"`
@@ -3370,10 +3908,13 @@ type ScanReport struct {
 	// ScanStatus The scan run's status; `skipped` for a version admitted without a scan, which has no run.
 	ScanStatus *string `json:"scanStatus,omitempty"`
 
+	// Subagents A persistent release's subagents (the manifest's `dependencies.agents`) as the scan resolved them against the registry, in the order the release declares them: the newest stable, published version each constraint admits that runs on its own and is not itself persistent, with what that version declares, or the reason none does. A subagent must be public, or, for a private release, private in the release's own organization; a private release the release may not use reads as one that is not in the registry. One that does not resolve is also a finding, `S7/subagent-unresolved`, which holds the version for a person. Absent for a release that declares none.
+	Subagents *[]SubagentScan `json:"subagents,omitempty"`
+
 	// Verdict What a report is: `scanned` when a scan run stands behind it (the findings say the rest), `unscanned` when the version was admitted without one — never conflated with "scanned with a known gap". Absent while a scan is still pending.
 	Verdict *ReportVerdict `json:"verdict,omitempty"`
 
-	// VersionStatus Publication state machine states. `approved` is reserved and never produced: a reviewer's approval publishes directly (needs_review → published), so clients will not observe it; it is kept because removing an enum value is a breaking change.
+	// VersionStatus Publication state machine states. `approved` is reserved and never produced: a reviewer's approval publishes directly (needs_review → published), so clients will not observe it; it is kept because removing an enum value is a breaking change. `withdrawn`: the publisher took the version back while it waited in review; terminal, never installable.
 	VersionStatus VersionStatus `json:"versionStatus"`
 }
 
@@ -3391,6 +3932,16 @@ type ScanReport struct {
 // never lists or reads one; it is consumed only by a registry that
 // mounts the vault extension. `voice:read` reads the account's Writing
 // Voice and `voice:write` puts, restores, sets and deletes it.
+// `credits:session` opens, renews and ends a credits session, which
+// pays for a run's model with the account's credits, and does nothing
+// else: it is minted with no other scope, and every other route
+// refuses a token carrying it, but for revoking itself. It is consumed only by a registry that
+// mounts the credits extension. `connection:broker` starts a sign-in
+// that the registry completes with the deployment's client secret, for
+// a vendor whose token endpoint needs one, collects its result, and
+// refreshes and revokes that connection, which stays on the person's
+// machine; nothing else. It is consumed only by a registry that mounts
+// the vault extension.
 type Scope string
 
 // ScopeGranted A scope as it appears on a token the registry reports back (the
@@ -3515,6 +4066,67 @@ type SshKey struct {
 	Title      string     `json:"title"`
 }
 
+// SubagentReach What a subagent's resolved version declares.
+type SubagentReach struct {
+	// Browser Its browser's scope; absent for none.
+	Browser *SubagentReachBrowser `json:"browser,omitempty"`
+
+	// Egress The hosts it may reach, its own and its servers' (`*` for any).
+	Egress *[]string `json:"egress,omitempty"`
+
+	// Exec The commands it may run.
+	Exec *[]string `json:"exec,omitempty"`
+
+	// Secrets The secrets it asks for, its own and its servers'.
+	Secrets *[]string `json:"secrets,omitempty"`
+
+	// Servers Its declared MCP servers, by source id.
+	Servers *[]string `json:"servers,omitempty"`
+
+	// TargetHosts How many target hosts it asks for.
+	TargetHosts *int `json:"targetHosts,omitempty"`
+}
+
+// SubagentReachBrowser Its browser's scope; absent for none.
+type SubagentReachBrowser string
+
+// SubagentScan defines model for SubagentScan.
+type SubagentScan struct {
+	// Constraint The semver constraint the release declares.
+	Constraint string `json:"constraint"`
+
+	// Problem Why it does not resolve; absent when it does.
+	Problem *string `json:"problem,omitempty"`
+
+	// Reach What a subagent's resolved version declares.
+	Reach *SubagentReach `json:"reach,omitempty"`
+
+	// Ref The subagent's `namespace/name`.
+	Ref string `json:"ref"`
+
+	// Version The version it resolved to; absent when none did.
+	Version *string `json:"version,omitempty"`
+
+	// Why The release's reason for it, shown when a person agrees.
+	Why *string `json:"why,omitempty"`
+}
+
+// Submission One version the caller submitted, and the QuickAgent it belongs to.
+type Submission struct {
+	// InReviewSince When the version's review item opened; present only while it waits for a reviewer (`needs_review`, or a quarantined version under review). A version in `needs_review` can be withdrawn.
+	InReviewSince *time.Time   `json:"inReviewSince,omitempty"`
+	Name          string       `json:"name"`
+	Namespace     string       `json:"namespace"`
+	Version       AgentVersion `json:"version"`
+}
+
+// SubmissionPage defines model for SubmissionPage.
+type SubmissionPage struct {
+	// NextCursor Opaque; absent on the last page.
+	NextCursor  *string      `json:"nextCursor,omitempty"`
+	Submissions []Submission `json:"submissions"`
+}
+
 // TagPage defines model for TagPage.
 type TagPage struct {
 	// NextCursor Opaque; absent on the last page.
@@ -3583,7 +4195,7 @@ type User struct {
 	PlatformStaff *bool       `json:"platformStaff,omitempty"`
 }
 
-// VersionStatus Publication state machine states. `approved` is reserved and never produced: a reviewer's approval publishes directly (needs_review → published), so clients will not observe it; it is kept because removing an enum value is a breaking change.
+// VersionStatus Publication state machine states. `approved` is reserved and never produced: a reviewer's approval publishes directly (needs_review → published), so clients will not observe it; it is kept because removing an enum value is a breaking change. `withdrawn`: the publisher took the version back while it waited in review; terminal, never installable.
 type VersionStatus string
 
 // Voice The caller's Writing Voice: at most a live version (the one runs attach), a pending one (in review, or flagged with its findings) and the previous one, for Restore.
@@ -3765,6 +4377,7 @@ type WebhookEndpointCreated struct {
 
 // WebhookInput defines model for WebhookInput.
 type WebhookInput struct {
+	// Events The events the endpoint subscribes to, by name, from the closed catalogue: agent.created, version.submitted, version.published, version.rejected, version.needs_review, version.yanked, agent.quarantined, agent.reinstated, advisory.published, agent.dependency_alert, scan.completed, member.added, member.removed, policy.updated, run.ended (a run of one of the organization's QuickAgents In Agentry ended; delivered only where the registry runs QuickAgents) and managed.updated (the organization's admins changed its managed settings; delivered only where the registry keeps them). A name outside the catalogue is refused with 422.
 	Events []string `json:"events"`
 
 	// Url An absolute https:// URL with a host, and a port from 1 to 65535 if it names one.
@@ -3794,6 +4407,9 @@ type Namespace = string
 
 // OrgHandle defines model for OrgHandle.
 type OrgHandle = string
+
+// ReportDesignId defines model for ReportDesignId.
+type ReportDesignId = openapi_types.UUID
 
 // SocialProvider defines model for SocialProvider.
 type SocialProvider string
@@ -3873,7 +4489,7 @@ type UpdateAgentJSONBody struct {
 	PipelineSkip *bool   `json:"pipelineSkip,omitempty"`
 	Summary      *string `json:"summary,omitempty"`
 
-	// Visibility The namespace's administrators only. A token needs `org:admin`, or `agent:manage` when the body sets visibility and nothing else. `public` is refused on a retired agent (`409 agent-retired`): Restore is how a retired agent comes back. It is refused on a fork for good (`409 fork-stays-private`). Making a QuickAgent public while one of its versions, other than a yanked or rejected one, ships a knowledge pack needs `acknowledgeShippedKnowledge: true`, or the answer is `409 shipped-knowledge-unacknowledged`, which names the packs and the versions that ship them.
+	// Visibility The namespace's administrators only. A token needs `org:admin`, or `agent:manage` when the body sets visibility and nothing else. `public` is refused on a retired agent (`409 agent-retired`): Restore is how a retired agent comes back. It is refused on a fork for good (`409 fork-stays-private`). Making a QuickAgent public while one of its versions, other than a yanked, rejected or withdrawn one, ships a knowledge pack needs `acknowledgeShippedKnowledge: true`, or the answer is `409 shipped-knowledge-unacknowledged`, which names the packs and the versions that ship them.
 	Visibility *UpdateAgentJSONBodyVisibility `json:"visibility,omitempty"`
 }
 
@@ -3950,6 +4566,12 @@ type SubmitVersionMultipartBody struct {
 type GetVersionFileParams struct {
 	// Path Repo-relative file path exactly as listVersionFiles reports it.
 	Path string `form:"path" json:"path"`
+}
+
+// WithdrawVersionJSONBody defines parameters for WithdrawVersion.
+type WithdrawVersionJSONBody struct {
+	// Reason Why the version is withdrawn; kept in the audit log.
+	Reason *string `json:"reason,omitempty"`
 }
 
 // YankVersionJSONBody defines parameters for YankVersion.
@@ -4056,6 +4678,34 @@ type ApproveOrgMemberJSONBody struct {
 
 // SetOrgPolicyJSONBody defines parameters for SetOrgPolicy.
 type SetOrgPolicyJSONBody map[string]interface{}
+
+// CreateOrgReportDesignParams defines parameters for CreateOrgReportDesign.
+type CreateOrgReportDesignParams struct {
+	// Include `assets` answers the design with its images (`logo`, `coverImage`, `customCover`), if it has them. Without it the document comes without those keys, so a client that does not draw them reads it whole and small.
+	Include *ReportDesignInclude `form:"include,omitempty" json:"include,omitempty"`
+}
+
+// GetOrgReportDesignParams defines parameters for GetOrgReportDesign.
+type GetOrgReportDesignParams struct {
+	// Include `assets` answers the design with its images (`logo`, `coverImage`, `customCover`), if it has them. Without it the document comes without those keys, so a client that does not draw them reads it whole and small.
+	Include *ReportDesignInclude `form:"include,omitempty" json:"include,omitempty"`
+}
+
+// UpdateOrgReportDesignParams defines parameters for UpdateOrgReportDesign.
+type UpdateOrgReportDesignParams struct {
+	// Include `assets` answers the design with its images (`logo`, `coverImage`, `customCover`), if it has them. Without it the document comes without those keys, so a client that does not draw them reads it whole and small.
+	Include *ReportDesignInclude `form:"include,omitempty" json:"include,omitempty"`
+}
+
+// PutOrgReportDesignCoverImageMultipartBody defines parameters for PutOrgReportDesignCoverImage.
+type PutOrgReportDesignCoverImageMultipartBody struct {
+	File openapi_types.File `json:"file"`
+}
+
+// PutOrgReportDesignLogoMultipartBody defines parameters for PutOrgReportDesignLogo.
+type PutOrgReportDesignLogoMultipartBody struct {
+	File openapi_types.File `json:"file"`
+}
 
 // SuspendOrgJSONBody defines parameters for SuspendOrg.
 type SuspendOrgJSONBody struct {
@@ -4188,7 +4838,7 @@ type SearchAgentsParams struct {
 	// Mode Only agents that support this run mode.
 	Mode *AgentMode `form:"mode,omitempty" json:"mode,omitempty"`
 
-	// Capability Capability the latest published version actually asks for, e.g. `network`, `filesystem`, `exec`, `secrets`, `dataAccess`, or `targetHosts` (a machine the person names when the run starts), or `browser` (a headless browser for the sites the person names). A capability declared as `none`, null, or empty does not match: `network: {egress: none}` is not a network agent.
+	// Capability Capability the latest published version actually asks for, e.g. `network`, `filesystem`, `exec`, `secrets`, `dataAccess`, or `targetHosts` (a machine the person names when the run starts), or `browser` (a headless browser for the sites the person names), or `desktop` (applications on the person's own computer, through Agentry Desktop), or `skills` (skills the release ships for the agent to follow). A capability declared as `none`, null, or empty does not match: `network: {egress: none}` is not a network agent.
 	Capability *string `form:"capability,omitempty" json:"capability,omitempty"`
 
 	// License SPDX identifier from the latest published manifest.
@@ -4238,21 +4888,39 @@ type DeleteCurrentUserParams struct {
 // DeleteCurrentUserParamsPublishedContent defines parameters for DeleteCurrentUser.
 type DeleteCurrentUserParamsPublishedContent string
 
-// GetUserReportSettingsParams defines parameters for GetUserReportSettings.
-type GetUserReportSettingsParams struct {
-	// Include `logo` answers the design with its logo, if the person has one. Without it the design comes without a `logo` key, so a client built before logos still reads it.
-	Include *ReportSettingsInclude `form:"include,omitempty" json:"include,omitempty"`
+// CreateUserReportDesignParams defines parameters for CreateUserReportDesign.
+type CreateUserReportDesignParams struct {
+	// Include `assets` answers the design with its images (`logo`, `coverImage`, `customCover`), if it has them. Without it the document comes without those keys, so a client that does not draw them reads it whole and small.
+	Include *ReportDesignInclude `form:"include,omitempty" json:"include,omitempty"`
 }
 
-// UpdateUserReportSettingsParams defines parameters for UpdateUserReportSettings.
-type UpdateUserReportSettingsParams struct {
-	// Include `logo` answers the design with its logo, if the person has one. Without it the design comes without a `logo` key, so a client built before logos still reads it.
-	Include *ReportSettingsInclude `form:"include,omitempty" json:"include,omitempty"`
+// GetUserReportDesignParams defines parameters for GetUserReportDesign.
+type GetUserReportDesignParams struct {
+	// Include `assets` answers the design with its images (`logo`, `coverImage`, `customCover`), if it has them. Without it the document comes without those keys, so a client that does not draw them reads it whole and small.
+	Include *ReportDesignInclude `form:"include,omitempty" json:"include,omitempty"`
 }
 
-// PutUserReportLogoMultipartBody defines parameters for PutUserReportLogo.
-type PutUserReportLogoMultipartBody struct {
+// UpdateUserReportDesignParams defines parameters for UpdateUserReportDesign.
+type UpdateUserReportDesignParams struct {
+	// Include `assets` answers the design with its images (`logo`, `coverImage`, `customCover`), if it has them. Without it the document comes without those keys, so a client that does not draw them reads it whole and small.
+	Include *ReportDesignInclude `form:"include,omitempty" json:"include,omitempty"`
+}
+
+// PutUserReportDesignCoverImageMultipartBody defines parameters for PutUserReportDesignCoverImage.
+type PutUserReportDesignCoverImageMultipartBody struct {
 	File openapi_types.File `json:"file"`
+}
+
+// PutUserReportDesignLogoMultipartBody defines parameters for PutUserReportDesignLogo.
+type PutUserReportDesignLogoMultipartBody struct {
+	File openapi_types.File `json:"file"`
+}
+
+// ListUserSubmissionsParams defines parameters for ListUserSubmissions.
+type ListUserSubmissionsParams struct {
+	Limit  *int           `form:"limit,omitempty" json:"limit,omitempty"`
+	Cursor *string        `form:"cursor,omitempty" json:"cursor,omitempty"`
+	Status *VersionStatus `form:"status,omitempty" json:"status,omitempty"`
 }
 
 // CreateAgentJSONRequestBody defines body for CreateAgent for application/json ContentType.
@@ -4278,6 +4946,9 @@ type SubmitVersionJSONRequestBody SubmitVersionJSONBody
 
 // SubmitVersionMultipartRequestBody defines body for SubmitVersion for multipart/form-data ContentType.
 type SubmitVersionMultipartRequestBody SubmitVersionMultipartBody
+
+// WithdrawVersionJSONRequestBody defines body for WithdrawVersion for application/json ContentType.
+type WithdrawVersionJSONRequestBody WithdrawVersionJSONBody
 
 // YankVersionJSONRequestBody defines body for YankVersion for application/json ContentType.
 type YankVersionJSONRequestBody YankVersionJSONBody
@@ -4354,6 +5025,21 @@ type ApproveOrgMemberJSONRequestBody ApproveOrgMemberJSONBody
 // SetOrgPolicyJSONRequestBody defines body for SetOrgPolicy for application/json ContentType.
 type SetOrgPolicyJSONRequestBody SetOrgPolicyJSONBody
 
+// CreateOrgReportDesignJSONRequestBody defines body for CreateOrgReportDesign for application/json ContentType.
+type CreateOrgReportDesignJSONRequestBody = OrgReportDesignCreate
+
+// UpdateOrgReportDesignJSONRequestBody defines body for UpdateOrgReportDesign for application/json ContentType.
+type UpdateOrgReportDesignJSONRequestBody = ReportDesignUpdate
+
+// PutOrgReportDesignCoverImageMultipartRequestBody defines body for PutOrgReportDesignCoverImage for multipart/form-data ContentType.
+type PutOrgReportDesignCoverImageMultipartRequestBody PutOrgReportDesignCoverImageMultipartBody
+
+// PutOrgReportDesignCustomCoverJSONRequestBody defines body for PutOrgReportDesignCustomCover for application/json ContentType.
+type PutOrgReportDesignCustomCoverJSONRequestBody = ReportDesignCustomCover
+
+// PutOrgReportDesignLogoMultipartRequestBody defines body for PutOrgReportDesignLogo for multipart/form-data ContentType.
+type PutOrgReportDesignLogoMultipartRequestBody PutOrgReportDesignLogoMultipartBody
+
 // SuspendOrgJSONRequestBody defines body for SuspendOrg for application/json ContentType.
 type SuspendOrgJSONRequestBody SuspendOrgJSONBody
 
@@ -4387,11 +5073,23 @@ type PutAccountInstallJSONRequestBody = AccountInstallRequest
 // UpdateUserNotificationSettingsJSONRequestBody defines body for UpdateUserNotificationSettings for application/json ContentType.
 type UpdateUserNotificationSettingsJSONRequestBody = NotificationSettings
 
-// UpdateUserReportSettingsJSONRequestBody defines body for UpdateUserReportSettings for application/json ContentType.
-type UpdateUserReportSettingsJSONRequestBody = ReportSettings
+// CreateUserReportDesignJSONRequestBody defines body for CreateUserReportDesign for application/json ContentType.
+type CreateUserReportDesignJSONRequestBody = ReportDesignCreate
 
-// PutUserReportLogoMultipartRequestBody defines body for PutUserReportLogo for multipart/form-data ContentType.
-type PutUserReportLogoMultipartRequestBody PutUserReportLogoMultipartBody
+// SetUserReportDesignDefaultJSONRequestBody defines body for SetUserReportDesignDefault for application/json ContentType.
+type SetUserReportDesignDefaultJSONRequestBody = ReportDesignDefault
+
+// UpdateUserReportDesignJSONRequestBody defines body for UpdateUserReportDesign for application/json ContentType.
+type UpdateUserReportDesignJSONRequestBody = ReportDesignUpdate
+
+// PutUserReportDesignCoverImageMultipartRequestBody defines body for PutUserReportDesignCoverImage for multipart/form-data ContentType.
+type PutUserReportDesignCoverImageMultipartRequestBody PutUserReportDesignCoverImageMultipartBody
+
+// PutUserReportDesignCustomCoverJSONRequestBody defines body for PutUserReportDesignCustomCover for application/json ContentType.
+type PutUserReportDesignCustomCoverJSONRequestBody = ReportDesignCustomCover
+
+// PutUserReportDesignLogoMultipartRequestBody defines body for PutUserReportDesignLogo for multipart/form-data ContentType.
+type PutUserReportDesignLogoMultipartRequestBody PutUserReportDesignLogoMultipartBody
 
 // AddSshKeyJSONRequestBody defines body for AddSshKey for application/json ContentType.
 type AddSshKeyJSONRequestBody = AddSshKeyRequest
@@ -4729,6 +5427,24 @@ type ClientInterface interface {
 	//
 	// Corresponds with GET /agents/{ns}/{name}/versions/{version}/report (the `GetVersionReport` operationId).
 	GetVersionReport(ctx context.Context, ns Namespace, name AgentName, version VersionString, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// WithdrawVersionWithBody Withdraw a version waiting in human review (publish permission).
+	//
+	// Takes back a version whose scan held it for a person's review (`needs_review`). Its review item closes as `withdrawn`, the version moves to the terminal `withdrawn` state, and the audit log records who withdrew it and why. A withdrawn version is never installable, and its version number stays used: publish a fix as a new version. `409` when the version is not waiting in review: still scanning, already published, rejected or withdrawn, or already decided by a reviewer.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /agents/{ns}/{name}/versions/{version}/withdraw (the `WithdrawVersion` operationId).
+	WithdrawVersionWithBody(ctx context.Context, ns Namespace, name AgentName, version VersionString, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// WithdrawVersion Withdraw a version waiting in human review (publish permission).
+	//
+	// Takes back a version whose scan held it for a person's review (`needs_review`). Its review item closes as `withdrawn`, the version moves to the terminal `withdrawn` state, and the audit log records who withdrew it and why. A withdrawn version is never installable, and its version number stays used: publish a fix as a new version. `409` when the version is not waiting in review: still scanning, already published, rejected or withdrawn, or already decided by a reviewer.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /agents/{ns}/{name}/versions/{version}/withdraw (the `WithdrawVersion` operationId).
+	WithdrawVersion(ctx context.Context, ns Namespace, name AgentName, version VersionString, body WithdrawVersionJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// YankVersionWithBody Yank a published version (publish permission).
 	//
@@ -5326,6 +6042,120 @@ type ClientInterface interface {
 	// Corresponds with POST /orgs/{org}/reinstate (the `ReinstateOrg` operationId).
 	ReinstateOrg(ctx context.Context, org OrgHandle, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// ListOrgReportDesigns The organization's house report designs, for any active member.
+	//
+	// Up to ten named report designs the organization's admins keep, oldest first, which a member picks for a run by the organization's handle and the design's name. There is no default: a run that picks none takes the person's own default. Membership is read at every call, and a signed-in caller who is not an active member of the organization is answered 404, so the route says nothing of what an organization keeps to anyone outside it. The images are not listed; each entry says which it has.
+	//
+	// Corresponds with GET /orgs/{org}/report-designs (the `ListOrgReportDesigns` operationId).
+	ListOrgReportDesigns(ctx context.Context, org OrgHandle, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CreateOrgReportDesignWithBody Add a house report design to the organization's library (admins).
+	//
+	// As `POST /user/report-designs`, validated by the core's pkg/reportdesign the same way and refused 422 the same way, with two rules of the organization's own: the library holds ten designs, an eleventh is 409 `conflict`; and a design's name is unique within the organization, compared without regard to case, since a run names one, so a second of a name is 409 `conflict`. A document that carries `logo`, `coverImage` or `customCover` stores each as the core's own re-encoding of it. Recorded in the organization's audit log (`org.report_design_create`). The answer carries the design in its canonical form, its images only on `include=assets`.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /orgs/{org}/report-designs (the `CreateOrgReportDesign` operationId).
+	CreateOrgReportDesignWithBody(ctx context.Context, org OrgHandle, params *CreateOrgReportDesignParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CreateOrgReportDesign Add a house report design to the organization's library (admins).
+	//
+	// As `POST /user/report-designs`, validated by the core's pkg/reportdesign the same way and refused 422 the same way, with two rules of the organization's own: the library holds ten designs, an eleventh is 409 `conflict`; and a design's name is unique within the organization, compared without regard to case, since a run names one, so a second of a name is 409 `conflict`. A document that carries `logo`, `coverImage` or `customCover` stores each as the core's own re-encoding of it. Recorded in the organization's audit log (`org.report_design_create`). The answer carries the design in its canonical form, its images only on `include=assets`.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /orgs/{org}/report-designs (the `CreateOrgReportDesign` operationId).
+	CreateOrgReportDesign(ctx context.Context, org OrgHandle, params *CreateOrgReportDesignParams, body CreateOrgReportDesignJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// DeleteOrgReportDesign Remove one of the organization's house report designs, images included (admins).
+	//
+	// Another organization's design, or one already gone, is 404. Recorded in the organization's audit log (`org.report_design_delete`).
+	//
+	// Corresponds with DELETE /orgs/{org}/report-designs/{designId} (the `DeleteOrgReportDesign` operationId).
+	DeleteOrgReportDesign(ctx context.Context, org OrgHandle, designId ReportDesignId, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetOrgReportDesign One of the organization's house report designs, for any active member.
+	//
+	// The design in its canonical form. Its images (`logo`, `coverImage`, `customCover`) come only with `include=assets`: a run that draws them asks for them, a console that lists them does not. Another organization's design is 404.
+	//
+	// Corresponds with GET /orgs/{org}/report-designs/{designId} (the `GetOrgReportDesign` operationId).
+	GetOrgReportDesign(ctx context.Context, org OrgHandle, designId ReportDesignId, params *GetOrgReportDesignParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// UpdateOrgReportDesignWithBody Replace one of the organization's house report designs (admins).
+	//
+	// A full replace of the document, validated as a create is, the field named `design.<path>` on a refusal, and the stored design standing. A name another of the organization's designs holds is 409 `conflict`. The images stay as they are unless the document carries them, as for a person's own design. An admin's change reaches a member's next run. Recorded in the organization's audit log (`org.report_design_update`).
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with PUT /orgs/{org}/report-designs/{designId} (the `UpdateOrgReportDesign` operationId).
+	UpdateOrgReportDesignWithBody(ctx context.Context, org OrgHandle, designId ReportDesignId, params *UpdateOrgReportDesignParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// UpdateOrgReportDesign Replace one of the organization's house report designs (admins).
+	//
+	// A full replace of the document, validated as a create is, the field named `design.<path>` on a refusal, and the stored design standing. A name another of the organization's designs holds is 409 `conflict`. The images stay as they are unless the document carries them, as for a person's own design. An admin's change reaches a member's next run. Recorded in the organization's audit log (`org.report_design_update`).
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with PUT /orgs/{org}/report-designs/{designId} (the `UpdateOrgReportDesign` operationId).
+	UpdateOrgReportDesign(ctx context.Context, org OrgHandle, designId ReportDesignId, params *UpdateOrgReportDesignParams, body UpdateOrgReportDesignJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// DeleteOrgReportDesignCoverImage Remove the cover image from one of the organization's house report designs (admins).
+	//
+	// The design stays. Removing a cover image that is not there is not an error. The answer carries the design with its images.
+	//
+	// Corresponds with DELETE /orgs/{org}/report-designs/{designId}/cover-image (the `DeleteOrgReportDesignCoverImage` operationId).
+	DeleteOrgReportDesignCoverImage(ctx context.Context, org OrgHandle, designId ReportDesignId, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// PutOrgReportDesignCoverImageWithBody Set the cover image of one of the organization's house report designs (admins).
+	//
+	// As `PUT /user/report-designs/{designId}/cover-image`: multipart, one part named `file`, a PNG or a JPEG of at most 2 MB, kept only as the core's own re-encoding of its pixels in the format it came in. Recorded in the organization's audit log (`org.report_design_update`). The answer carries the design with its images.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with PUT /orgs/{org}/report-designs/{designId}/cover-image (the `PutOrgReportDesignCoverImage` operationId).
+	PutOrgReportDesignCoverImageWithBody(ctx context.Context, org OrgHandle, designId ReportDesignId, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// DeleteOrgReportDesignCustomCover Remove the custom cover from one of the organization's house report designs (admins).
+	//
+	// The design stays, its cover style included. Removing a custom cover that is not there is not an error. The answer carries the design with its images.
+	//
+	// Corresponds with DELETE /orgs/{org}/report-designs/{designId}/custom-cover (the `DeleteOrgReportDesignCustomCover` operationId).
+	DeleteOrgReportDesignCustomCover(ctx context.Context, org OrgHandle, designId ReportDesignId, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// PutOrgReportDesignCustomCoverWithBody Set the custom cover of one of the organization's house report designs (admins).
+	//
+	// As `PUT /user/report-designs/{designId}/custom-cover`: the custom cover whole, its source held to its bounds and never read, each image and the thumbnail encoded again by the core. Recorded in the organization's audit log (`org.report_design_update`). The answer carries the design with its images.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with PUT /orgs/{org}/report-designs/{designId}/custom-cover (the `PutOrgReportDesignCustomCover` operationId).
+	PutOrgReportDesignCustomCoverWithBody(ctx context.Context, org OrgHandle, designId ReportDesignId, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// PutOrgReportDesignCustomCover Set the custom cover of one of the organization's house report designs (admins).
+	//
+	// As `PUT /user/report-designs/{designId}/custom-cover`: the custom cover whole, its source held to its bounds and never read, each image and the thumbnail encoded again by the core. Recorded in the organization's audit log (`org.report_design_update`). The answer carries the design with its images.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with PUT /orgs/{org}/report-designs/{designId}/custom-cover (the `PutOrgReportDesignCustomCover` operationId).
+	PutOrgReportDesignCustomCover(ctx context.Context, org OrgHandle, designId ReportDesignId, body PutOrgReportDesignCustomCoverJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// DeleteOrgReportDesignLogo Remove the logo from one of the organization's house report designs (admins).
+	//
+	// The design stays. Removing a logo that is not there is not an error. The answer carries the design with its images.
+	//
+	// Corresponds with DELETE /orgs/{org}/report-designs/{designId}/logo (the `DeleteOrgReportDesignLogo` operationId).
+	DeleteOrgReportDesignLogo(ctx context.Context, org OrgHandle, designId ReportDesignId, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// PutOrgReportDesignLogoWithBody Set the logo of one of the organization's house report designs (admins).
+	//
+	// As `PUT /user/report-designs/{designId}/logo`: multipart, one part named `file`, a PNG or a JPEG of at most 512 KB, kept only as the core's own re-encoding of its pixels. Recorded in the organization's audit log (`org.report_design_update`). The answer carries the design with its images.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with PUT /orgs/{org}/report-designs/{designId}/logo (the `PutOrgReportDesignLogo` operationId).
+	PutOrgReportDesignLogoWithBody(ctx context.Context, org OrgHandle, designId ReportDesignId, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// SuspendOrgWithBody Suspend the organization (platform staff). It and everything under it answer 404 to everyone, over the API and over git, until it is reinstated. Nothing is deleted.
 	//
 	// Takes any type of body and a specified content type.
@@ -5707,6 +6537,13 @@ type ClientInterface interface {
 	// Corresponds with PUT /user/installs/{ns}/{name} (the `PutAccountInstall` operationId).
 	PutAccountInstall(ctx context.Context, ns Namespace, name AgentName, body PutAccountInstallJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// GetUserManagedSettings The managed settings the caller's organization set for them, signed.
+	//
+	// The values an organization's admins set for this member's Agentry clients, as a DSSE envelope of payload type `application/vnd.agentry.managed-settings+json` signed with the registry's release-signing key (the keys at `/.well-known/agentry/signing-keys.json`). The payload is described by `schemas/managed-settings-1.schema.json`, or, for a document bound to the members it is for, `schemas/managed-settings-2.schema.json`. The registry sets its `registry` field and, in a bound document, its `members`. A client accepts a document only from the registry it is signed in to, and a bound one only when `members` names the signed-in account; the registry never serves a bound document to an account it does not name. A locked setting is one the member cannot change; one that is not locked is an organization default. The answer is 204 when no settings apply to the caller, and 503 when the registry has no signing key or no base URL, since an unsigned or unbound document is never served.
+	//
+	// Corresponds with GET /user/managed-settings (the `GetUserManagedSettings` operationId).
+	GetUserManagedSettings(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// GetUserNotificationSettings How the registry's alerts reach the caller.
 	//
 	// Email per kind of notification, and whether the dependency-alert banner shows in a front end (the site reads it). An account that never changed anything reads back with everything on.
@@ -5716,6 +6553,8 @@ type ClientInterface interface {
 
 	// UpdateUserNotificationSettingsWithBody Replace the caller's notification settings.
 	//
+	// Every required switch is sent, on or off. A write that leaves one out answers 422 naming it and changes nothing. An optional switch that is left out keeps its stored value.
+	//
 	// Takes any type of body and a specified content type.
 	//
 	// Corresponds with PUT /user/notifications (the `UpdateUserNotificationSettings` operationId).
@@ -5723,51 +6562,144 @@ type ClientInterface interface {
 
 	// UpdateUserNotificationSettings Replace the caller's notification settings.
 	//
+	// Every required switch is sent, on or off. A write that leaves one out answers 422 naming it and changes nothing. An optional switch that is left out keeps its stored value.
+	//
 	// Takes a body of the `application/json` content type.
 	//
 	// Corresponds with PUT /user/notifications (the `UpdateUserNotificationSettings` operationId).
 	UpdateUserNotificationSettings(ctx context.Context, body UpdateUserNotificationSettingsJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// GetUserReportSettings The report design the caller's PDF reports take.
+	// ListUserReportDesigns The caller's report design library.
 	//
-	// A profile setting: the whole report design, a theme document version 2, that `export_pdf` renders with in the caller's runs. The model never chooses it. An account that never chose reads back with no `design`, which is not the same as Plain: a signed-in client then falls to its own configuration, else Plain.
+	// Up to ten named report designs, oldest first, and which one is the default: the design `export_pdf` renders with in the caller's runs when the run picks none. The model never chooses a design. An account with no designs, or none as the default, reads back with no `default`, which is not the same as Plain: a signed-in client then falls to its own configuration, else Plain. The images are not listed; each entry says which it has.
 	//
-	// Corresponds with GET /user/report-settings (the `GetUserReportSettings` operationId).
-	GetUserReportSettings(ctx context.Context, params *GetUserReportSettingsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+	// Corresponds with GET /user/report-designs (the `ListUserReportDesigns` operationId).
+	ListUserReportDesigns(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// UpdateUserReportSettingsWithBody Replace the caller's report settings.
+	// CreateUserReportDesignWithBody Add a report design to the caller's library.
 	//
-	// A full replace: a body with no `design` clears the choice. The design is validated by the core's pkg/reportdesign before it is stored: a document that breaks a rule (an unknown key, a name off a closed list, a font in a role it cannot take, a colour that is not `#rrggbb` or whose contrast on white is too low, a text that is not one line, over 16 KB) is refused 422 (`validation`), the field named `design.<path>`. The answer carries the design in its canonical form. A design that carries a `logo` replaces the stored logo with the core's own re-encoding of it; one that carries none leaves a stored logo as it is (remove it with DELETE /user/report-settings/logo), so a client that does not know logos never drops one by saving. A body with no design clears the logo too.
+	// The design is validated by the core's pkg/reportdesign before it is stored: a document that breaks a rule (an unknown key, a name off a closed list, a font in a role it cannot take, a colour that is not `#rrggbb` or whose contrast on white is too low for where it goes, a text that is not one line, a cover fact twice, an image or a custom cover over its bounds, over 24 KB without them) is refused 422 (`validation`), the field named `design.<path>`. A version-2 document is refused the same way, with no mapping. The library holds ten designs: an eleventh is 409 `conflict`. `default` makes the new design the default, and the previous default an ordinary design of the library; without it the default is unchanged. A document that carries `logo`, `coverImage` or `customCover` stores each as the core's own re-encoding of it. The answer carries the design in its canonical form, its images only on `include=assets`.
 	//
 	// Takes any type of body and a specified content type.
 	//
-	// Corresponds with PUT /user/report-settings (the `UpdateUserReportSettings` operationId).
-	UpdateUserReportSettingsWithBody(ctx context.Context, params *UpdateUserReportSettingsParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+	// Corresponds with POST /user/report-designs (the `CreateUserReportDesign` operationId).
+	CreateUserReportDesignWithBody(ctx context.Context, params *CreateUserReportDesignParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// UpdateUserReportSettings Replace the caller's report settings.
+	// CreateUserReportDesign Add a report design to the caller's library.
 	//
-	// A full replace: a body with no `design` clears the choice. The design is validated by the core's pkg/reportdesign before it is stored: a document that breaks a rule (an unknown key, a name off a closed list, a font in a role it cannot take, a colour that is not `#rrggbb` or whose contrast on white is too low, a text that is not one line, over 16 KB) is refused 422 (`validation`), the field named `design.<path>`. The answer carries the design in its canonical form. A design that carries a `logo` replaces the stored logo with the core's own re-encoding of it; one that carries none leaves a stored logo as it is (remove it with DELETE /user/report-settings/logo), so a client that does not know logos never drops one by saving. A body with no design clears the logo too.
+	// The design is validated by the core's pkg/reportdesign before it is stored: a document that breaks a rule (an unknown key, a name off a closed list, a font in a role it cannot take, a colour that is not `#rrggbb` or whose contrast on white is too low for where it goes, a text that is not one line, a cover fact twice, an image or a custom cover over its bounds, over 24 KB without them) is refused 422 (`validation`), the field named `design.<path>`. A version-2 document is refused the same way, with no mapping. The library holds ten designs: an eleventh is 409 `conflict`. `default` makes the new design the default, and the previous default an ordinary design of the library; without it the default is unchanged. A document that carries `logo`, `coverImage` or `customCover` stores each as the core's own re-encoding of it. The answer carries the design in its canonical form, its images only on `include=assets`.
 	//
 	// Takes a body of the `application/json` content type.
 	//
-	// Corresponds with PUT /user/report-settings (the `UpdateUserReportSettings` operationId).
-	UpdateUserReportSettings(ctx context.Context, params *UpdateUserReportSettingsParams, body UpdateUserReportSettingsJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+	// Corresponds with POST /user/report-designs (the `CreateUserReportDesign` operationId).
+	CreateUserReportDesign(ctx context.Context, params *CreateUserReportDesignParams, body CreateUserReportDesignJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// DeleteUserReportLogo Remove the logo from the caller's report design.
+	// SetUserReportDesignDefaultWithBody Set which of the caller's designs their runs take by default.
 	//
-	// The design stays. Removing a logo that is not there is not an error.
-	//
-	// Corresponds with DELETE /user/report-settings/logo (the `DeleteUserReportLogo` operationId).
-	DeleteUserReportLogo(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
-
-	// PutUserReportLogoWithBody Set the logo of the caller's report design.
-	//
-	// Multipart, one part named `file`: PNG or JPEG, at most 512 KB. The core decodes it, scales it down to fit 1024 pixels each way and encodes it again as PNG from the pixels, so nothing of the upload but its pixels is kept; the runner draws it only in the title block, and it never comes from the model or a URL. Anything but a PNG or a JPEG (SVG and GIF included) is 415 `unsupported-image`; over 512 KB, over 16 million pixels, or over 512 KB as a PNG is 413 `upload-too-large`. A logo travels with a design, so with none saved this is 409 `conflict`. Replaces any logo the design had. The answer carries the design with its logo.
+	// An id of one of the caller's designs makes it the default; another account's id, or none the caller has, is 404. No id, or null, makes no design the default, so a run falls to the client's own choice. The answer is the library as it now is.
 	//
 	// Takes any type of body and a specified content type.
 	//
-	// Corresponds with PUT /user/report-settings/logo (the `PutUserReportLogo` operationId).
-	PutUserReportLogoWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+	// Corresponds with PUT /user/report-designs/default (the `SetUserReportDesignDefault` operationId).
+	SetUserReportDesignDefaultWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// SetUserReportDesignDefault Set which of the caller's designs their runs take by default.
+	//
+	// An id of one of the caller's designs makes it the default; another account's id, or none the caller has, is 404. No id, or null, makes no design the default, so a run falls to the client's own choice. The answer is the library as it now is.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with PUT /user/report-designs/default (the `SetUserReportDesignDefault` operationId).
+	SetUserReportDesignDefault(ctx context.Context, body SetUserReportDesignDefaultJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// DeleteUserReportDesign Remove one of the caller's report designs, images included.
+	//
+	// Removing the default leaves the account with no default. Another account's design, or one already gone, is 404.
+	//
+	// Corresponds with DELETE /user/report-designs/{designId} (the `DeleteUserReportDesign` operationId).
+	DeleteUserReportDesign(ctx context.Context, designId ReportDesignId, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetUserReportDesign One of the caller's report designs.
+	//
+	// The design in its canonical form. Its images (`logo`, `coverImage`, `customCover`) come only with `include=assets`: a client that does not draw them reads the document without them. Another account's design is 404.
+	//
+	// Corresponds with GET /user/report-designs/{designId} (the `GetUserReportDesign` operationId).
+	GetUserReportDesign(ctx context.Context, designId ReportDesignId, params *GetUserReportDesignParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// UpdateUserReportDesignWithBody Replace one of the caller's report designs.
+	//
+	// A full replace of the document, validated as a create is, the field named `design.<path>` on a refusal, and the stored design standing. The images stay as they are unless the document carries them: a `logo`, `coverImage` or `customCover` in the document replaces the stored one with the core's own re-encoding of it, and a document without them leaves them, so a client that does not know an image never drops one by saving (remove one with its DELETE route). Whether the design is the default is not changed here.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with PUT /user/report-designs/{designId} (the `UpdateUserReportDesign` operationId).
+	UpdateUserReportDesignWithBody(ctx context.Context, designId ReportDesignId, params *UpdateUserReportDesignParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// UpdateUserReportDesign Replace one of the caller's report designs.
+	//
+	// A full replace of the document, validated as a create is, the field named `design.<path>` on a refusal, and the stored design standing. The images stay as they are unless the document carries them: a `logo`, `coverImage` or `customCover` in the document replaces the stored one with the core's own re-encoding of it, and a document without them leaves them, so a client that does not know an image never drops one by saving (remove one with its DELETE route). Whether the design is the default is not changed here.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with PUT /user/report-designs/{designId} (the `UpdateUserReportDesign` operationId).
+	UpdateUserReportDesign(ctx context.Context, designId ReportDesignId, params *UpdateUserReportDesignParams, body UpdateUserReportDesignJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// DeleteUserReportDesignCoverImage Remove the cover image from one of the caller's report designs.
+	//
+	// The design stays. Removing a cover image that is not there is not an error. The answer carries the design with its images.
+	//
+	// Corresponds with DELETE /user/report-designs/{designId}/cover-image (the `DeleteUserReportDesignCoverImage` operationId).
+	DeleteUserReportDesignCoverImage(ctx context.Context, designId ReportDesignId, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// PutUserReportDesignCoverImageWithBody Set the cover image of one of the caller's report designs.
+	//
+	// Multipart, one part named `file`: PNG or JPEG, at most 2 MB. The core decodes it, scales it down to fit 2048 pixels each way and encodes it again from the pixels in the format it came in (a photograph stays a JPEG), so nothing of the upload but its pixels is kept; the runner draws it across the top of a plate cover and offers it to a custom cover, and it never comes from the model or a URL. Anything but a PNG or a JPEG is 415 `unsupported-image`; over 2 MB, over 16 million pixels, or over 2 MB encoded again is 413 `upload-too-large`. Replaces any cover image the design had. The answer carries the design with its images.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with PUT /user/report-designs/{designId}/cover-image (the `PutUserReportDesignCoverImage` operationId).
+	PutUserReportDesignCoverImageWithBody(ctx context.Context, designId ReportDesignId, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// DeleteUserReportDesignCustomCover Remove the custom cover from one of the caller's report designs.
+	//
+	// The design stays, its cover style included: a `custom` style with no custom cover draws the band style. Removing a custom cover that is not there is not an error. The answer carries the design with its images.
+	//
+	// Corresponds with DELETE /user/report-designs/{designId}/custom-cover (the `DeleteUserReportDesignCustomCover` operationId).
+	DeleteUserReportDesignCustomCover(ctx context.Context, designId ReportDesignId, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// PutUserReportDesignCustomCoverWithBody Set the custom cover of one of the caller's report designs.
+	//
+	// The custom cover whole: its Typst source (at most 32 KiB of text), its images (at most six, each a PNG or a JPEG in base64 that the core decodes, pixel-caps and encodes again in its format, 2 MB in all as stored) and, optionally, a PNG thumbnail of its last render (at most 300 KB). The source is code the runner compiles only under the confinement every export runs in, with the render root as its whole world; it is held to its bounds here, not read. A cover over a bound is 422 (`validation`) naming `customCover.<path>`; an image in no format the core reads is 415 `unsupported-image`. Replaces any custom cover the design had. The design draws it only while its cover style is `custom`. The answer carries the design with its images.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with PUT /user/report-designs/{designId}/custom-cover (the `PutUserReportDesignCustomCover` operationId).
+	PutUserReportDesignCustomCoverWithBody(ctx context.Context, designId ReportDesignId, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// PutUserReportDesignCustomCover Set the custom cover of one of the caller's report designs.
+	//
+	// The custom cover whole: its Typst source (at most 32 KiB of text), its images (at most six, each a PNG or a JPEG in base64 that the core decodes, pixel-caps and encodes again in its format, 2 MB in all as stored) and, optionally, a PNG thumbnail of its last render (at most 300 KB). The source is code the runner compiles only under the confinement every export runs in, with the render root as its whole world; it is held to its bounds here, not read. A cover over a bound is 422 (`validation`) naming `customCover.<path>`; an image in no format the core reads is 415 `unsupported-image`. Replaces any custom cover the design had. The design draws it only while its cover style is `custom`. The answer carries the design with its images.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with PUT /user/report-designs/{designId}/custom-cover (the `PutUserReportDesignCustomCover` operationId).
+	PutUserReportDesignCustomCover(ctx context.Context, designId ReportDesignId, body PutUserReportDesignCustomCoverJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// DeleteUserReportDesignLogo Remove the logo from one of the caller's report designs.
+	//
+	// The design stays. Removing a logo that is not there is not an error. The answer carries the design with its images.
+	//
+	// Corresponds with DELETE /user/report-designs/{designId}/logo (the `DeleteUserReportDesignLogo` operationId).
+	DeleteUserReportDesignLogo(ctx context.Context, designId ReportDesignId, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// PutUserReportDesignLogoWithBody Set the logo of one of the caller's report designs.
+	//
+	// Multipart, one part named `file`: PNG or JPEG, at most 512 KB. The core decodes it, scales it down to fit 1024 pixels each way and encodes it again as PNG from the pixels, so nothing of the upload but its pixels is kept; the runner draws it in the title block, on a cover whose facts include it and in a logoLeft header, and it never comes from the model or a URL. Anything but a PNG or a JPEG (SVG and GIF included) is 415 `unsupported-image`; over 512 KB, over 16 million pixels, or over 512 KB as a PNG is 413 `upload-too-large`. Replaces any logo the design had. The answer carries the design with its images.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with PUT /user/report-designs/{designId}/logo (the `PutUserReportDesignLogo` operationId).
+	PutUserReportDesignLogoWithBody(ctx context.Context, designId ReportDesignId, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// RevokeOtherUserSessions Revoke every session except the calling one ("sign out everywhere else").
 	//
@@ -5828,6 +6760,13 @@ type ClientInterface interface {
 	// Corresponds with PUT /user/stars/{ns}/{name} (the `StarAgent` operationId).
 	StarAgent(ctx context.Context, ns Namespace, name AgentName, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// ListUserSubmissions The versions the caller submitted, with where each stands.
+	//
+	// Every version the caller submitted, newest first, in any state: scanning, held for review (with when its review opened), published, rejected, withdrawn, quarantined, yanked or blocked. A version of a QuickAgent the caller can no longer read is left out. The report of each is `GET /agents/{ns}/{name}/versions/{version}/report`. Keyset-paged like the activity feed; `status` narrows the list to one state.
+	//
+	// Corresponds with GET /user/submissions (the `ListUserSubmissions` operationId).
+	ListUserSubmissions(ctx context.Context, params *ListUserSubmissionsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// ListTokens List the caller's personal access tokens (metadata only).
 	//
 	// Corresponds with GET /user/tokens (the `ListTokens` operationId).
@@ -5849,7 +6788,7 @@ type ClientInterface interface {
 
 	// CreateDesktopGrantWithBody Record a one-time grant for the desktop app's browser sign-in.
 	//
-	// Session-only. The server's own `/ui/authorize` page calls this after the user consents; the response is a short-lived, single-use `code` bound to the app's `state` nonce. No token is minted here — the desktop app exchanges the code at `POST /auth/desktop/exchange` from its own process, so the PAT never travels in a URL. The grant's scopes are fixed to the desktop set (agent:read, agent:publish, repo:read, repo:write, user:profile, run:read, run:write).
+	// Session-only. The server's own `/ui/authorize` page calls this after the user consents; the response is a short-lived, single-use `code` bound to the app's `state` nonce. No token is minted here — the desktop app exchanges the code at `POST /auth/desktop/exchange` from its own process, so the PAT never travels in a URL. The grant's scopes are fixed to the desktop set (agent:read, agent:publish, repo:read, repo:write, user:profile, run:read, run:write). With `runhost`, the grant is for a remote runhost instead: its token carries `credits:session` alone and is named `Runhost <name> (credits only)`.
 	//
 	// Takes any type of body and a specified content type.
 	//
@@ -5858,7 +6797,7 @@ type ClientInterface interface {
 
 	// CreateDesktopGrant Record a one-time grant for the desktop app's browser sign-in.
 	//
-	// Session-only. The server's own `/ui/authorize` page calls this after the user consents; the response is a short-lived, single-use `code` bound to the app's `state` nonce. No token is minted here — the desktop app exchanges the code at `POST /auth/desktop/exchange` from its own process, so the PAT never travels in a URL. The grant's scopes are fixed to the desktop set (agent:read, agent:publish, repo:read, repo:write, user:profile, run:read, run:write).
+	// Session-only. The server's own `/ui/authorize` page calls this after the user consents; the response is a short-lived, single-use `code` bound to the app's `state` nonce. No token is minted here — the desktop app exchanges the code at `POST /auth/desktop/exchange` from its own process, so the PAT never travels in a URL. The grant's scopes are fixed to the desktop set (agent:read, agent:publish, repo:read, repo:write, user:profile, run:read, run:write). With `runhost`, the grant is for a remote runhost instead: its token carries `credits:session` alone and is named `Runhost <name> (credits only)`.
 	//
 	// Takes a body of the `application/json` content type.
 	//
@@ -5866,6 +6805,8 @@ type ClientInterface interface {
 	CreateDesktopGrant(ctx context.Context, body CreateDesktopGrantJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// RevokeToken Revoke a PAT immediately.
+	//
+	// Session-only, except that a PAT may revoke itself, whatever its scopes, `credits:session` included.
 	//
 	// Corresponds with DELETE /user/tokens/{tokenId} (the `RevokeToken` operationId).
 	RevokeToken(ctx context.Context, tokenId openapi_types.UUID, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -6546,6 +7487,44 @@ func (c *Client) GetVersionManifest(ctx context.Context, ns Namespace, name Agen
 // Corresponds with GET /agents/{ns}/{name}/versions/{version}/report (the `GetVersionReport` operationId).
 func (c *Client) GetVersionReport(ctx context.Context, ns Namespace, name AgentName, version VersionString, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewGetVersionReportRequest(c.Server, ns, name, version)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// WithdrawVersionWithBody Withdraw a version waiting in human review (publish permission).
+//
+// Takes back a version whose scan held it for a person's review (`needs_review`). Its review item closes as `withdrawn`, the version moves to the terminal `withdrawn` state, and the audit log records who withdrew it and why. A withdrawn version is never installable, and its version number stays used: publish a fix as a new version. `409` when the version is not waiting in review: still scanning, already published, rejected or withdrawn, or already decided by a reviewer.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /agents/{ns}/{name}/versions/{version}/withdraw (the `WithdrawVersion` operationId).
+func (c *Client) WithdrawVersionWithBody(ctx context.Context, ns Namespace, name AgentName, version VersionString, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewWithdrawVersionRequestWithBody(c.Server, ns, name, version, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// WithdrawVersion Withdraw a version waiting in human review (publish permission).
+//
+// Takes back a version whose scan held it for a person's review (`needs_review`). Its review item closes as `withdrawn`, the version moves to the terminal `withdrawn` state, and the audit log records who withdrew it and why. A withdrawn version is never installable, and its version number stays used: publish a fix as a new version. `409` when the version is not waiting in review: still scanning, already published, rejected or withdrawn, or already decided by a reviewer.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /agents/{ns}/{name}/versions/{version}/withdraw (the `WithdrawVersion` operationId).
+func (c *Client) WithdrawVersion(ctx context.Context, ns Namespace, name AgentName, version VersionString, body WithdrawVersionJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewWithdrawVersionRequest(c.Server, ns, name, version, body)
 	if err != nil {
 		return nil, err
 	}
@@ -7992,6 +8971,260 @@ func (c *Client) ReinstateOrg(ctx context.Context, org OrgHandle, reqEditors ...
 	return c.Client.Do(req)
 }
 
+// ListOrgReportDesigns The organization's house report designs, for any active member.
+//
+// Up to ten named report designs the organization's admins keep, oldest first, which a member picks for a run by the organization's handle and the design's name. There is no default: a run that picks none takes the person's own default. Membership is read at every call, and a signed-in caller who is not an active member of the organization is answered 404, so the route says nothing of what an organization keeps to anyone outside it. The images are not listed; each entry says which it has.
+//
+// Corresponds with GET /orgs/{org}/report-designs (the `ListOrgReportDesigns` operationId).
+func (c *Client) ListOrgReportDesigns(ctx context.Context, org OrgHandle, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListOrgReportDesignsRequest(c.Server, org)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CreateOrgReportDesignWithBody Add a house report design to the organization's library (admins).
+//
+// As `POST /user/report-designs`, validated by the core's pkg/reportdesign the same way and refused 422 the same way, with two rules of the organization's own: the library holds ten designs, an eleventh is 409 `conflict`; and a design's name is unique within the organization, compared without regard to case, since a run names one, so a second of a name is 409 `conflict`. A document that carries `logo`, `coverImage` or `customCover` stores each as the core's own re-encoding of it. Recorded in the organization's audit log (`org.report_design_create`). The answer carries the design in its canonical form, its images only on `include=assets`.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /orgs/{org}/report-designs (the `CreateOrgReportDesign` operationId).
+func (c *Client) CreateOrgReportDesignWithBody(ctx context.Context, org OrgHandle, params *CreateOrgReportDesignParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateOrgReportDesignRequestWithBody(c.Server, org, params, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CreateOrgReportDesign Add a house report design to the organization's library (admins).
+//
+// As `POST /user/report-designs`, validated by the core's pkg/reportdesign the same way and refused 422 the same way, with two rules of the organization's own: the library holds ten designs, an eleventh is 409 `conflict`; and a design's name is unique within the organization, compared without regard to case, since a run names one, so a second of a name is 409 `conflict`. A document that carries `logo`, `coverImage` or `customCover` stores each as the core's own re-encoding of it. Recorded in the organization's audit log (`org.report_design_create`). The answer carries the design in its canonical form, its images only on `include=assets`.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /orgs/{org}/report-designs (the `CreateOrgReportDesign` operationId).
+func (c *Client) CreateOrgReportDesign(ctx context.Context, org OrgHandle, params *CreateOrgReportDesignParams, body CreateOrgReportDesignJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateOrgReportDesignRequest(c.Server, org, params, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// DeleteOrgReportDesign Remove one of the organization's house report designs, images included (admins).
+//
+// Another organization's design, or one already gone, is 404. Recorded in the organization's audit log (`org.report_design_delete`).
+//
+// Corresponds with DELETE /orgs/{org}/report-designs/{designId} (the `DeleteOrgReportDesign` operationId).
+func (c *Client) DeleteOrgReportDesign(ctx context.Context, org OrgHandle, designId ReportDesignId, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewDeleteOrgReportDesignRequest(c.Server, org, designId)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetOrgReportDesign One of the organization's house report designs, for any active member.
+//
+// The design in its canonical form. Its images (`logo`, `coverImage`, `customCover`) come only with `include=assets`: a run that draws them asks for them, a console that lists them does not. Another organization's design is 404.
+//
+// Corresponds with GET /orgs/{org}/report-designs/{designId} (the `GetOrgReportDesign` operationId).
+func (c *Client) GetOrgReportDesign(ctx context.Context, org OrgHandle, designId ReportDesignId, params *GetOrgReportDesignParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetOrgReportDesignRequest(c.Server, org, designId, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// UpdateOrgReportDesignWithBody Replace one of the organization's house report designs (admins).
+//
+// A full replace of the document, validated as a create is, the field named `design.<path>` on a refusal, and the stored design standing. A name another of the organization's designs holds is 409 `conflict`. The images stay as they are unless the document carries them, as for a person's own design. An admin's change reaches a member's next run. Recorded in the organization's audit log (`org.report_design_update`).
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with PUT /orgs/{org}/report-designs/{designId} (the `UpdateOrgReportDesign` operationId).
+func (c *Client) UpdateOrgReportDesignWithBody(ctx context.Context, org OrgHandle, designId ReportDesignId, params *UpdateOrgReportDesignParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewUpdateOrgReportDesignRequestWithBody(c.Server, org, designId, params, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// UpdateOrgReportDesign Replace one of the organization's house report designs (admins).
+//
+// A full replace of the document, validated as a create is, the field named `design.<path>` on a refusal, and the stored design standing. A name another of the organization's designs holds is 409 `conflict`. The images stay as they are unless the document carries them, as for a person's own design. An admin's change reaches a member's next run. Recorded in the organization's audit log (`org.report_design_update`).
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with PUT /orgs/{org}/report-designs/{designId} (the `UpdateOrgReportDesign` operationId).
+func (c *Client) UpdateOrgReportDesign(ctx context.Context, org OrgHandle, designId ReportDesignId, params *UpdateOrgReportDesignParams, body UpdateOrgReportDesignJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewUpdateOrgReportDesignRequest(c.Server, org, designId, params, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// DeleteOrgReportDesignCoverImage Remove the cover image from one of the organization's house report designs (admins).
+//
+// The design stays. Removing a cover image that is not there is not an error. The answer carries the design with its images.
+//
+// Corresponds with DELETE /orgs/{org}/report-designs/{designId}/cover-image (the `DeleteOrgReportDesignCoverImage` operationId).
+func (c *Client) DeleteOrgReportDesignCoverImage(ctx context.Context, org OrgHandle, designId ReportDesignId, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewDeleteOrgReportDesignCoverImageRequest(c.Server, org, designId)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// PutOrgReportDesignCoverImageWithBody Set the cover image of one of the organization's house report designs (admins).
+//
+// As `PUT /user/report-designs/{designId}/cover-image`: multipart, one part named `file`, a PNG or a JPEG of at most 2 MB, kept only as the core's own re-encoding of its pixels in the format it came in. Recorded in the organization's audit log (`org.report_design_update`). The answer carries the design with its images.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with PUT /orgs/{org}/report-designs/{designId}/cover-image (the `PutOrgReportDesignCoverImage` operationId).
+func (c *Client) PutOrgReportDesignCoverImageWithBody(ctx context.Context, org OrgHandle, designId ReportDesignId, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewPutOrgReportDesignCoverImageRequestWithBody(c.Server, org, designId, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// DeleteOrgReportDesignCustomCover Remove the custom cover from one of the organization's house report designs (admins).
+//
+// The design stays, its cover style included. Removing a custom cover that is not there is not an error. The answer carries the design with its images.
+//
+// Corresponds with DELETE /orgs/{org}/report-designs/{designId}/custom-cover (the `DeleteOrgReportDesignCustomCover` operationId).
+func (c *Client) DeleteOrgReportDesignCustomCover(ctx context.Context, org OrgHandle, designId ReportDesignId, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewDeleteOrgReportDesignCustomCoverRequest(c.Server, org, designId)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// PutOrgReportDesignCustomCoverWithBody Set the custom cover of one of the organization's house report designs (admins).
+//
+// As `PUT /user/report-designs/{designId}/custom-cover`: the custom cover whole, its source held to its bounds and never read, each image and the thumbnail encoded again by the core. Recorded in the organization's audit log (`org.report_design_update`). The answer carries the design with its images.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with PUT /orgs/{org}/report-designs/{designId}/custom-cover (the `PutOrgReportDesignCustomCover` operationId).
+func (c *Client) PutOrgReportDesignCustomCoverWithBody(ctx context.Context, org OrgHandle, designId ReportDesignId, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewPutOrgReportDesignCustomCoverRequestWithBody(c.Server, org, designId, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// PutOrgReportDesignCustomCover Set the custom cover of one of the organization's house report designs (admins).
+//
+// As `PUT /user/report-designs/{designId}/custom-cover`: the custom cover whole, its source held to its bounds and never read, each image and the thumbnail encoded again by the core. Recorded in the organization's audit log (`org.report_design_update`). The answer carries the design with its images.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with PUT /orgs/{org}/report-designs/{designId}/custom-cover (the `PutOrgReportDesignCustomCover` operationId).
+func (c *Client) PutOrgReportDesignCustomCover(ctx context.Context, org OrgHandle, designId ReportDesignId, body PutOrgReportDesignCustomCoverJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewPutOrgReportDesignCustomCoverRequest(c.Server, org, designId, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// DeleteOrgReportDesignLogo Remove the logo from one of the organization's house report designs (admins).
+//
+// The design stays. Removing a logo that is not there is not an error. The answer carries the design with its images.
+//
+// Corresponds with DELETE /orgs/{org}/report-designs/{designId}/logo (the `DeleteOrgReportDesignLogo` operationId).
+func (c *Client) DeleteOrgReportDesignLogo(ctx context.Context, org OrgHandle, designId ReportDesignId, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewDeleteOrgReportDesignLogoRequest(c.Server, org, designId)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// PutOrgReportDesignLogoWithBody Set the logo of one of the organization's house report designs (admins).
+//
+// As `PUT /user/report-designs/{designId}/logo`: multipart, one part named `file`, a PNG or a JPEG of at most 512 KB, kept only as the core's own re-encoding of its pixels. Recorded in the organization's audit log (`org.report_design_update`). The answer carries the design with its images.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with PUT /orgs/{org}/report-designs/{designId}/logo (the `PutOrgReportDesignLogo` operationId).
+func (c *Client) PutOrgReportDesignLogoWithBody(ctx context.Context, org OrgHandle, designId ReportDesignId, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewPutOrgReportDesignLogoRequestWithBody(c.Server, org, designId, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 // SuspendOrgWithBody Suspend the organization (platform staff). It and everything under it answer 404 to everyone, over the API and over git, until it is reinstated. Nothing is deleted.
 //
 // Takes any type of body and a specified content type.
@@ -8923,6 +10156,23 @@ func (c *Client) PutAccountInstall(ctx context.Context, ns Namespace, name Agent
 	return c.Client.Do(req)
 }
 
+// GetUserManagedSettings The managed settings the caller's organization set for them, signed.
+//
+// The values an organization's admins set for this member's Agentry clients, as a DSSE envelope of payload type `application/vnd.agentry.managed-settings+json` signed with the registry's release-signing key (the keys at `/.well-known/agentry/signing-keys.json`). The payload is described by `schemas/managed-settings-1.schema.json`, or, for a document bound to the members it is for, `schemas/managed-settings-2.schema.json`. The registry sets its `registry` field and, in a bound document, its `members`. A client accepts a document only from the registry it is signed in to, and a bound one only when `members` names the signed-in account; the registry never serves a bound document to an account it does not name. A locked setting is one the member cannot change; one that is not locked is an organization default. The answer is 204 when no settings apply to the caller, and 503 when the registry has no signing key or no base URL, since an unsigned or unbound document is never served.
+//
+// Corresponds with GET /user/managed-settings (the `GetUserManagedSettings` operationId).
+func (c *Client) GetUserManagedSettings(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetUserManagedSettingsRequest(c.Server)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 // GetUserNotificationSettings How the registry's alerts reach the caller.
 //
 // Email per kind of notification, and whether the dependency-alert banner shows in a front end (the site reads it). An account that never changed anything reads back with everything on.
@@ -8942,6 +10192,8 @@ func (c *Client) GetUserNotificationSettings(ctx context.Context, reqEditors ...
 
 // UpdateUserNotificationSettingsWithBody Replace the caller's notification settings.
 //
+// Every required switch is sent, on or off. A write that leaves one out answers 422 naming it and changes nothing. An optional switch that is left out keeps its stored value.
+//
 // Takes any type of body and a specified content type.
 //
 // Corresponds with PUT /user/notifications (the `UpdateUserNotificationSettings` operationId).
@@ -8959,6 +10211,8 @@ func (c *Client) UpdateUserNotificationSettingsWithBody(ctx context.Context, con
 
 // UpdateUserNotificationSettings Replace the caller's notification settings.
 //
+// Every required switch is sent, on or off. A write that leaves one out answers 422 naming it and changes nothing. An optional switch that is left out keeps its stored value.
+//
 // Takes a body of the `application/json` content type.
 //
 // Corresponds with PUT /user/notifications (the `UpdateUserNotificationSettings` operationId).
@@ -8974,13 +10228,13 @@ func (c *Client) UpdateUserNotificationSettings(ctx context.Context, body Update
 	return c.Client.Do(req)
 }
 
-// GetUserReportSettings The report design the caller's PDF reports take.
+// ListUserReportDesigns The caller's report design library.
 //
-// A profile setting: the whole report design, a theme document version 2, that `export_pdf` renders with in the caller's runs. The model never chooses it. An account that never chose reads back with no `design`, which is not the same as Plain: a signed-in client then falls to its own configuration, else Plain.
+// Up to ten named report designs, oldest first, and which one is the default: the design `export_pdf` renders with in the caller's runs when the run picks none. The model never chooses a design. An account with no designs, or none as the default, reads back with no `default`, which is not the same as Plain: a signed-in client then falls to its own configuration, else Plain. The images are not listed; each entry says which it has.
 //
-// Corresponds with GET /user/report-settings (the `GetUserReportSettings` operationId).
-func (c *Client) GetUserReportSettings(ctx context.Context, params *GetUserReportSettingsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewGetUserReportSettingsRequest(c.Server, params)
+// Corresponds with GET /user/report-designs (the `ListUserReportDesigns` operationId).
+func (c *Client) ListUserReportDesigns(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListUserReportDesignsRequest(c.Server)
 	if err != nil {
 		return nil, err
 	}
@@ -8991,15 +10245,15 @@ func (c *Client) GetUserReportSettings(ctx context.Context, params *GetUserRepor
 	return c.Client.Do(req)
 }
 
-// UpdateUserReportSettingsWithBody Replace the caller's report settings.
+// CreateUserReportDesignWithBody Add a report design to the caller's library.
 //
-// A full replace: a body with no `design` clears the choice. The design is validated by the core's pkg/reportdesign before it is stored: a document that breaks a rule (an unknown key, a name off a closed list, a font in a role it cannot take, a colour that is not `#rrggbb` or whose contrast on white is too low, a text that is not one line, over 16 KB) is refused 422 (`validation`), the field named `design.<path>`. The answer carries the design in its canonical form. A design that carries a `logo` replaces the stored logo with the core's own re-encoding of it; one that carries none leaves a stored logo as it is (remove it with DELETE /user/report-settings/logo), so a client that does not know logos never drops one by saving. A body with no design clears the logo too.
+// The design is validated by the core's pkg/reportdesign before it is stored: a document that breaks a rule (an unknown key, a name off a closed list, a font in a role it cannot take, a colour that is not `#rrggbb` or whose contrast on white is too low for where it goes, a text that is not one line, a cover fact twice, an image or a custom cover over its bounds, over 24 KB without them) is refused 422 (`validation`), the field named `design.<path>`. A version-2 document is refused the same way, with no mapping. The library holds ten designs: an eleventh is 409 `conflict`. `default` makes the new design the default, and the previous default an ordinary design of the library; without it the default is unchanged. A document that carries `logo`, `coverImage` or `customCover` stores each as the core's own re-encoding of it. The answer carries the design in its canonical form, its images only on `include=assets`.
 //
 // Takes any type of body and a specified content type.
 //
-// Corresponds with PUT /user/report-settings (the `UpdateUserReportSettings` operationId).
-func (c *Client) UpdateUserReportSettingsWithBody(ctx context.Context, params *UpdateUserReportSettingsParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewUpdateUserReportSettingsRequestWithBody(c.Server, params, contentType, body)
+// Corresponds with POST /user/report-designs (the `CreateUserReportDesign` operationId).
+func (c *Client) CreateUserReportDesignWithBody(ctx context.Context, params *CreateUserReportDesignParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateUserReportDesignRequestWithBody(c.Server, params, contentType, body)
 	if err != nil {
 		return nil, err
 	}
@@ -9010,15 +10264,15 @@ func (c *Client) UpdateUserReportSettingsWithBody(ctx context.Context, params *U
 	return c.Client.Do(req)
 }
 
-// UpdateUserReportSettings Replace the caller's report settings.
+// CreateUserReportDesign Add a report design to the caller's library.
 //
-// A full replace: a body with no `design` clears the choice. The design is validated by the core's pkg/reportdesign before it is stored: a document that breaks a rule (an unknown key, a name off a closed list, a font in a role it cannot take, a colour that is not `#rrggbb` or whose contrast on white is too low, a text that is not one line, over 16 KB) is refused 422 (`validation`), the field named `design.<path>`. The answer carries the design in its canonical form. A design that carries a `logo` replaces the stored logo with the core's own re-encoding of it; one that carries none leaves a stored logo as it is (remove it with DELETE /user/report-settings/logo), so a client that does not know logos never drops one by saving. A body with no design clears the logo too.
+// The design is validated by the core's pkg/reportdesign before it is stored: a document that breaks a rule (an unknown key, a name off a closed list, a font in a role it cannot take, a colour that is not `#rrggbb` or whose contrast on white is too low for where it goes, a text that is not one line, a cover fact twice, an image or a custom cover over its bounds, over 24 KB without them) is refused 422 (`validation`), the field named `design.<path>`. A version-2 document is refused the same way, with no mapping. The library holds ten designs: an eleventh is 409 `conflict`. `default` makes the new design the default, and the previous default an ordinary design of the library; without it the default is unchanged. A document that carries `logo`, `coverImage` or `customCover` stores each as the core's own re-encoding of it. The answer carries the design in its canonical form, its images only on `include=assets`.
 //
 // Takes a body of the `application/json` content type.
 //
-// Corresponds with PUT /user/report-settings (the `UpdateUserReportSettings` operationId).
-func (c *Client) UpdateUserReportSettings(ctx context.Context, params *UpdateUserReportSettingsParams, body UpdateUserReportSettingsJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewUpdateUserReportSettingsRequest(c.Server, params, body)
+// Corresponds with POST /user/report-designs (the `CreateUserReportDesign` operationId).
+func (c *Client) CreateUserReportDesign(ctx context.Context, params *CreateUserReportDesignParams, body CreateUserReportDesignJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateUserReportDesignRequest(c.Server, params, body)
 	if err != nil {
 		return nil, err
 	}
@@ -9029,32 +10283,233 @@ func (c *Client) UpdateUserReportSettings(ctx context.Context, params *UpdateUse
 	return c.Client.Do(req)
 }
 
-// DeleteUserReportLogo Remove the logo from the caller's report design.
+// SetUserReportDesignDefaultWithBody Set which of the caller's designs their runs take by default.
 //
-// The design stays. Removing a logo that is not there is not an error.
-//
-// Corresponds with DELETE /user/report-settings/logo (the `DeleteUserReportLogo` operationId).
-func (c *Client) DeleteUserReportLogo(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewDeleteUserReportLogoRequest(c.Server)
-	if err != nil {
-		return nil, err
-	}
-	req = req.WithContext(ctx)
-	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
-		return nil, err
-	}
-	return c.Client.Do(req)
-}
-
-// PutUserReportLogoWithBody Set the logo of the caller's report design.
-//
-// Multipart, one part named `file`: PNG or JPEG, at most 512 KB. The core decodes it, scales it down to fit 1024 pixels each way and encodes it again as PNG from the pixels, so nothing of the upload but its pixels is kept; the runner draws it only in the title block, and it never comes from the model or a URL. Anything but a PNG or a JPEG (SVG and GIF included) is 415 `unsupported-image`; over 512 KB, over 16 million pixels, or over 512 KB as a PNG is 413 `upload-too-large`. A logo travels with a design, so with none saved this is 409 `conflict`. Replaces any logo the design had. The answer carries the design with its logo.
+// An id of one of the caller's designs makes it the default; another account's id, or none the caller has, is 404. No id, or null, makes no design the default, so a run falls to the client's own choice. The answer is the library as it now is.
 //
 // Takes any type of body and a specified content type.
 //
-// Corresponds with PUT /user/report-settings/logo (the `PutUserReportLogo` operationId).
-func (c *Client) PutUserReportLogoWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewPutUserReportLogoRequestWithBody(c.Server, contentType, body)
+// Corresponds with PUT /user/report-designs/default (the `SetUserReportDesignDefault` operationId).
+func (c *Client) SetUserReportDesignDefaultWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewSetUserReportDesignDefaultRequestWithBody(c.Server, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// SetUserReportDesignDefault Set which of the caller's designs their runs take by default.
+//
+// An id of one of the caller's designs makes it the default; another account's id, or none the caller has, is 404. No id, or null, makes no design the default, so a run falls to the client's own choice. The answer is the library as it now is.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with PUT /user/report-designs/default (the `SetUserReportDesignDefault` operationId).
+func (c *Client) SetUserReportDesignDefault(ctx context.Context, body SetUserReportDesignDefaultJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewSetUserReportDesignDefaultRequest(c.Server, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// DeleteUserReportDesign Remove one of the caller's report designs, images included.
+//
+// Removing the default leaves the account with no default. Another account's design, or one already gone, is 404.
+//
+// Corresponds with DELETE /user/report-designs/{designId} (the `DeleteUserReportDesign` operationId).
+func (c *Client) DeleteUserReportDesign(ctx context.Context, designId ReportDesignId, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewDeleteUserReportDesignRequest(c.Server, designId)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetUserReportDesign One of the caller's report designs.
+//
+// The design in its canonical form. Its images (`logo`, `coverImage`, `customCover`) come only with `include=assets`: a client that does not draw them reads the document without them. Another account's design is 404.
+//
+// Corresponds with GET /user/report-designs/{designId} (the `GetUserReportDesign` operationId).
+func (c *Client) GetUserReportDesign(ctx context.Context, designId ReportDesignId, params *GetUserReportDesignParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetUserReportDesignRequest(c.Server, designId, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// UpdateUserReportDesignWithBody Replace one of the caller's report designs.
+//
+// A full replace of the document, validated as a create is, the field named `design.<path>` on a refusal, and the stored design standing. The images stay as they are unless the document carries them: a `logo`, `coverImage` or `customCover` in the document replaces the stored one with the core's own re-encoding of it, and a document without them leaves them, so a client that does not know an image never drops one by saving (remove one with its DELETE route). Whether the design is the default is not changed here.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with PUT /user/report-designs/{designId} (the `UpdateUserReportDesign` operationId).
+func (c *Client) UpdateUserReportDesignWithBody(ctx context.Context, designId ReportDesignId, params *UpdateUserReportDesignParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewUpdateUserReportDesignRequestWithBody(c.Server, designId, params, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// UpdateUserReportDesign Replace one of the caller's report designs.
+//
+// A full replace of the document, validated as a create is, the field named `design.<path>` on a refusal, and the stored design standing. The images stay as they are unless the document carries them: a `logo`, `coverImage` or `customCover` in the document replaces the stored one with the core's own re-encoding of it, and a document without them leaves them, so a client that does not know an image never drops one by saving (remove one with its DELETE route). Whether the design is the default is not changed here.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with PUT /user/report-designs/{designId} (the `UpdateUserReportDesign` operationId).
+func (c *Client) UpdateUserReportDesign(ctx context.Context, designId ReportDesignId, params *UpdateUserReportDesignParams, body UpdateUserReportDesignJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewUpdateUserReportDesignRequest(c.Server, designId, params, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// DeleteUserReportDesignCoverImage Remove the cover image from one of the caller's report designs.
+//
+// The design stays. Removing a cover image that is not there is not an error. The answer carries the design with its images.
+//
+// Corresponds with DELETE /user/report-designs/{designId}/cover-image (the `DeleteUserReportDesignCoverImage` operationId).
+func (c *Client) DeleteUserReportDesignCoverImage(ctx context.Context, designId ReportDesignId, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewDeleteUserReportDesignCoverImageRequest(c.Server, designId)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// PutUserReportDesignCoverImageWithBody Set the cover image of one of the caller's report designs.
+//
+// Multipart, one part named `file`: PNG or JPEG, at most 2 MB. The core decodes it, scales it down to fit 2048 pixels each way and encodes it again from the pixels in the format it came in (a photograph stays a JPEG), so nothing of the upload but its pixels is kept; the runner draws it across the top of a plate cover and offers it to a custom cover, and it never comes from the model or a URL. Anything but a PNG or a JPEG is 415 `unsupported-image`; over 2 MB, over 16 million pixels, or over 2 MB encoded again is 413 `upload-too-large`. Replaces any cover image the design had. The answer carries the design with its images.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with PUT /user/report-designs/{designId}/cover-image (the `PutUserReportDesignCoverImage` operationId).
+func (c *Client) PutUserReportDesignCoverImageWithBody(ctx context.Context, designId ReportDesignId, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewPutUserReportDesignCoverImageRequestWithBody(c.Server, designId, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// DeleteUserReportDesignCustomCover Remove the custom cover from one of the caller's report designs.
+//
+// The design stays, its cover style included: a `custom` style with no custom cover draws the band style. Removing a custom cover that is not there is not an error. The answer carries the design with its images.
+//
+// Corresponds with DELETE /user/report-designs/{designId}/custom-cover (the `DeleteUserReportDesignCustomCover` operationId).
+func (c *Client) DeleteUserReportDesignCustomCover(ctx context.Context, designId ReportDesignId, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewDeleteUserReportDesignCustomCoverRequest(c.Server, designId)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// PutUserReportDesignCustomCoverWithBody Set the custom cover of one of the caller's report designs.
+//
+// The custom cover whole: its Typst source (at most 32 KiB of text), its images (at most six, each a PNG or a JPEG in base64 that the core decodes, pixel-caps and encodes again in its format, 2 MB in all as stored) and, optionally, a PNG thumbnail of its last render (at most 300 KB). The source is code the runner compiles only under the confinement every export runs in, with the render root as its whole world; it is held to its bounds here, not read. A cover over a bound is 422 (`validation`) naming `customCover.<path>`; an image in no format the core reads is 415 `unsupported-image`. Replaces any custom cover the design had. The design draws it only while its cover style is `custom`. The answer carries the design with its images.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with PUT /user/report-designs/{designId}/custom-cover (the `PutUserReportDesignCustomCover` operationId).
+func (c *Client) PutUserReportDesignCustomCoverWithBody(ctx context.Context, designId ReportDesignId, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewPutUserReportDesignCustomCoverRequestWithBody(c.Server, designId, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// PutUserReportDesignCustomCover Set the custom cover of one of the caller's report designs.
+//
+// The custom cover whole: its Typst source (at most 32 KiB of text), its images (at most six, each a PNG or a JPEG in base64 that the core decodes, pixel-caps and encodes again in its format, 2 MB in all as stored) and, optionally, a PNG thumbnail of its last render (at most 300 KB). The source is code the runner compiles only under the confinement every export runs in, with the render root as its whole world; it is held to its bounds here, not read. A cover over a bound is 422 (`validation`) naming `customCover.<path>`; an image in no format the core reads is 415 `unsupported-image`. Replaces any custom cover the design had. The design draws it only while its cover style is `custom`. The answer carries the design with its images.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with PUT /user/report-designs/{designId}/custom-cover (the `PutUserReportDesignCustomCover` operationId).
+func (c *Client) PutUserReportDesignCustomCover(ctx context.Context, designId ReportDesignId, body PutUserReportDesignCustomCoverJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewPutUserReportDesignCustomCoverRequest(c.Server, designId, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// DeleteUserReportDesignLogo Remove the logo from one of the caller's report designs.
+//
+// The design stays. Removing a logo that is not there is not an error. The answer carries the design with its images.
+//
+// Corresponds with DELETE /user/report-designs/{designId}/logo (the `DeleteUserReportDesignLogo` operationId).
+func (c *Client) DeleteUserReportDesignLogo(ctx context.Context, designId ReportDesignId, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewDeleteUserReportDesignLogoRequest(c.Server, designId)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// PutUserReportDesignLogoWithBody Set the logo of one of the caller's report designs.
+//
+// Multipart, one part named `file`: PNG or JPEG, at most 512 KB. The core decodes it, scales it down to fit 1024 pixels each way and encodes it again as PNG from the pixels, so nothing of the upload but its pixels is kept; the runner draws it in the title block, on a cover whose facts include it and in a logoLeft header, and it never comes from the model or a URL. Anything but a PNG or a JPEG (SVG and GIF included) is 415 `unsupported-image`; over 512 KB, over 16 million pixels, or over 512 KB as a PNG is 413 `upload-too-large`. Replaces any logo the design had. The answer carries the design with its images.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with PUT /user/report-designs/{designId}/logo (the `PutUserReportDesignLogo` operationId).
+func (c *Client) PutUserReportDesignLogoWithBody(ctx context.Context, designId ReportDesignId, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewPutUserReportDesignLogoRequestWithBody(c.Server, designId, contentType, body)
 	if err != nil {
 		return nil, err
 	}
@@ -9214,6 +10669,23 @@ func (c *Client) StarAgent(ctx context.Context, ns Namespace, name AgentName, re
 	return c.Client.Do(req)
 }
 
+// ListUserSubmissions The versions the caller submitted, with where each stands.
+//
+// Every version the caller submitted, newest first, in any state: scanning, held for review (with when its review opened), published, rejected, withdrawn, quarantined, yanked or blocked. A version of a QuickAgent the caller can no longer read is left out. The report of each is `GET /agents/{ns}/{name}/versions/{version}/report`. Keyset-paged like the activity feed; `status` narrows the list to one state.
+//
+// Corresponds with GET /user/submissions (the `ListUserSubmissions` operationId).
+func (c *Client) ListUserSubmissions(ctx context.Context, params *ListUserSubmissionsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListUserSubmissionsRequest(c.Server, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 // ListTokens List the caller's personal access tokens (metadata only).
 //
 // Corresponds with GET /user/tokens (the `ListTokens` operationId).
@@ -9265,7 +10737,7 @@ func (c *Client) CreateToken(ctx context.Context, body CreateTokenJSONRequestBod
 
 // CreateDesktopGrantWithBody Record a one-time grant for the desktop app's browser sign-in.
 //
-// Session-only. The server's own `/ui/authorize` page calls this after the user consents; the response is a short-lived, single-use `code` bound to the app's `state` nonce. No token is minted here — the desktop app exchanges the code at `POST /auth/desktop/exchange` from its own process, so the PAT never travels in a URL. The grant's scopes are fixed to the desktop set (agent:read, agent:publish, repo:read, repo:write, user:profile, run:read, run:write).
+// Session-only. The server's own `/ui/authorize` page calls this after the user consents; the response is a short-lived, single-use `code` bound to the app's `state` nonce. No token is minted here — the desktop app exchanges the code at `POST /auth/desktop/exchange` from its own process, so the PAT never travels in a URL. The grant's scopes are fixed to the desktop set (agent:read, agent:publish, repo:read, repo:write, user:profile, run:read, run:write). With `runhost`, the grant is for a remote runhost instead: its token carries `credits:session` alone and is named `Runhost <name> (credits only)`.
 //
 // Takes any type of body and a specified content type.
 //
@@ -9284,7 +10756,7 @@ func (c *Client) CreateDesktopGrantWithBody(ctx context.Context, contentType str
 
 // CreateDesktopGrant Record a one-time grant for the desktop app's browser sign-in.
 //
-// Session-only. The server's own `/ui/authorize` page calls this after the user consents; the response is a short-lived, single-use `code` bound to the app's `state` nonce. No token is minted here — the desktop app exchanges the code at `POST /auth/desktop/exchange` from its own process, so the PAT never travels in a URL. The grant's scopes are fixed to the desktop set (agent:read, agent:publish, repo:read, repo:write, user:profile, run:read, run:write).
+// Session-only. The server's own `/ui/authorize` page calls this after the user consents; the response is a short-lived, single-use `code` bound to the app's `state` nonce. No token is minted here — the desktop app exchanges the code at `POST /auth/desktop/exchange` from its own process, so the PAT never travels in a URL. The grant's scopes are fixed to the desktop set (agent:read, agent:publish, repo:read, repo:write, user:profile, run:read, run:write). With `runhost`, the grant is for a remote runhost instead: its token carries `credits:session` alone and is named `Runhost <name> (credits only)`.
 //
 // Takes a body of the `application/json` content type.
 //
@@ -9302,6 +10774,8 @@ func (c *Client) CreateDesktopGrant(ctx context.Context, body CreateDesktopGrant
 }
 
 // RevokeToken Revoke a PAT immediately.
+//
+// Session-only, except that a PAT may revoke itself, whatever its scopes, `credits:session` included.
 //
 // Corresponds with DELETE /user/tokens/{tokenId} (the `RevokeToken` operationId).
 func (c *Client) RevokeToken(ctx context.Context, tokenId openapi_types.UUID, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -11064,6 +12538,67 @@ func NewGetVersionReportRequest(server string, ns Namespace, name AgentName, ver
 	if err != nil {
 		return nil, err
 	}
+
+	return req, nil
+}
+
+// NewWithdrawVersionRequest calls the generic WithdrawVersion builder with application/json body
+func NewWithdrawVersionRequest(server string, ns Namespace, name AgentName, version VersionString, body WithdrawVersionJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewWithdrawVersionRequestWithBody(server, ns, name, version, "application/json", bodyReader)
+}
+
+// NewWithdrawVersionRequestWithBody constructs an http.Request for the WithdrawVersion method, with any body, and a specified content type
+func NewWithdrawVersionRequestWithBody(server string, ns Namespace, name AgentName, version VersionString, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "ns", ns, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "name", name, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam2 string
+
+	pathParam2, err = runtime.StyleParamWithOptions("simple", false, "version", version, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/agents/%s/%s/versions/%s/withdraw", pathParam0, pathParam1, pathParam2)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
 
 	return req, nil
 }
@@ -13575,6 +15110,567 @@ func NewReinstateOrgRequest(server string, org OrgHandle) (*http.Request, error)
 	return req, nil
 }
 
+// NewListOrgReportDesignsRequest constructs an http.Request for the ListOrgReportDesigns method
+func NewListOrgReportDesignsRequest(server string, org OrgHandle) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "org", org, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/orgs/%s/report-designs", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewCreateOrgReportDesignRequest calls the generic CreateOrgReportDesign builder with application/json body
+func NewCreateOrgReportDesignRequest(server string, org OrgHandle, params *CreateOrgReportDesignParams, body CreateOrgReportDesignJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewCreateOrgReportDesignRequestWithBody(server, org, params, "application/json", bodyReader)
+}
+
+// NewCreateOrgReportDesignRequestWithBody constructs an http.Request for the CreateOrgReportDesign method, with any body, and a specified content type
+func NewCreateOrgReportDesignRequestWithBody(server string, org OrgHandle, params *CreateOrgReportDesignParams, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "org", org, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/orgs/%s/report-designs", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Include != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "include", *params.Include, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewDeleteOrgReportDesignRequest constructs an http.Request for the DeleteOrgReportDesign method
+func NewDeleteOrgReportDesignRequest(server string, org OrgHandle, designId ReportDesignId) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "org", org, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "designId", designId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/orgs/%s/report-designs/%s", pathParam0, pathParam1)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodDelete, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewGetOrgReportDesignRequest constructs an http.Request for the GetOrgReportDesign method
+func NewGetOrgReportDesignRequest(server string, org OrgHandle, designId ReportDesignId, params *GetOrgReportDesignParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "org", org, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "designId", designId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/orgs/%s/report-designs/%s", pathParam0, pathParam1)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Include != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "include", *params.Include, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewUpdateOrgReportDesignRequest calls the generic UpdateOrgReportDesign builder with application/json body
+func NewUpdateOrgReportDesignRequest(server string, org OrgHandle, designId ReportDesignId, params *UpdateOrgReportDesignParams, body UpdateOrgReportDesignJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewUpdateOrgReportDesignRequestWithBody(server, org, designId, params, "application/json", bodyReader)
+}
+
+// NewUpdateOrgReportDesignRequestWithBody constructs an http.Request for the UpdateOrgReportDesign method, with any body, and a specified content type
+func NewUpdateOrgReportDesignRequestWithBody(server string, org OrgHandle, designId ReportDesignId, params *UpdateOrgReportDesignParams, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "org", org, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "designId", designId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/orgs/%s/report-designs/%s", pathParam0, pathParam1)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Include != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "include", *params.Include, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodPut, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewDeleteOrgReportDesignCoverImageRequest constructs an http.Request for the DeleteOrgReportDesignCoverImage method
+func NewDeleteOrgReportDesignCoverImageRequest(server string, org OrgHandle, designId ReportDesignId) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "org", org, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "designId", designId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/orgs/%s/report-designs/%s/cover-image", pathParam0, pathParam1)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodDelete, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewPutOrgReportDesignCoverImageRequestWithBody constructs an http.Request for the PutOrgReportDesignCoverImage method, with any body, and a specified content type
+func NewPutOrgReportDesignCoverImageRequestWithBody(server string, org OrgHandle, designId ReportDesignId, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "org", org, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "designId", designId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/orgs/%s/report-designs/%s/cover-image", pathParam0, pathParam1)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPut, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewDeleteOrgReportDesignCustomCoverRequest constructs an http.Request for the DeleteOrgReportDesignCustomCover method
+func NewDeleteOrgReportDesignCustomCoverRequest(server string, org OrgHandle, designId ReportDesignId) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "org", org, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "designId", designId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/orgs/%s/report-designs/%s/custom-cover", pathParam0, pathParam1)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodDelete, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewPutOrgReportDesignCustomCoverRequest calls the generic PutOrgReportDesignCustomCover builder with application/json body
+func NewPutOrgReportDesignCustomCoverRequest(server string, org OrgHandle, designId ReportDesignId, body PutOrgReportDesignCustomCoverJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewPutOrgReportDesignCustomCoverRequestWithBody(server, org, designId, "application/json", bodyReader)
+}
+
+// NewPutOrgReportDesignCustomCoverRequestWithBody constructs an http.Request for the PutOrgReportDesignCustomCover method, with any body, and a specified content type
+func NewPutOrgReportDesignCustomCoverRequestWithBody(server string, org OrgHandle, designId ReportDesignId, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "org", org, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "designId", designId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/orgs/%s/report-designs/%s/custom-cover", pathParam0, pathParam1)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPut, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewDeleteOrgReportDesignLogoRequest constructs an http.Request for the DeleteOrgReportDesignLogo method
+func NewDeleteOrgReportDesignLogoRequest(server string, org OrgHandle, designId ReportDesignId) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "org", org, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "designId", designId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/orgs/%s/report-designs/%s/logo", pathParam0, pathParam1)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodDelete, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewPutOrgReportDesignLogoRequestWithBody constructs an http.Request for the PutOrgReportDesignLogo method, with any body, and a specified content type
+func NewPutOrgReportDesignLogoRequestWithBody(server string, org OrgHandle, designId ReportDesignId, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "org", org, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "designId", designId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/orgs/%s/report-designs/%s/logo", pathParam0, pathParam1)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPut, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
 // NewSuspendOrgRequest calls the generic SuspendOrg builder with application/json body
 func NewSuspendOrgRequest(server string, org OrgHandle, body SuspendOrgJSONRequestBody) (*http.Request, error) {
 	var bodyReader io.Reader
@@ -15710,6 +17806,33 @@ func NewPutAccountInstallRequestWithBody(server string, ns Namespace, name Agent
 	return req, nil
 }
 
+// NewGetUserManagedSettingsRequest constructs an http.Request for the GetUserManagedSettings method
+func NewGetUserManagedSettingsRequest(server string) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/user/managed-settings")
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 // NewGetUserNotificationSettingsRequest constructs an http.Request for the GetUserNotificationSettings method
 func NewGetUserNotificationSettingsRequest(server string) (*http.Request, error) {
 	var err error
@@ -15777,8 +17900,8 @@ func NewUpdateUserNotificationSettingsRequestWithBody(server string, contentType
 	return req, nil
 }
 
-// NewGetUserReportSettingsRequest constructs an http.Request for the GetUserReportSettings method
-func NewGetUserReportSettingsRequest(server string, params *GetUserReportSettingsParams) (*http.Request, error) {
+// NewListUserReportDesignsRequest constructs an http.Request for the ListUserReportDesigns method
+func NewListUserReportDesignsRequest(server string) (*http.Request, error) {
 	var err error
 
 	serverURL, err := url.Parse(server)
@@ -15786,7 +17909,182 @@ func NewGetUserReportSettingsRequest(server string, params *GetUserReportSetting
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/user/report-settings")
+	operationPath := fmt.Sprintf("/user/report-designs")
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewCreateUserReportDesignRequest calls the generic CreateUserReportDesign builder with application/json body
+func NewCreateUserReportDesignRequest(server string, params *CreateUserReportDesignParams, body CreateUserReportDesignJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewCreateUserReportDesignRequestWithBody(server, params, "application/json", bodyReader)
+}
+
+// NewCreateUserReportDesignRequestWithBody constructs an http.Request for the CreateUserReportDesign method, with any body, and a specified content type
+func NewCreateUserReportDesignRequestWithBody(server string, params *CreateUserReportDesignParams, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/user/report-designs")
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Include != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "include", *params.Include, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewSetUserReportDesignDefaultRequest calls the generic SetUserReportDesignDefault builder with application/json body
+func NewSetUserReportDesignDefaultRequest(server string, body SetUserReportDesignDefaultJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewSetUserReportDesignDefaultRequestWithBody(server, "application/json", bodyReader)
+}
+
+// NewSetUserReportDesignDefaultRequestWithBody constructs an http.Request for the SetUserReportDesignDefault method, with any body, and a specified content type
+func NewSetUserReportDesignDefaultRequestWithBody(server string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/user/report-designs/default")
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPut, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewDeleteUserReportDesignRequest constructs an http.Request for the DeleteUserReportDesign method
+func NewDeleteUserReportDesignRequest(server string, designId ReportDesignId) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "designId", designId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/user/report-designs/%s", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodDelete, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewGetUserReportDesignRequest constructs an http.Request for the GetUserReportDesign method
+func NewGetUserReportDesignRequest(server string, designId ReportDesignId, params *GetUserReportDesignParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "designId", designId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/user/report-designs/%s", pathParam0)
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -15831,27 +18129,34 @@ func NewGetUserReportSettingsRequest(server string, params *GetUserReportSetting
 	return req, nil
 }
 
-// NewUpdateUserReportSettingsRequest calls the generic UpdateUserReportSettings builder with application/json body
-func NewUpdateUserReportSettingsRequest(server string, params *UpdateUserReportSettingsParams, body UpdateUserReportSettingsJSONRequestBody) (*http.Request, error) {
+// NewUpdateUserReportDesignRequest calls the generic UpdateUserReportDesign builder with application/json body
+func NewUpdateUserReportDesignRequest(server string, designId ReportDesignId, params *UpdateUserReportDesignParams, body UpdateUserReportDesignJSONRequestBody) (*http.Request, error) {
 	var bodyReader io.Reader
 	buf, err := json.Marshal(body)
 	if err != nil {
 		return nil, err
 	}
 	bodyReader = bytes.NewReader(buf)
-	return NewUpdateUserReportSettingsRequestWithBody(server, params, "application/json", bodyReader)
+	return NewUpdateUserReportDesignRequestWithBody(server, designId, params, "application/json", bodyReader)
 }
 
-// NewUpdateUserReportSettingsRequestWithBody constructs an http.Request for the UpdateUserReportSettings method, with any body, and a specified content type
-func NewUpdateUserReportSettingsRequestWithBody(server string, params *UpdateUserReportSettingsParams, contentType string, body io.Reader) (*http.Request, error) {
+// NewUpdateUserReportDesignRequestWithBody constructs an http.Request for the UpdateUserReportDesign method, with any body, and a specified content type
+func NewUpdateUserReportDesignRequestWithBody(server string, designId ReportDesignId, params *UpdateUserReportDesignParams, contentType string, body io.Reader) (*http.Request, error) {
 	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "designId", designId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
 
 	serverURL, err := url.Parse(server)
 	if err != nil {
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/user/report-settings")
+	operationPath := fmt.Sprintf("/user/report-designs/%s", pathParam0)
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -15898,16 +18203,23 @@ func NewUpdateUserReportSettingsRequestWithBody(server string, params *UpdateUse
 	return req, nil
 }
 
-// NewDeleteUserReportLogoRequest constructs an http.Request for the DeleteUserReportLogo method
-func NewDeleteUserReportLogoRequest(server string) (*http.Request, error) {
+// NewDeleteUserReportDesignCoverImageRequest constructs an http.Request for the DeleteUserReportDesignCoverImage method
+func NewDeleteUserReportDesignCoverImageRequest(server string, designId ReportDesignId) (*http.Request, error) {
 	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "designId", designId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
 
 	serverURL, err := url.Parse(server)
 	if err != nil {
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/user/report-settings/logo")
+	operationPath := fmt.Sprintf("/user/report-designs/%s/cover-image", pathParam0)
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -15925,16 +18237,174 @@ func NewDeleteUserReportLogoRequest(server string) (*http.Request, error) {
 	return req, nil
 }
 
-// NewPutUserReportLogoRequestWithBody constructs an http.Request for the PutUserReportLogo method, with any body, and a specified content type
-func NewPutUserReportLogoRequestWithBody(server string, contentType string, body io.Reader) (*http.Request, error) {
+// NewPutUserReportDesignCoverImageRequestWithBody constructs an http.Request for the PutUserReportDesignCoverImage method, with any body, and a specified content type
+func NewPutUserReportDesignCoverImageRequestWithBody(server string, designId ReportDesignId, contentType string, body io.Reader) (*http.Request, error) {
 	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "designId", designId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
 
 	serverURL, err := url.Parse(server)
 	if err != nil {
 		return nil, err
 	}
 
-	operationPath := fmt.Sprintf("/user/report-settings/logo")
+	operationPath := fmt.Sprintf("/user/report-designs/%s/cover-image", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPut, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewDeleteUserReportDesignCustomCoverRequest constructs an http.Request for the DeleteUserReportDesignCustomCover method
+func NewDeleteUserReportDesignCustomCoverRequest(server string, designId ReportDesignId) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "designId", designId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/user/report-designs/%s/custom-cover", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodDelete, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewPutUserReportDesignCustomCoverRequest calls the generic PutUserReportDesignCustomCover builder with application/json body
+func NewPutUserReportDesignCustomCoverRequest(server string, designId ReportDesignId, body PutUserReportDesignCustomCoverJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewPutUserReportDesignCustomCoverRequestWithBody(server, designId, "application/json", bodyReader)
+}
+
+// NewPutUserReportDesignCustomCoverRequestWithBody constructs an http.Request for the PutUserReportDesignCustomCover method, with any body, and a specified content type
+func NewPutUserReportDesignCustomCoverRequestWithBody(server string, designId ReportDesignId, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "designId", designId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/user/report-designs/%s/custom-cover", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPut, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewDeleteUserReportDesignLogoRequest constructs an http.Request for the DeleteUserReportDesignLogo method
+func NewDeleteUserReportDesignLogoRequest(server string, designId ReportDesignId) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "designId", designId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/user/report-designs/%s/logo", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodDelete, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewPutUserReportDesignLogoRequestWithBody constructs an http.Request for the PutUserReportDesignLogo method, with any body, and a specified content type
+func NewPutUserReportDesignLogoRequestWithBody(server string, designId ReportDesignId, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "designId", designId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/user/report-designs/%s/logo", pathParam0)
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -16218,6 +18688,84 @@ func NewStarAgentRequest(server string, ns Namespace, name AgentName) (*http.Req
 	}
 
 	req, err := http.NewRequest(http.MethodPut, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewListUserSubmissionsRequest constructs an http.Request for the ListUserSubmissions method
+func NewListUserSubmissionsRequest(server string, params *ListUserSubmissionsParams) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/user/submissions")
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Limit != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "limit", *params.Limit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Cursor != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "cursor", *params.Cursor, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Status != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "status", *params.Status, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
 	if err != nil {
 		return nil, err
 	}
@@ -16978,6 +19526,24 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with GET /agents/{ns}/{name}/versions/{version}/report (the `GetVersionReport` operationId).
 	GetVersionReportWithResponse(ctx context.Context, ns Namespace, name AgentName, version VersionString, reqEditors ...RequestEditorFn) (*GetVersionReportResponse, error)
 
+	// WithdrawVersionWithBodyWithResponse Withdraw a version waiting in human review (publish permission).
+	//
+	// Takes back a version whose scan held it for a person's review (`needs_review`). Its review item closes as `withdrawn`, the version moves to the terminal `withdrawn` state, and the audit log records who withdrew it and why. A withdrawn version is never installable, and its version number stays used: publish a fix as a new version. `409` when the version is not waiting in review: still scanning, already published, rejected or withdrawn, or already decided by a reviewer.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /agents/{ns}/{name}/versions/{version}/withdraw (the `WithdrawVersion` operationId).
+	WithdrawVersionWithBodyWithResponse(ctx context.Context, ns Namespace, name AgentName, version VersionString, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*WithdrawVersionResponse, error)
+
+	// WithdrawVersionWithResponse Withdraw a version waiting in human review (publish permission).
+	//
+	// Takes back a version whose scan held it for a person's review (`needs_review`). Its review item closes as `withdrawn`, the version moves to the terminal `withdrawn` state, and the audit log records who withdrew it and why. A withdrawn version is never installable, and its version number stays used: publish a fix as a new version. `409` when the version is not waiting in review: still scanning, already published, rejected or withdrawn, or already decided by a reviewer.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /agents/{ns}/{name}/versions/{version}/withdraw (the `WithdrawVersion` operationId).
+	WithdrawVersionWithResponse(ctx context.Context, ns Namespace, name AgentName, version VersionString, body WithdrawVersionJSONRequestBody, reqEditors ...RequestEditorFn) (*WithdrawVersionResponse, error)
+
 	// YankVersionWithBodyWithResponse Yank a published version (publish permission).
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
@@ -17640,6 +20206,132 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with POST /orgs/{org}/reinstate (the `ReinstateOrg` operationId).
 	ReinstateOrgWithResponse(ctx context.Context, org OrgHandle, reqEditors ...RequestEditorFn) (*ReinstateOrgResponse, error)
 
+	// ListOrgReportDesignsWithResponse The organization's house report designs, for any active member.
+	//
+	// Up to ten named report designs the organization's admins keep, oldest first, which a member picks for a run by the organization's handle and the design's name. There is no default: a run that picks none takes the person's own default. Membership is read at every call, and a signed-in caller who is not an active member of the organization is answered 404, so the route says nothing of what an organization keeps to anyone outside it. The images are not listed; each entry says which it has.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /orgs/{org}/report-designs (the `ListOrgReportDesigns` operationId).
+	ListOrgReportDesignsWithResponse(ctx context.Context, org OrgHandle, reqEditors ...RequestEditorFn) (*ListOrgReportDesignsResponse, error)
+
+	// CreateOrgReportDesignWithBodyWithResponse Add a house report design to the organization's library (admins).
+	//
+	// As `POST /user/report-designs`, validated by the core's pkg/reportdesign the same way and refused 422 the same way, with two rules of the organization's own: the library holds ten designs, an eleventh is 409 `conflict`; and a design's name is unique within the organization, compared without regard to case, since a run names one, so a second of a name is 409 `conflict`. A document that carries `logo`, `coverImage` or `customCover` stores each as the core's own re-encoding of it. Recorded in the organization's audit log (`org.report_design_create`). The answer carries the design in its canonical form, its images only on `include=assets`.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /orgs/{org}/report-designs (the `CreateOrgReportDesign` operationId).
+	CreateOrgReportDesignWithBodyWithResponse(ctx context.Context, org OrgHandle, params *CreateOrgReportDesignParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateOrgReportDesignResponse, error)
+
+	// CreateOrgReportDesignWithResponse Add a house report design to the organization's library (admins).
+	//
+	// As `POST /user/report-designs`, validated by the core's pkg/reportdesign the same way and refused 422 the same way, with two rules of the organization's own: the library holds ten designs, an eleventh is 409 `conflict`; and a design's name is unique within the organization, compared without regard to case, since a run names one, so a second of a name is 409 `conflict`. A document that carries `logo`, `coverImage` or `customCover` stores each as the core's own re-encoding of it. Recorded in the organization's audit log (`org.report_design_create`). The answer carries the design in its canonical form, its images only on `include=assets`.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /orgs/{org}/report-designs (the `CreateOrgReportDesign` operationId).
+	CreateOrgReportDesignWithResponse(ctx context.Context, org OrgHandle, params *CreateOrgReportDesignParams, body CreateOrgReportDesignJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateOrgReportDesignResponse, error)
+
+	// DeleteOrgReportDesignWithResponse Remove one of the organization's house report designs, images included (admins).
+	//
+	// Another organization's design, or one already gone, is 404. Recorded in the organization's audit log (`org.report_design_delete`).
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with DELETE /orgs/{org}/report-designs/{designId} (the `DeleteOrgReportDesign` operationId).
+	DeleteOrgReportDesignWithResponse(ctx context.Context, org OrgHandle, designId ReportDesignId, reqEditors ...RequestEditorFn) (*DeleteOrgReportDesignResponse, error)
+
+	// GetOrgReportDesignWithResponse One of the organization's house report designs, for any active member.
+	//
+	// The design in its canonical form. Its images (`logo`, `coverImage`, `customCover`) come only with `include=assets`: a run that draws them asks for them, a console that lists them does not. Another organization's design is 404.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /orgs/{org}/report-designs/{designId} (the `GetOrgReportDesign` operationId).
+	GetOrgReportDesignWithResponse(ctx context.Context, org OrgHandle, designId ReportDesignId, params *GetOrgReportDesignParams, reqEditors ...RequestEditorFn) (*GetOrgReportDesignResponse, error)
+
+	// UpdateOrgReportDesignWithBodyWithResponse Replace one of the organization's house report designs (admins).
+	//
+	// A full replace of the document, validated as a create is, the field named `design.<path>` on a refusal, and the stored design standing. A name another of the organization's designs holds is 409 `conflict`. The images stay as they are unless the document carries them, as for a person's own design. An admin's change reaches a member's next run. Recorded in the organization's audit log (`org.report_design_update`).
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /orgs/{org}/report-designs/{designId} (the `UpdateOrgReportDesign` operationId).
+	UpdateOrgReportDesignWithBodyWithResponse(ctx context.Context, org OrgHandle, designId ReportDesignId, params *UpdateOrgReportDesignParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateOrgReportDesignResponse, error)
+
+	// UpdateOrgReportDesignWithResponse Replace one of the organization's house report designs (admins).
+	//
+	// A full replace of the document, validated as a create is, the field named `design.<path>` on a refusal, and the stored design standing. A name another of the organization's designs holds is 409 `conflict`. The images stay as they are unless the document carries them, as for a person's own design. An admin's change reaches a member's next run. Recorded in the organization's audit log (`org.report_design_update`).
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /orgs/{org}/report-designs/{designId} (the `UpdateOrgReportDesign` operationId).
+	UpdateOrgReportDesignWithResponse(ctx context.Context, org OrgHandle, designId ReportDesignId, params *UpdateOrgReportDesignParams, body UpdateOrgReportDesignJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateOrgReportDesignResponse, error)
+
+	// DeleteOrgReportDesignCoverImageWithResponse Remove the cover image from one of the organization's house report designs (admins).
+	//
+	// The design stays. Removing a cover image that is not there is not an error. The answer carries the design with its images.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with DELETE /orgs/{org}/report-designs/{designId}/cover-image (the `DeleteOrgReportDesignCoverImage` operationId).
+	DeleteOrgReportDesignCoverImageWithResponse(ctx context.Context, org OrgHandle, designId ReportDesignId, reqEditors ...RequestEditorFn) (*DeleteOrgReportDesignCoverImageResponse, error)
+
+	// PutOrgReportDesignCoverImageWithBodyWithResponse Set the cover image of one of the organization's house report designs (admins).
+	//
+	// As `PUT /user/report-designs/{designId}/cover-image`: multipart, one part named `file`, a PNG or a JPEG of at most 2 MB, kept only as the core's own re-encoding of its pixels in the format it came in. Recorded in the organization's audit log (`org.report_design_update`). The answer carries the design with its images.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /orgs/{org}/report-designs/{designId}/cover-image (the `PutOrgReportDesignCoverImage` operationId).
+	PutOrgReportDesignCoverImageWithBodyWithResponse(ctx context.Context, org OrgHandle, designId ReportDesignId, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*PutOrgReportDesignCoverImageResponse, error)
+
+	// DeleteOrgReportDesignCustomCoverWithResponse Remove the custom cover from one of the organization's house report designs (admins).
+	//
+	// The design stays, its cover style included. Removing a custom cover that is not there is not an error. The answer carries the design with its images.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with DELETE /orgs/{org}/report-designs/{designId}/custom-cover (the `DeleteOrgReportDesignCustomCover` operationId).
+	DeleteOrgReportDesignCustomCoverWithResponse(ctx context.Context, org OrgHandle, designId ReportDesignId, reqEditors ...RequestEditorFn) (*DeleteOrgReportDesignCustomCoverResponse, error)
+
+	// PutOrgReportDesignCustomCoverWithBodyWithResponse Set the custom cover of one of the organization's house report designs (admins).
+	//
+	// As `PUT /user/report-designs/{designId}/custom-cover`: the custom cover whole, its source held to its bounds and never read, each image and the thumbnail encoded again by the core. Recorded in the organization's audit log (`org.report_design_update`). The answer carries the design with its images.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /orgs/{org}/report-designs/{designId}/custom-cover (the `PutOrgReportDesignCustomCover` operationId).
+	PutOrgReportDesignCustomCoverWithBodyWithResponse(ctx context.Context, org OrgHandle, designId ReportDesignId, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*PutOrgReportDesignCustomCoverResponse, error)
+
+	// PutOrgReportDesignCustomCoverWithResponse Set the custom cover of one of the organization's house report designs (admins).
+	//
+	// As `PUT /user/report-designs/{designId}/custom-cover`: the custom cover whole, its source held to its bounds and never read, each image and the thumbnail encoded again by the core. Recorded in the organization's audit log (`org.report_design_update`). The answer carries the design with its images.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /orgs/{org}/report-designs/{designId}/custom-cover (the `PutOrgReportDesignCustomCover` operationId).
+	PutOrgReportDesignCustomCoverWithResponse(ctx context.Context, org OrgHandle, designId ReportDesignId, body PutOrgReportDesignCustomCoverJSONRequestBody, reqEditors ...RequestEditorFn) (*PutOrgReportDesignCustomCoverResponse, error)
+
+	// DeleteOrgReportDesignLogoWithResponse Remove the logo from one of the organization's house report designs (admins).
+	//
+	// The design stays. Removing a logo that is not there is not an error. The answer carries the design with its images.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with DELETE /orgs/{org}/report-designs/{designId}/logo (the `DeleteOrgReportDesignLogo` operationId).
+	DeleteOrgReportDesignLogoWithResponse(ctx context.Context, org OrgHandle, designId ReportDesignId, reqEditors ...RequestEditorFn) (*DeleteOrgReportDesignLogoResponse, error)
+
+	// PutOrgReportDesignLogoWithBodyWithResponse Set the logo of one of the organization's house report designs (admins).
+	//
+	// As `PUT /user/report-designs/{designId}/logo`: multipart, one part named `file`, a PNG or a JPEG of at most 512 KB, kept only as the core's own re-encoding of its pixels. Recorded in the organization's audit log (`org.report_design_update`). The answer carries the design with its images.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /orgs/{org}/report-designs/{designId}/logo (the `PutOrgReportDesignLogo` operationId).
+	PutOrgReportDesignLogoWithBodyWithResponse(ctx context.Context, org OrgHandle, designId ReportDesignId, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*PutOrgReportDesignLogoResponse, error)
+
 	// SuspendOrgWithBodyWithResponse Suspend the organization (platform staff). It and everything under it answer 404 to everyone, over the API and over git, until it is reinstated. Nothing is deleted.
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
@@ -18091,6 +20783,15 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with PUT /user/installs/{ns}/{name} (the `PutAccountInstall` operationId).
 	PutAccountInstallWithResponse(ctx context.Context, ns Namespace, name AgentName, body PutAccountInstallJSONRequestBody, reqEditors ...RequestEditorFn) (*PutAccountInstallResponse, error)
 
+	// GetUserManagedSettingsWithResponse The managed settings the caller's organization set for them, signed.
+	//
+	// The values an organization's admins set for this member's Agentry clients, as a DSSE envelope of payload type `application/vnd.agentry.managed-settings+json` signed with the registry's release-signing key (the keys at `/.well-known/agentry/signing-keys.json`). The payload is described by `schemas/managed-settings-1.schema.json`, or, for a document bound to the members it is for, `schemas/managed-settings-2.schema.json`. The registry sets its `registry` field and, in a bound document, its `members`. A client accepts a document only from the registry it is signed in to, and a bound one only when `members` names the signed-in account; the registry never serves a bound document to an account it does not name. A locked setting is one the member cannot change; one that is not locked is an organization default. The answer is 204 when no settings apply to the caller, and 503 when the registry has no signing key or no base URL, since an unsigned or unbound document is never served.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /user/managed-settings (the `GetUserManagedSettings` operationId).
+	GetUserManagedSettingsWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetUserManagedSettingsResponse, error)
+
 	// GetUserNotificationSettingsWithResponse How the registry's alerts reach the caller.
 	//
 	// Email per kind of notification, and whether the dependency-alert banner shows in a front end (the site reads it). An account that never changed anything reads back with everything on.
@@ -18102,6 +20803,8 @@ type ClientWithResponsesInterface interface {
 
 	// UpdateUserNotificationSettingsWithBodyWithResponse Replace the caller's notification settings.
 	//
+	// Every required switch is sent, on or off. A write that leaves one out answers 422 naming it and changes nothing. An optional switch that is left out keeps its stored value.
+	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with PUT /user/notifications (the `UpdateUserNotificationSettings` operationId).
@@ -18109,55 +20812,156 @@ type ClientWithResponsesInterface interface {
 
 	// UpdateUserNotificationSettingsWithResponse Replace the caller's notification settings.
 	//
+	// Every required switch is sent, on or off. A write that leaves one out answers 422 naming it and changes nothing. An optional switch that is left out keeps its stored value.
+	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with PUT /user/notifications (the `UpdateUserNotificationSettings` operationId).
 	UpdateUserNotificationSettingsWithResponse(ctx context.Context, body UpdateUserNotificationSettingsJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateUserNotificationSettingsResponse, error)
 
-	// GetUserReportSettingsWithResponse The report design the caller's PDF reports take.
+	// ListUserReportDesignsWithResponse The caller's report design library.
 	//
-	// A profile setting: the whole report design, a theme document version 2, that `export_pdf` renders with in the caller's runs. The model never chooses it. An account that never chose reads back with no `design`, which is not the same as Plain: a signed-in client then falls to its own configuration, else Plain.
+	// Up to ten named report designs, oldest first, and which one is the default: the design `export_pdf` renders with in the caller's runs when the run picks none. The model never chooses a design. An account with no designs, or none as the default, reads back with no `default`, which is not the same as Plain: a signed-in client then falls to its own configuration, else Plain. The images are not listed; each entry says which it has.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
-	// Corresponds with GET /user/report-settings (the `GetUserReportSettings` operationId).
-	GetUserReportSettingsWithResponse(ctx context.Context, params *GetUserReportSettingsParams, reqEditors ...RequestEditorFn) (*GetUserReportSettingsResponse, error)
+	// Corresponds with GET /user/report-designs (the `ListUserReportDesigns` operationId).
+	ListUserReportDesignsWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*ListUserReportDesignsResponse, error)
 
-	// UpdateUserReportSettingsWithBodyWithResponse Replace the caller's report settings.
+	// CreateUserReportDesignWithBodyWithResponse Add a report design to the caller's library.
 	//
-	// A full replace: a body with no `design` clears the choice. The design is validated by the core's pkg/reportdesign before it is stored: a document that breaks a rule (an unknown key, a name off a closed list, a font in a role it cannot take, a colour that is not `#rrggbb` or whose contrast on white is too low, a text that is not one line, over 16 KB) is refused 422 (`validation`), the field named `design.<path>`. The answer carries the design in its canonical form. A design that carries a `logo` replaces the stored logo with the core's own re-encoding of it; one that carries none leaves a stored logo as it is (remove it with DELETE /user/report-settings/logo), so a client that does not know logos never drops one by saving. A body with no design clears the logo too.
+	// The design is validated by the core's pkg/reportdesign before it is stored: a document that breaks a rule (an unknown key, a name off a closed list, a font in a role it cannot take, a colour that is not `#rrggbb` or whose contrast on white is too low for where it goes, a text that is not one line, a cover fact twice, an image or a custom cover over its bounds, over 24 KB without them) is refused 422 (`validation`), the field named `design.<path>`. A version-2 document is refused the same way, with no mapping. The library holds ten designs: an eleventh is 409 `conflict`. `default` makes the new design the default, and the previous default an ordinary design of the library; without it the default is unchanged. A document that carries `logo`, `coverImage` or `customCover` stores each as the core's own re-encoding of it. The answer carries the design in its canonical form, its images only on `include=assets`.
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
-	// Corresponds with PUT /user/report-settings (the `UpdateUserReportSettings` operationId).
-	UpdateUserReportSettingsWithBodyWithResponse(ctx context.Context, params *UpdateUserReportSettingsParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateUserReportSettingsResponse, error)
+	// Corresponds with POST /user/report-designs (the `CreateUserReportDesign` operationId).
+	CreateUserReportDesignWithBodyWithResponse(ctx context.Context, params *CreateUserReportDesignParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateUserReportDesignResponse, error)
 
-	// UpdateUserReportSettingsWithResponse Replace the caller's report settings.
+	// CreateUserReportDesignWithResponse Add a report design to the caller's library.
 	//
-	// A full replace: a body with no `design` clears the choice. The design is validated by the core's pkg/reportdesign before it is stored: a document that breaks a rule (an unknown key, a name off a closed list, a font in a role it cannot take, a colour that is not `#rrggbb` or whose contrast on white is too low, a text that is not one line, over 16 KB) is refused 422 (`validation`), the field named `design.<path>`. The answer carries the design in its canonical form. A design that carries a `logo` replaces the stored logo with the core's own re-encoding of it; one that carries none leaves a stored logo as it is (remove it with DELETE /user/report-settings/logo), so a client that does not know logos never drops one by saving. A body with no design clears the logo too.
+	// The design is validated by the core's pkg/reportdesign before it is stored: a document that breaks a rule (an unknown key, a name off a closed list, a font in a role it cannot take, a colour that is not `#rrggbb` or whose contrast on white is too low for where it goes, a text that is not one line, a cover fact twice, an image or a custom cover over its bounds, over 24 KB without them) is refused 422 (`validation`), the field named `design.<path>`. A version-2 document is refused the same way, with no mapping. The library holds ten designs: an eleventh is 409 `conflict`. `default` makes the new design the default, and the previous default an ordinary design of the library; without it the default is unchanged. A document that carries `logo`, `coverImage` or `customCover` stores each as the core's own re-encoding of it. The answer carries the design in its canonical form, its images only on `include=assets`.
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
-	// Corresponds with PUT /user/report-settings (the `UpdateUserReportSettings` operationId).
-	UpdateUserReportSettingsWithResponse(ctx context.Context, params *UpdateUserReportSettingsParams, body UpdateUserReportSettingsJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateUserReportSettingsResponse, error)
+	// Corresponds with POST /user/report-designs (the `CreateUserReportDesign` operationId).
+	CreateUserReportDesignWithResponse(ctx context.Context, params *CreateUserReportDesignParams, body CreateUserReportDesignJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateUserReportDesignResponse, error)
 
-	// DeleteUserReportLogoWithResponse Remove the logo from the caller's report design.
+	// SetUserReportDesignDefaultWithBodyWithResponse Set which of the caller's designs their runs take by default.
 	//
-	// The design stays. Removing a logo that is not there is not an error.
-	//
-	// Returns a wrapper object for the known response body format(s).
-	//
-	// Corresponds with DELETE /user/report-settings/logo (the `DeleteUserReportLogo` operationId).
-	DeleteUserReportLogoWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*DeleteUserReportLogoResponse, error)
-
-	// PutUserReportLogoWithBodyWithResponse Set the logo of the caller's report design.
-	//
-	// Multipart, one part named `file`: PNG or JPEG, at most 512 KB. The core decodes it, scales it down to fit 1024 pixels each way and encodes it again as PNG from the pixels, so nothing of the upload but its pixels is kept; the runner draws it only in the title block, and it never comes from the model or a URL. Anything but a PNG or a JPEG (SVG and GIF included) is 415 `unsupported-image`; over 512 KB, over 16 million pixels, or over 512 KB as a PNG is 413 `upload-too-large`. A logo travels with a design, so with none saved this is 409 `conflict`. Replaces any logo the design had. The answer carries the design with its logo.
+	// An id of one of the caller's designs makes it the default; another account's id, or none the caller has, is 404. No id, or null, makes no design the default, so a run falls to the client's own choice. The answer is the library as it now is.
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
-	// Corresponds with PUT /user/report-settings/logo (the `PutUserReportLogo` operationId).
-	PutUserReportLogoWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*PutUserReportLogoResponse, error)
+	// Corresponds with PUT /user/report-designs/default (the `SetUserReportDesignDefault` operationId).
+	SetUserReportDesignDefaultWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*SetUserReportDesignDefaultResponse, error)
+
+	// SetUserReportDesignDefaultWithResponse Set which of the caller's designs their runs take by default.
+	//
+	// An id of one of the caller's designs makes it the default; another account's id, or none the caller has, is 404. No id, or null, makes no design the default, so a run falls to the client's own choice. The answer is the library as it now is.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /user/report-designs/default (the `SetUserReportDesignDefault` operationId).
+	SetUserReportDesignDefaultWithResponse(ctx context.Context, body SetUserReportDesignDefaultJSONRequestBody, reqEditors ...RequestEditorFn) (*SetUserReportDesignDefaultResponse, error)
+
+	// DeleteUserReportDesignWithResponse Remove one of the caller's report designs, images included.
+	//
+	// Removing the default leaves the account with no default. Another account's design, or one already gone, is 404.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with DELETE /user/report-designs/{designId} (the `DeleteUserReportDesign` operationId).
+	DeleteUserReportDesignWithResponse(ctx context.Context, designId ReportDesignId, reqEditors ...RequestEditorFn) (*DeleteUserReportDesignResponse, error)
+
+	// GetUserReportDesignWithResponse One of the caller's report designs.
+	//
+	// The design in its canonical form. Its images (`logo`, `coverImage`, `customCover`) come only with `include=assets`: a client that does not draw them reads the document without them. Another account's design is 404.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /user/report-designs/{designId} (the `GetUserReportDesign` operationId).
+	GetUserReportDesignWithResponse(ctx context.Context, designId ReportDesignId, params *GetUserReportDesignParams, reqEditors ...RequestEditorFn) (*GetUserReportDesignResponse, error)
+
+	// UpdateUserReportDesignWithBodyWithResponse Replace one of the caller's report designs.
+	//
+	// A full replace of the document, validated as a create is, the field named `design.<path>` on a refusal, and the stored design standing. The images stay as they are unless the document carries them: a `logo`, `coverImage` or `customCover` in the document replaces the stored one with the core's own re-encoding of it, and a document without them leaves them, so a client that does not know an image never drops one by saving (remove one with its DELETE route). Whether the design is the default is not changed here.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /user/report-designs/{designId} (the `UpdateUserReportDesign` operationId).
+	UpdateUserReportDesignWithBodyWithResponse(ctx context.Context, designId ReportDesignId, params *UpdateUserReportDesignParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateUserReportDesignResponse, error)
+
+	// UpdateUserReportDesignWithResponse Replace one of the caller's report designs.
+	//
+	// A full replace of the document, validated as a create is, the field named `design.<path>` on a refusal, and the stored design standing. The images stay as they are unless the document carries them: a `logo`, `coverImage` or `customCover` in the document replaces the stored one with the core's own re-encoding of it, and a document without them leaves them, so a client that does not know an image never drops one by saving (remove one with its DELETE route). Whether the design is the default is not changed here.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /user/report-designs/{designId} (the `UpdateUserReportDesign` operationId).
+	UpdateUserReportDesignWithResponse(ctx context.Context, designId ReportDesignId, params *UpdateUserReportDesignParams, body UpdateUserReportDesignJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateUserReportDesignResponse, error)
+
+	// DeleteUserReportDesignCoverImageWithResponse Remove the cover image from one of the caller's report designs.
+	//
+	// The design stays. Removing a cover image that is not there is not an error. The answer carries the design with its images.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with DELETE /user/report-designs/{designId}/cover-image (the `DeleteUserReportDesignCoverImage` operationId).
+	DeleteUserReportDesignCoverImageWithResponse(ctx context.Context, designId ReportDesignId, reqEditors ...RequestEditorFn) (*DeleteUserReportDesignCoverImageResponse, error)
+
+	// PutUserReportDesignCoverImageWithBodyWithResponse Set the cover image of one of the caller's report designs.
+	//
+	// Multipart, one part named `file`: PNG or JPEG, at most 2 MB. The core decodes it, scales it down to fit 2048 pixels each way and encodes it again from the pixels in the format it came in (a photograph stays a JPEG), so nothing of the upload but its pixels is kept; the runner draws it across the top of a plate cover and offers it to a custom cover, and it never comes from the model or a URL. Anything but a PNG or a JPEG is 415 `unsupported-image`; over 2 MB, over 16 million pixels, or over 2 MB encoded again is 413 `upload-too-large`. Replaces any cover image the design had. The answer carries the design with its images.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /user/report-designs/{designId}/cover-image (the `PutUserReportDesignCoverImage` operationId).
+	PutUserReportDesignCoverImageWithBodyWithResponse(ctx context.Context, designId ReportDesignId, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*PutUserReportDesignCoverImageResponse, error)
+
+	// DeleteUserReportDesignCustomCoverWithResponse Remove the custom cover from one of the caller's report designs.
+	//
+	// The design stays, its cover style included: a `custom` style with no custom cover draws the band style. Removing a custom cover that is not there is not an error. The answer carries the design with its images.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with DELETE /user/report-designs/{designId}/custom-cover (the `DeleteUserReportDesignCustomCover` operationId).
+	DeleteUserReportDesignCustomCoverWithResponse(ctx context.Context, designId ReportDesignId, reqEditors ...RequestEditorFn) (*DeleteUserReportDesignCustomCoverResponse, error)
+
+	// PutUserReportDesignCustomCoverWithBodyWithResponse Set the custom cover of one of the caller's report designs.
+	//
+	// The custom cover whole: its Typst source (at most 32 KiB of text), its images (at most six, each a PNG or a JPEG in base64 that the core decodes, pixel-caps and encodes again in its format, 2 MB in all as stored) and, optionally, a PNG thumbnail of its last render (at most 300 KB). The source is code the runner compiles only under the confinement every export runs in, with the render root as its whole world; it is held to its bounds here, not read. A cover over a bound is 422 (`validation`) naming `customCover.<path>`; an image in no format the core reads is 415 `unsupported-image`. Replaces any custom cover the design had. The design draws it only while its cover style is `custom`. The answer carries the design with its images.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /user/report-designs/{designId}/custom-cover (the `PutUserReportDesignCustomCover` operationId).
+	PutUserReportDesignCustomCoverWithBodyWithResponse(ctx context.Context, designId ReportDesignId, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*PutUserReportDesignCustomCoverResponse, error)
+
+	// PutUserReportDesignCustomCoverWithResponse Set the custom cover of one of the caller's report designs.
+	//
+	// The custom cover whole: its Typst source (at most 32 KiB of text), its images (at most six, each a PNG or a JPEG in base64 that the core decodes, pixel-caps and encodes again in its format, 2 MB in all as stored) and, optionally, a PNG thumbnail of its last render (at most 300 KB). The source is code the runner compiles only under the confinement every export runs in, with the render root as its whole world; it is held to its bounds here, not read. A cover over a bound is 422 (`validation`) naming `customCover.<path>`; an image in no format the core reads is 415 `unsupported-image`. Replaces any custom cover the design had. The design draws it only while its cover style is `custom`. The answer carries the design with its images.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /user/report-designs/{designId}/custom-cover (the `PutUserReportDesignCustomCover` operationId).
+	PutUserReportDesignCustomCoverWithResponse(ctx context.Context, designId ReportDesignId, body PutUserReportDesignCustomCoverJSONRequestBody, reqEditors ...RequestEditorFn) (*PutUserReportDesignCustomCoverResponse, error)
+
+	// DeleteUserReportDesignLogoWithResponse Remove the logo from one of the caller's report designs.
+	//
+	// The design stays. Removing a logo that is not there is not an error. The answer carries the design with its images.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with DELETE /user/report-designs/{designId}/logo (the `DeleteUserReportDesignLogo` operationId).
+	DeleteUserReportDesignLogoWithResponse(ctx context.Context, designId ReportDesignId, reqEditors ...RequestEditorFn) (*DeleteUserReportDesignLogoResponse, error)
+
+	// PutUserReportDesignLogoWithBodyWithResponse Set the logo of one of the caller's report designs.
+	//
+	// Multipart, one part named `file`: PNG or JPEG, at most 512 KB. The core decodes it, scales it down to fit 1024 pixels each way and encodes it again as PNG from the pixels, so nothing of the upload but its pixels is kept; the runner draws it in the title block, on a cover whose facts include it and in a logoLeft header, and it never comes from the model or a URL. Anything but a PNG or a JPEG (SVG and GIF included) is 415 `unsupported-image`; over 512 KB, over 16 million pixels, or over 512 KB as a PNG is 413 `upload-too-large`. Replaces any logo the design had. The answer carries the design with its images.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /user/report-designs/{designId}/logo (the `PutUserReportDesignLogo` operationId).
+	PutUserReportDesignLogoWithBodyWithResponse(ctx context.Context, designId ReportDesignId, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*PutUserReportDesignLogoResponse, error)
 
 	// RevokeOtherUserSessionsWithResponse Revoke every session except the calling one ("sign out everywhere else").
 	//
@@ -18232,6 +21036,15 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with PUT /user/stars/{ns}/{name} (the `StarAgent` operationId).
 	StarAgentWithResponse(ctx context.Context, ns Namespace, name AgentName, reqEditors ...RequestEditorFn) (*StarAgentResponse, error)
 
+	// ListUserSubmissionsWithResponse The versions the caller submitted, with where each stands.
+	//
+	// Every version the caller submitted, newest first, in any state: scanning, held for review (with when its review opened), published, rejected, withdrawn, quarantined, yanked or blocked. A version of a QuickAgent the caller can no longer read is left out. The report of each is `GET /agents/{ns}/{name}/versions/{version}/report`. Keyset-paged like the activity feed; `status` narrows the list to one state.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /user/submissions (the `ListUserSubmissions` operationId).
+	ListUserSubmissionsWithResponse(ctx context.Context, params *ListUserSubmissionsParams, reqEditors ...RequestEditorFn) (*ListUserSubmissionsResponse, error)
+
 	// ListTokensWithResponse List the caller's personal access tokens (metadata only).
 	//
 	// Returns a wrapper object for the known response body format(s).
@@ -18255,7 +21068,7 @@ type ClientWithResponsesInterface interface {
 
 	// CreateDesktopGrantWithBodyWithResponse Record a one-time grant for the desktop app's browser sign-in.
 	//
-	// Session-only. The server's own `/ui/authorize` page calls this after the user consents; the response is a short-lived, single-use `code` bound to the app's `state` nonce. No token is minted here — the desktop app exchanges the code at `POST /auth/desktop/exchange` from its own process, so the PAT never travels in a URL. The grant's scopes are fixed to the desktop set (agent:read, agent:publish, repo:read, repo:write, user:profile, run:read, run:write).
+	// Session-only. The server's own `/ui/authorize` page calls this after the user consents; the response is a short-lived, single-use `code` bound to the app's `state` nonce. No token is minted here — the desktop app exchanges the code at `POST /auth/desktop/exchange` from its own process, so the PAT never travels in a URL. The grant's scopes are fixed to the desktop set (agent:read, agent:publish, repo:read, repo:write, user:profile, run:read, run:write). With `runhost`, the grant is for a remote runhost instead: its token carries `credits:session` alone and is named `Runhost <name> (credits only)`.
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -18264,7 +21077,7 @@ type ClientWithResponsesInterface interface {
 
 	// CreateDesktopGrantWithResponse Record a one-time grant for the desktop app's browser sign-in.
 	//
-	// Session-only. The server's own `/ui/authorize` page calls this after the user consents; the response is a short-lived, single-use `code` bound to the app's `state` nonce. No token is minted here — the desktop app exchanges the code at `POST /auth/desktop/exchange` from its own process, so the PAT never travels in a URL. The grant's scopes are fixed to the desktop set (agent:read, agent:publish, repo:read, repo:write, user:profile, run:read, run:write).
+	// Session-only. The server's own `/ui/authorize` page calls this after the user consents; the response is a short-lived, single-use `code` bound to the app's `state` nonce. No token is minted here — the desktop app exchanges the code at `POST /auth/desktop/exchange` from its own process, so the PAT never travels in a URL. The grant's scopes are fixed to the desktop set (agent:read, agent:publish, repo:read, repo:write, user:profile, run:read, run:write). With `runhost`, the grant is for a remote runhost instead: its token carries `credits:session` alone and is named `Runhost <name> (credits only)`.
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -18272,6 +21085,8 @@ type ClientWithResponsesInterface interface {
 	CreateDesktopGrantWithResponse(ctx context.Context, body CreateDesktopGrantJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateDesktopGrantResponse, error)
 
 	// RevokeTokenWithResponse Revoke a PAT immediately.
+	//
+	// Session-only, except that a PAT may revoke itself, whatever its scopes, `credits:session` included.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
@@ -19721,6 +22536,54 @@ func (r GetVersionReportResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r GetVersionReportResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type WithdrawVersionResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *Problem
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r WithdrawVersionResponse) GetApplicationproblemJSON409() *Problem {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r WithdrawVersionResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r WithdrawVersionResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r WithdrawVersionResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r WithdrawVersionResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r WithdrawVersionResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -22550,6 +25413,527 @@ func (r ReinstateOrgResponse) ContentType() string {
 	return ""
 }
 
+type ListOrgReportDesignsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *OrgReportDesignList
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListOrgReportDesignsResponse) GetJSON200() *OrgReportDesignList {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ListOrgReportDesignsResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ListOrgReportDesignsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListOrgReportDesignsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListOrgReportDesignsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListOrgReportDesignsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type CreateOrgReportDesignResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON201 the response for an HTTP 201 `application/json` response
+	JSON201 *OrgReportDesignRecord
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// GetJSON201 returns the response for an HTTP 201 `application/json` response
+func (r CreateOrgReportDesignResponse) GetJSON201() *OrgReportDesignRecord {
+	return r.JSON201
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r CreateOrgReportDesignResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r CreateOrgReportDesignResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r CreateOrgReportDesignResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r CreateOrgReportDesignResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r CreateOrgReportDesignResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type DeleteOrgReportDesignResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r DeleteOrgReportDesignResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r DeleteOrgReportDesignResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r DeleteOrgReportDesignResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r DeleteOrgReportDesignResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r DeleteOrgReportDesignResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type GetOrgReportDesignResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *OrgReportDesignRecord
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetOrgReportDesignResponse) GetJSON200() *OrgReportDesignRecord {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r GetOrgReportDesignResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r GetOrgReportDesignResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetOrgReportDesignResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetOrgReportDesignResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetOrgReportDesignResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type UpdateOrgReportDesignResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *OrgReportDesignRecord
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r UpdateOrgReportDesignResponse) GetJSON200() *OrgReportDesignRecord {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r UpdateOrgReportDesignResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r UpdateOrgReportDesignResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r UpdateOrgReportDesignResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r UpdateOrgReportDesignResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r UpdateOrgReportDesignResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type DeleteOrgReportDesignCoverImageResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *OrgReportDesignRecord
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r DeleteOrgReportDesignCoverImageResponse) GetJSON200() *OrgReportDesignRecord {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r DeleteOrgReportDesignCoverImageResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r DeleteOrgReportDesignCoverImageResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r DeleteOrgReportDesignCoverImageResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r DeleteOrgReportDesignCoverImageResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r DeleteOrgReportDesignCoverImageResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type PutOrgReportDesignCoverImageResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *OrgReportDesignRecord
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r PutOrgReportDesignCoverImageResponse) GetJSON200() *OrgReportDesignRecord {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r PutOrgReportDesignCoverImageResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r PutOrgReportDesignCoverImageResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r PutOrgReportDesignCoverImageResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r PutOrgReportDesignCoverImageResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r PutOrgReportDesignCoverImageResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type DeleteOrgReportDesignCustomCoverResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *OrgReportDesignRecord
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r DeleteOrgReportDesignCustomCoverResponse) GetJSON200() *OrgReportDesignRecord {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r DeleteOrgReportDesignCustomCoverResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r DeleteOrgReportDesignCustomCoverResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r DeleteOrgReportDesignCustomCoverResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r DeleteOrgReportDesignCustomCoverResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r DeleteOrgReportDesignCustomCoverResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type PutOrgReportDesignCustomCoverResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *OrgReportDesignRecord
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r PutOrgReportDesignCustomCoverResponse) GetJSON200() *OrgReportDesignRecord {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r PutOrgReportDesignCustomCoverResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r PutOrgReportDesignCustomCoverResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r PutOrgReportDesignCustomCoverResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r PutOrgReportDesignCustomCoverResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r PutOrgReportDesignCustomCoverResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type DeleteOrgReportDesignLogoResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *OrgReportDesignRecord
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r DeleteOrgReportDesignLogoResponse) GetJSON200() *OrgReportDesignRecord {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r DeleteOrgReportDesignLogoResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r DeleteOrgReportDesignLogoResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r DeleteOrgReportDesignLogoResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r DeleteOrgReportDesignLogoResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r DeleteOrgReportDesignLogoResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type PutOrgReportDesignLogoResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *OrgReportDesignRecord
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r PutOrgReportDesignLogoResponse) GetJSON200() *OrgReportDesignRecord {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r PutOrgReportDesignLogoResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r PutOrgReportDesignLogoResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r PutOrgReportDesignLogoResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r PutOrgReportDesignLogoResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r PutOrgReportDesignLogoResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type SuspendOrgResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -24663,6 +28047,61 @@ func (r PutAccountInstallResponse) ContentType() string {
 	return ""
 }
 
+type GetUserManagedSettingsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *ManagedSettingsEnvelope
+	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationproblemJSON503 *Problem
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetUserManagedSettingsResponse) GetJSON200() *ManagedSettingsEnvelope {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r GetUserManagedSettingsResponse) GetApplicationproblemJSON503() *Problem {
+	return r.ApplicationproblemJSON503
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r GetUserManagedSettingsResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r GetUserManagedSettingsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetUserManagedSettingsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetUserManagedSettingsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetUserManagedSettingsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type GetUserNotificationSettingsResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -24759,32 +28198,32 @@ func (r UpdateUserNotificationSettingsResponse) ContentType() string {
 	return ""
 }
 
-type GetUserReportSettingsResponse struct {
+type ListUserReportDesignsResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
 	// JSON200 the response for an HTTP 200 `application/json` response
-	JSON200 *ReportSettings
+	JSON200 *ReportDesignList
 	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
 	ApplicationproblemJSONDefault *Problem
 }
 
 // GetJSON200 returns the response for an HTTP 200 `application/json` response
-func (r GetUserReportSettingsResponse) GetJSON200() *ReportSettings {
+func (r ListUserReportDesignsResponse) GetJSON200() *ReportDesignList {
 	return r.JSON200
 }
 
 // GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
-func (r GetUserReportSettingsResponse) GetApplicationproblemJSONDefault() *Problem {
+func (r ListUserReportDesignsResponse) GetApplicationproblemJSONDefault() *Problem {
 	return r.ApplicationproblemJSONDefault
 }
 
 // GetBody returns the raw response body bytes
-func (r GetUserReportSettingsResponse) GetBody() []byte {
+func (r ListUserReportDesignsResponse) GetBody() []byte {
 	return r.Body
 }
 
 // Status returns HTTPResponse.Status
-func (r GetUserReportSettingsResponse) Status() string {
+func (r ListUserReportDesignsResponse) Status() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Status
 	}
@@ -24792,7 +28231,7 @@ func (r GetUserReportSettingsResponse) Status() string {
 }
 
 // StatusCode returns HTTPResponse.StatusCode
-func (r GetUserReportSettingsResponse) StatusCode() int {
+func (r ListUserReportDesignsResponse) StatusCode() int {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.StatusCode
 	}
@@ -24800,39 +28239,39 @@ func (r GetUserReportSettingsResponse) StatusCode() int {
 }
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
-func (r GetUserReportSettingsResponse) ContentType() string {
+func (r ListUserReportDesignsResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
 	return ""
 }
 
-type UpdateUserReportSettingsResponse struct {
+type CreateUserReportDesignResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
-	// JSON200 the response for an HTTP 200 `application/json` response
-	JSON200 *ReportSettings
+	// JSON201 the response for an HTTP 201 `application/json` response
+	JSON201 *ReportDesignRecord
 	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
 	ApplicationproblemJSONDefault *Problem
 }
 
-// GetJSON200 returns the response for an HTTP 200 `application/json` response
-func (r UpdateUserReportSettingsResponse) GetJSON200() *ReportSettings {
-	return r.JSON200
+// GetJSON201 returns the response for an HTTP 201 `application/json` response
+func (r CreateUserReportDesignResponse) GetJSON201() *ReportDesignRecord {
+	return r.JSON201
 }
 
 // GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
-func (r UpdateUserReportSettingsResponse) GetApplicationproblemJSONDefault() *Problem {
+func (r CreateUserReportDesignResponse) GetApplicationproblemJSONDefault() *Problem {
 	return r.ApplicationproblemJSONDefault
 }
 
 // GetBody returns the raw response body bytes
-func (r UpdateUserReportSettingsResponse) GetBody() []byte {
+func (r CreateUserReportDesignResponse) GetBody() []byte {
 	return r.Body
 }
 
 // Status returns HTTPResponse.Status
-func (r UpdateUserReportSettingsResponse) Status() string {
+func (r CreateUserReportDesignResponse) Status() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Status
 	}
@@ -24840,7 +28279,7 @@ func (r UpdateUserReportSettingsResponse) Status() string {
 }
 
 // StatusCode returns HTTPResponse.StatusCode
-func (r UpdateUserReportSettingsResponse) StatusCode() int {
+func (r CreateUserReportDesignResponse) StatusCode() int {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.StatusCode
 	}
@@ -24848,39 +28287,39 @@ func (r UpdateUserReportSettingsResponse) StatusCode() int {
 }
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
-func (r UpdateUserReportSettingsResponse) ContentType() string {
+func (r CreateUserReportDesignResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
 	return ""
 }
 
-type DeleteUserReportLogoResponse struct {
+type SetUserReportDesignDefaultResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
 	// JSON200 the response for an HTTP 200 `application/json` response
-	JSON200 *ReportSettings
+	JSON200 *ReportDesignList
 	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
 	ApplicationproblemJSONDefault *Problem
 }
 
 // GetJSON200 returns the response for an HTTP 200 `application/json` response
-func (r DeleteUserReportLogoResponse) GetJSON200() *ReportSettings {
+func (r SetUserReportDesignDefaultResponse) GetJSON200() *ReportDesignList {
 	return r.JSON200
 }
 
 // GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
-func (r DeleteUserReportLogoResponse) GetApplicationproblemJSONDefault() *Problem {
+func (r SetUserReportDesignDefaultResponse) GetApplicationproblemJSONDefault() *Problem {
 	return r.ApplicationproblemJSONDefault
 }
 
 // GetBody returns the raw response body bytes
-func (r DeleteUserReportLogoResponse) GetBody() []byte {
+func (r SetUserReportDesignDefaultResponse) GetBody() []byte {
 	return r.Body
 }
 
 // Status returns HTTPResponse.Status
-func (r DeleteUserReportLogoResponse) Status() string {
+func (r SetUserReportDesignDefaultResponse) Status() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Status
 	}
@@ -24888,7 +28327,7 @@ func (r DeleteUserReportLogoResponse) Status() string {
 }
 
 // StatusCode returns HTTPResponse.StatusCode
-func (r DeleteUserReportLogoResponse) StatusCode() int {
+func (r SetUserReportDesignDefaultResponse) StatusCode() int {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.StatusCode
 	}
@@ -24896,39 +28335,32 @@ func (r DeleteUserReportLogoResponse) StatusCode() int {
 }
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
-func (r DeleteUserReportLogoResponse) ContentType() string {
+func (r SetUserReportDesignDefaultResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
 	return ""
 }
 
-type PutUserReportLogoResponse struct {
+type DeleteUserReportDesignResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
-	// JSON200 the response for an HTTP 200 `application/json` response
-	JSON200 *ReportSettings
 	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
 	ApplicationproblemJSONDefault *Problem
 }
 
-// GetJSON200 returns the response for an HTTP 200 `application/json` response
-func (r PutUserReportLogoResponse) GetJSON200() *ReportSettings {
-	return r.JSON200
-}
-
 // GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
-func (r PutUserReportLogoResponse) GetApplicationproblemJSONDefault() *Problem {
+func (r DeleteUserReportDesignResponse) GetApplicationproblemJSONDefault() *Problem {
 	return r.ApplicationproblemJSONDefault
 }
 
 // GetBody returns the raw response body bytes
-func (r PutUserReportLogoResponse) GetBody() []byte {
+func (r DeleteUserReportDesignResponse) GetBody() []byte {
 	return r.Body
 }
 
 // Status returns HTTPResponse.Status
-func (r PutUserReportLogoResponse) Status() string {
+func (r DeleteUserReportDesignResponse) Status() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Status
 	}
@@ -24936,7 +28368,7 @@ func (r PutUserReportLogoResponse) Status() string {
 }
 
 // StatusCode returns HTTPResponse.StatusCode
-func (r PutUserReportLogoResponse) StatusCode() int {
+func (r DeleteUserReportDesignResponse) StatusCode() int {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.StatusCode
 	}
@@ -24944,7 +28376,391 @@ func (r PutUserReportLogoResponse) StatusCode() int {
 }
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
-func (r PutUserReportLogoResponse) ContentType() string {
+func (r DeleteUserReportDesignResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type GetUserReportDesignResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *ReportDesignRecord
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetUserReportDesignResponse) GetJSON200() *ReportDesignRecord {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r GetUserReportDesignResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r GetUserReportDesignResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetUserReportDesignResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetUserReportDesignResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetUserReportDesignResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type UpdateUserReportDesignResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *ReportDesignRecord
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r UpdateUserReportDesignResponse) GetJSON200() *ReportDesignRecord {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r UpdateUserReportDesignResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r UpdateUserReportDesignResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r UpdateUserReportDesignResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r UpdateUserReportDesignResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r UpdateUserReportDesignResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type DeleteUserReportDesignCoverImageResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *ReportDesignRecord
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r DeleteUserReportDesignCoverImageResponse) GetJSON200() *ReportDesignRecord {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r DeleteUserReportDesignCoverImageResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r DeleteUserReportDesignCoverImageResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r DeleteUserReportDesignCoverImageResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r DeleteUserReportDesignCoverImageResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r DeleteUserReportDesignCoverImageResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type PutUserReportDesignCoverImageResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *ReportDesignRecord
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r PutUserReportDesignCoverImageResponse) GetJSON200() *ReportDesignRecord {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r PutUserReportDesignCoverImageResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r PutUserReportDesignCoverImageResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r PutUserReportDesignCoverImageResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r PutUserReportDesignCoverImageResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r PutUserReportDesignCoverImageResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type DeleteUserReportDesignCustomCoverResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *ReportDesignRecord
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r DeleteUserReportDesignCustomCoverResponse) GetJSON200() *ReportDesignRecord {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r DeleteUserReportDesignCustomCoverResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r DeleteUserReportDesignCustomCoverResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r DeleteUserReportDesignCustomCoverResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r DeleteUserReportDesignCustomCoverResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r DeleteUserReportDesignCustomCoverResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type PutUserReportDesignCustomCoverResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *ReportDesignRecord
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r PutUserReportDesignCustomCoverResponse) GetJSON200() *ReportDesignRecord {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r PutUserReportDesignCustomCoverResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r PutUserReportDesignCustomCoverResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r PutUserReportDesignCustomCoverResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r PutUserReportDesignCustomCoverResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r PutUserReportDesignCustomCoverResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type DeleteUserReportDesignLogoResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *ReportDesignRecord
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r DeleteUserReportDesignLogoResponse) GetJSON200() *ReportDesignRecord {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r DeleteUserReportDesignLogoResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r DeleteUserReportDesignLogoResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r DeleteUserReportDesignLogoResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r DeleteUserReportDesignLogoResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r DeleteUserReportDesignLogoResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type PutUserReportDesignLogoResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *ReportDesignRecord
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r PutUserReportDesignLogoResponse) GetJSON200() *ReportDesignRecord {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r PutUserReportDesignLogoResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r PutUserReportDesignLogoResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r PutUserReportDesignLogoResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r PutUserReportDesignLogoResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r PutUserReportDesignLogoResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -25294,6 +29110,54 @@ func (r StarAgentResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r StarAgentResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type ListUserSubmissionsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *SubmissionPage
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListUserSubmissionsResponse) GetJSON200() *SubmissionPage {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ListUserSubmissionsResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ListUserSubmissionsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListUserSubmissionsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListUserSubmissionsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListUserSubmissionsResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -26437,6 +30301,36 @@ func (c *ClientWithResponses) GetVersionReportWithResponse(ctx context.Context, 
 		return nil, err
 	}
 	return ParseGetVersionReportResponse(rsp)
+}
+
+// WithdrawVersionWithBodyWithResponse Withdraw a version waiting in human review (publish permission).
+//
+// Takes back a version whose scan held it for a person's review (`needs_review`). Its review item closes as `withdrawn`, the version moves to the terminal `withdrawn` state, and the audit log records who withdrew it and why. A withdrawn version is never installable, and its version number stays used: publish a fix as a new version. `409` when the version is not waiting in review: still scanning, already published, rejected or withdrawn, or already decided by a reviewer.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /agents/{ns}/{name}/versions/{version}/withdraw (the `WithdrawVersion` operationId).
+func (c *ClientWithResponses) WithdrawVersionWithBodyWithResponse(ctx context.Context, ns Namespace, name AgentName, version VersionString, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*WithdrawVersionResponse, error) {
+	rsp, err := c.WithdrawVersionWithBody(ctx, ns, name, version, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseWithdrawVersionResponse(rsp)
+}
+
+// WithdrawVersionWithResponse Withdraw a version waiting in human review (publish permission).
+//
+// Takes back a version whose scan held it for a person's review (`needs_review`). Its review item closes as `withdrawn`, the version moves to the terminal `withdrawn` state, and the audit log records who withdrew it and why. A withdrawn version is never installable, and its version number stays used: publish a fix as a new version. `409` when the version is not waiting in review: still scanning, already published, rejected or withdrawn, or already decided by a reviewer.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /agents/{ns}/{name}/versions/{version}/withdraw (the `WithdrawVersion` operationId).
+func (c *ClientWithResponses) WithdrawVersionWithResponse(ctx context.Context, ns Namespace, name AgentName, version VersionString, body WithdrawVersionJSONRequestBody, reqEditors ...RequestEditorFn) (*WithdrawVersionResponse, error) {
+	rsp, err := c.WithdrawVersion(ctx, ns, name, version, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseWithdrawVersionResponse(rsp)
 }
 
 // YankVersionWithBodyWithResponse Yank a published version (publish permission).
@@ -27605,6 +31499,216 @@ func (c *ClientWithResponses) ReinstateOrgWithResponse(ctx context.Context, org 
 	return ParseReinstateOrgResponse(rsp)
 }
 
+// ListOrgReportDesignsWithResponse The organization's house report designs, for any active member.
+//
+// Up to ten named report designs the organization's admins keep, oldest first, which a member picks for a run by the organization's handle and the design's name. There is no default: a run that picks none takes the person's own default. Membership is read at every call, and a signed-in caller who is not an active member of the organization is answered 404, so the route says nothing of what an organization keeps to anyone outside it. The images are not listed; each entry says which it has.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /orgs/{org}/report-designs (the `ListOrgReportDesigns` operationId).
+func (c *ClientWithResponses) ListOrgReportDesignsWithResponse(ctx context.Context, org OrgHandle, reqEditors ...RequestEditorFn) (*ListOrgReportDesignsResponse, error) {
+	rsp, err := c.ListOrgReportDesigns(ctx, org, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListOrgReportDesignsResponse(rsp)
+}
+
+// CreateOrgReportDesignWithBodyWithResponse Add a house report design to the organization's library (admins).
+//
+// As `POST /user/report-designs`, validated by the core's pkg/reportdesign the same way and refused 422 the same way, with two rules of the organization's own: the library holds ten designs, an eleventh is 409 `conflict`; and a design's name is unique within the organization, compared without regard to case, since a run names one, so a second of a name is 409 `conflict`. A document that carries `logo`, `coverImage` or `customCover` stores each as the core's own re-encoding of it. Recorded in the organization's audit log (`org.report_design_create`). The answer carries the design in its canonical form, its images only on `include=assets`.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /orgs/{org}/report-designs (the `CreateOrgReportDesign` operationId).
+func (c *ClientWithResponses) CreateOrgReportDesignWithBodyWithResponse(ctx context.Context, org OrgHandle, params *CreateOrgReportDesignParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateOrgReportDesignResponse, error) {
+	rsp, err := c.CreateOrgReportDesignWithBody(ctx, org, params, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreateOrgReportDesignResponse(rsp)
+}
+
+// CreateOrgReportDesignWithResponse Add a house report design to the organization's library (admins).
+//
+// As `POST /user/report-designs`, validated by the core's pkg/reportdesign the same way and refused 422 the same way, with two rules of the organization's own: the library holds ten designs, an eleventh is 409 `conflict`; and a design's name is unique within the organization, compared without regard to case, since a run names one, so a second of a name is 409 `conflict`. A document that carries `logo`, `coverImage` or `customCover` stores each as the core's own re-encoding of it. Recorded in the organization's audit log (`org.report_design_create`). The answer carries the design in its canonical form, its images only on `include=assets`.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /orgs/{org}/report-designs (the `CreateOrgReportDesign` operationId).
+func (c *ClientWithResponses) CreateOrgReportDesignWithResponse(ctx context.Context, org OrgHandle, params *CreateOrgReportDesignParams, body CreateOrgReportDesignJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateOrgReportDesignResponse, error) {
+	rsp, err := c.CreateOrgReportDesign(ctx, org, params, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreateOrgReportDesignResponse(rsp)
+}
+
+// DeleteOrgReportDesignWithResponse Remove one of the organization's house report designs, images included (admins).
+//
+// Another organization's design, or one already gone, is 404. Recorded in the organization's audit log (`org.report_design_delete`).
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with DELETE /orgs/{org}/report-designs/{designId} (the `DeleteOrgReportDesign` operationId).
+func (c *ClientWithResponses) DeleteOrgReportDesignWithResponse(ctx context.Context, org OrgHandle, designId ReportDesignId, reqEditors ...RequestEditorFn) (*DeleteOrgReportDesignResponse, error) {
+	rsp, err := c.DeleteOrgReportDesign(ctx, org, designId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseDeleteOrgReportDesignResponse(rsp)
+}
+
+// GetOrgReportDesignWithResponse One of the organization's house report designs, for any active member.
+//
+// The design in its canonical form. Its images (`logo`, `coverImage`, `customCover`) come only with `include=assets`: a run that draws them asks for them, a console that lists them does not. Another organization's design is 404.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /orgs/{org}/report-designs/{designId} (the `GetOrgReportDesign` operationId).
+func (c *ClientWithResponses) GetOrgReportDesignWithResponse(ctx context.Context, org OrgHandle, designId ReportDesignId, params *GetOrgReportDesignParams, reqEditors ...RequestEditorFn) (*GetOrgReportDesignResponse, error) {
+	rsp, err := c.GetOrgReportDesign(ctx, org, designId, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetOrgReportDesignResponse(rsp)
+}
+
+// UpdateOrgReportDesignWithBodyWithResponse Replace one of the organization's house report designs (admins).
+//
+// A full replace of the document, validated as a create is, the field named `design.<path>` on a refusal, and the stored design standing. A name another of the organization's designs holds is 409 `conflict`. The images stay as they are unless the document carries them, as for a person's own design. An admin's change reaches a member's next run. Recorded in the organization's audit log (`org.report_design_update`).
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /orgs/{org}/report-designs/{designId} (the `UpdateOrgReportDesign` operationId).
+func (c *ClientWithResponses) UpdateOrgReportDesignWithBodyWithResponse(ctx context.Context, org OrgHandle, designId ReportDesignId, params *UpdateOrgReportDesignParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateOrgReportDesignResponse, error) {
+	rsp, err := c.UpdateOrgReportDesignWithBody(ctx, org, designId, params, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseUpdateOrgReportDesignResponse(rsp)
+}
+
+// UpdateOrgReportDesignWithResponse Replace one of the organization's house report designs (admins).
+//
+// A full replace of the document, validated as a create is, the field named `design.<path>` on a refusal, and the stored design standing. A name another of the organization's designs holds is 409 `conflict`. The images stay as they are unless the document carries them, as for a person's own design. An admin's change reaches a member's next run. Recorded in the organization's audit log (`org.report_design_update`).
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /orgs/{org}/report-designs/{designId} (the `UpdateOrgReportDesign` operationId).
+func (c *ClientWithResponses) UpdateOrgReportDesignWithResponse(ctx context.Context, org OrgHandle, designId ReportDesignId, params *UpdateOrgReportDesignParams, body UpdateOrgReportDesignJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateOrgReportDesignResponse, error) {
+	rsp, err := c.UpdateOrgReportDesign(ctx, org, designId, params, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseUpdateOrgReportDesignResponse(rsp)
+}
+
+// DeleteOrgReportDesignCoverImageWithResponse Remove the cover image from one of the organization's house report designs (admins).
+//
+// The design stays. Removing a cover image that is not there is not an error. The answer carries the design with its images.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with DELETE /orgs/{org}/report-designs/{designId}/cover-image (the `DeleteOrgReportDesignCoverImage` operationId).
+func (c *ClientWithResponses) DeleteOrgReportDesignCoverImageWithResponse(ctx context.Context, org OrgHandle, designId ReportDesignId, reqEditors ...RequestEditorFn) (*DeleteOrgReportDesignCoverImageResponse, error) {
+	rsp, err := c.DeleteOrgReportDesignCoverImage(ctx, org, designId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseDeleteOrgReportDesignCoverImageResponse(rsp)
+}
+
+// PutOrgReportDesignCoverImageWithBodyWithResponse Set the cover image of one of the organization's house report designs (admins).
+//
+// As `PUT /user/report-designs/{designId}/cover-image`: multipart, one part named `file`, a PNG or a JPEG of at most 2 MB, kept only as the core's own re-encoding of its pixels in the format it came in. Recorded in the organization's audit log (`org.report_design_update`). The answer carries the design with its images.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /orgs/{org}/report-designs/{designId}/cover-image (the `PutOrgReportDesignCoverImage` operationId).
+func (c *ClientWithResponses) PutOrgReportDesignCoverImageWithBodyWithResponse(ctx context.Context, org OrgHandle, designId ReportDesignId, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*PutOrgReportDesignCoverImageResponse, error) {
+	rsp, err := c.PutOrgReportDesignCoverImageWithBody(ctx, org, designId, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParsePutOrgReportDesignCoverImageResponse(rsp)
+}
+
+// DeleteOrgReportDesignCustomCoverWithResponse Remove the custom cover from one of the organization's house report designs (admins).
+//
+// The design stays, its cover style included. Removing a custom cover that is not there is not an error. The answer carries the design with its images.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with DELETE /orgs/{org}/report-designs/{designId}/custom-cover (the `DeleteOrgReportDesignCustomCover` operationId).
+func (c *ClientWithResponses) DeleteOrgReportDesignCustomCoverWithResponse(ctx context.Context, org OrgHandle, designId ReportDesignId, reqEditors ...RequestEditorFn) (*DeleteOrgReportDesignCustomCoverResponse, error) {
+	rsp, err := c.DeleteOrgReportDesignCustomCover(ctx, org, designId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseDeleteOrgReportDesignCustomCoverResponse(rsp)
+}
+
+// PutOrgReportDesignCustomCoverWithBodyWithResponse Set the custom cover of one of the organization's house report designs (admins).
+//
+// As `PUT /user/report-designs/{designId}/custom-cover`: the custom cover whole, its source held to its bounds and never read, each image and the thumbnail encoded again by the core. Recorded in the organization's audit log (`org.report_design_update`). The answer carries the design with its images.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /orgs/{org}/report-designs/{designId}/custom-cover (the `PutOrgReportDesignCustomCover` operationId).
+func (c *ClientWithResponses) PutOrgReportDesignCustomCoverWithBodyWithResponse(ctx context.Context, org OrgHandle, designId ReportDesignId, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*PutOrgReportDesignCustomCoverResponse, error) {
+	rsp, err := c.PutOrgReportDesignCustomCoverWithBody(ctx, org, designId, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParsePutOrgReportDesignCustomCoverResponse(rsp)
+}
+
+// PutOrgReportDesignCustomCoverWithResponse Set the custom cover of one of the organization's house report designs (admins).
+//
+// As `PUT /user/report-designs/{designId}/custom-cover`: the custom cover whole, its source held to its bounds and never read, each image and the thumbnail encoded again by the core. Recorded in the organization's audit log (`org.report_design_update`). The answer carries the design with its images.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /orgs/{org}/report-designs/{designId}/custom-cover (the `PutOrgReportDesignCustomCover` operationId).
+func (c *ClientWithResponses) PutOrgReportDesignCustomCoverWithResponse(ctx context.Context, org OrgHandle, designId ReportDesignId, body PutOrgReportDesignCustomCoverJSONRequestBody, reqEditors ...RequestEditorFn) (*PutOrgReportDesignCustomCoverResponse, error) {
+	rsp, err := c.PutOrgReportDesignCustomCover(ctx, org, designId, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParsePutOrgReportDesignCustomCoverResponse(rsp)
+}
+
+// DeleteOrgReportDesignLogoWithResponse Remove the logo from one of the organization's house report designs (admins).
+//
+// The design stays. Removing a logo that is not there is not an error. The answer carries the design with its images.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with DELETE /orgs/{org}/report-designs/{designId}/logo (the `DeleteOrgReportDesignLogo` operationId).
+func (c *ClientWithResponses) DeleteOrgReportDesignLogoWithResponse(ctx context.Context, org OrgHandle, designId ReportDesignId, reqEditors ...RequestEditorFn) (*DeleteOrgReportDesignLogoResponse, error) {
+	rsp, err := c.DeleteOrgReportDesignLogo(ctx, org, designId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseDeleteOrgReportDesignLogoResponse(rsp)
+}
+
+// PutOrgReportDesignLogoWithBodyWithResponse Set the logo of one of the organization's house report designs (admins).
+//
+// As `PUT /user/report-designs/{designId}/logo`: multipart, one part named `file`, a PNG or a JPEG of at most 512 KB, kept only as the core's own re-encoding of its pixels. Recorded in the organization's audit log (`org.report_design_update`). The answer carries the design with its images.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /orgs/{org}/report-designs/{designId}/logo (the `PutOrgReportDesignLogo` operationId).
+func (c *ClientWithResponses) PutOrgReportDesignLogoWithBodyWithResponse(ctx context.Context, org OrgHandle, designId ReportDesignId, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*PutOrgReportDesignLogoResponse, error) {
+	rsp, err := c.PutOrgReportDesignLogoWithBody(ctx, org, designId, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParsePutOrgReportDesignLogoResponse(rsp)
+}
+
 // SuspendOrgWithBodyWithResponse Suspend the organization (platform staff). It and everything under it answer 404 to everyone, over the API and over git, until it is reinstated. Nothing is deleted.
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
@@ -28386,6 +32490,21 @@ func (c *ClientWithResponses) PutAccountInstallWithResponse(ctx context.Context,
 	return ParsePutAccountInstallResponse(rsp)
 }
 
+// GetUserManagedSettingsWithResponse The managed settings the caller's organization set for them, signed.
+//
+// The values an organization's admins set for this member's Agentry clients, as a DSSE envelope of payload type `application/vnd.agentry.managed-settings+json` signed with the registry's release-signing key (the keys at `/.well-known/agentry/signing-keys.json`). The payload is described by `schemas/managed-settings-1.schema.json`, or, for a document bound to the members it is for, `schemas/managed-settings-2.schema.json`. The registry sets its `registry` field and, in a bound document, its `members`. A client accepts a document only from the registry it is signed in to, and a bound one only when `members` names the signed-in account; the registry never serves a bound document to an account it does not name. A locked setting is one the member cannot change; one that is not locked is an organization default. The answer is 204 when no settings apply to the caller, and 503 when the registry has no signing key or no base URL, since an unsigned or unbound document is never served.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /user/managed-settings (the `GetUserManagedSettings` operationId).
+func (c *ClientWithResponses) GetUserManagedSettingsWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetUserManagedSettingsResponse, error) {
+	rsp, err := c.GetUserManagedSettings(ctx, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetUserManagedSettingsResponse(rsp)
+}
+
 // GetUserNotificationSettingsWithResponse How the registry's alerts reach the caller.
 //
 // Email per kind of notification, and whether the dependency-alert banner shows in a front end (the site reads it). An account that never changed anything reads back with everything on.
@@ -28403,6 +32522,8 @@ func (c *ClientWithResponses) GetUserNotificationSettingsWithResponse(ctx contex
 
 // UpdateUserNotificationSettingsWithBodyWithResponse Replace the caller's notification settings.
 //
+// Every required switch is sent, on or off. A write that leaves one out answers 422 naming it and changes nothing. An optional switch that is left out keeps its stored value.
+//
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
 // Corresponds with PUT /user/notifications (the `UpdateUserNotificationSettings` operationId).
@@ -28416,6 +32537,8 @@ func (c *ClientWithResponses) UpdateUserNotificationSettingsWithBodyWithResponse
 
 // UpdateUserNotificationSettingsWithResponse Replace the caller's notification settings.
 //
+// Every required switch is sent, on or off. A write that leaves one out answers 422 naming it and changes nothing. An optional switch that is left out keeps its stored value.
+//
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
 // Corresponds with PUT /user/notifications (the `UpdateUserNotificationSettings` operationId).
@@ -28427,79 +32550,244 @@ func (c *ClientWithResponses) UpdateUserNotificationSettingsWithResponse(ctx con
 	return ParseUpdateUserNotificationSettingsResponse(rsp)
 }
 
-// GetUserReportSettingsWithResponse The report design the caller's PDF reports take.
+// ListUserReportDesignsWithResponse The caller's report design library.
 //
-// A profile setting: the whole report design, a theme document version 2, that `export_pdf` renders with in the caller's runs. The model never chooses it. An account that never chose reads back with no `design`, which is not the same as Plain: a signed-in client then falls to its own configuration, else Plain.
+// Up to ten named report designs, oldest first, and which one is the default: the design `export_pdf` renders with in the caller's runs when the run picks none. The model never chooses a design. An account with no designs, or none as the default, reads back with no `default`, which is not the same as Plain: a signed-in client then falls to its own configuration, else Plain. The images are not listed; each entry says which it has.
 //
 // Returns a wrapper object for the known response body format(s).
 //
-// Corresponds with GET /user/report-settings (the `GetUserReportSettings` operationId).
-func (c *ClientWithResponses) GetUserReportSettingsWithResponse(ctx context.Context, params *GetUserReportSettingsParams, reqEditors ...RequestEditorFn) (*GetUserReportSettingsResponse, error) {
-	rsp, err := c.GetUserReportSettings(ctx, params, reqEditors...)
+// Corresponds with GET /user/report-designs (the `ListUserReportDesigns` operationId).
+func (c *ClientWithResponses) ListUserReportDesignsWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*ListUserReportDesignsResponse, error) {
+	rsp, err := c.ListUserReportDesigns(ctx, reqEditors...)
 	if err != nil {
 		return nil, err
 	}
-	return ParseGetUserReportSettingsResponse(rsp)
+	return ParseListUserReportDesignsResponse(rsp)
 }
 
-// UpdateUserReportSettingsWithBodyWithResponse Replace the caller's report settings.
+// CreateUserReportDesignWithBodyWithResponse Add a report design to the caller's library.
 //
-// A full replace: a body with no `design` clears the choice. The design is validated by the core's pkg/reportdesign before it is stored: a document that breaks a rule (an unknown key, a name off a closed list, a font in a role it cannot take, a colour that is not `#rrggbb` or whose contrast on white is too low, a text that is not one line, over 16 KB) is refused 422 (`validation`), the field named `design.<path>`. The answer carries the design in its canonical form. A design that carries a `logo` replaces the stored logo with the core's own re-encoding of it; one that carries none leaves a stored logo as it is (remove it with DELETE /user/report-settings/logo), so a client that does not know logos never drops one by saving. A body with no design clears the logo too.
+// The design is validated by the core's pkg/reportdesign before it is stored: a document that breaks a rule (an unknown key, a name off a closed list, a font in a role it cannot take, a colour that is not `#rrggbb` or whose contrast on white is too low for where it goes, a text that is not one line, a cover fact twice, an image or a custom cover over its bounds, over 24 KB without them) is refused 422 (`validation`), the field named `design.<path>`. A version-2 document is refused the same way, with no mapping. The library holds ten designs: an eleventh is 409 `conflict`. `default` makes the new design the default, and the previous default an ordinary design of the library; without it the default is unchanged. A document that carries `logo`, `coverImage` or `customCover` stores each as the core's own re-encoding of it. The answer carries the design in its canonical form, its images only on `include=assets`.
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
-// Corresponds with PUT /user/report-settings (the `UpdateUserReportSettings` operationId).
-func (c *ClientWithResponses) UpdateUserReportSettingsWithBodyWithResponse(ctx context.Context, params *UpdateUserReportSettingsParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateUserReportSettingsResponse, error) {
-	rsp, err := c.UpdateUserReportSettingsWithBody(ctx, params, contentType, body, reqEditors...)
+// Corresponds with POST /user/report-designs (the `CreateUserReportDesign` operationId).
+func (c *ClientWithResponses) CreateUserReportDesignWithBodyWithResponse(ctx context.Context, params *CreateUserReportDesignParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateUserReportDesignResponse, error) {
+	rsp, err := c.CreateUserReportDesignWithBody(ctx, params, contentType, body, reqEditors...)
 	if err != nil {
 		return nil, err
 	}
-	return ParseUpdateUserReportSettingsResponse(rsp)
+	return ParseCreateUserReportDesignResponse(rsp)
 }
 
-// UpdateUserReportSettingsWithResponse Replace the caller's report settings.
+// CreateUserReportDesignWithResponse Add a report design to the caller's library.
 //
-// A full replace: a body with no `design` clears the choice. The design is validated by the core's pkg/reportdesign before it is stored: a document that breaks a rule (an unknown key, a name off a closed list, a font in a role it cannot take, a colour that is not `#rrggbb` or whose contrast on white is too low, a text that is not one line, over 16 KB) is refused 422 (`validation`), the field named `design.<path>`. The answer carries the design in its canonical form. A design that carries a `logo` replaces the stored logo with the core's own re-encoding of it; one that carries none leaves a stored logo as it is (remove it with DELETE /user/report-settings/logo), so a client that does not know logos never drops one by saving. A body with no design clears the logo too.
+// The design is validated by the core's pkg/reportdesign before it is stored: a document that breaks a rule (an unknown key, a name off a closed list, a font in a role it cannot take, a colour that is not `#rrggbb` or whose contrast on white is too low for where it goes, a text that is not one line, a cover fact twice, an image or a custom cover over its bounds, over 24 KB without them) is refused 422 (`validation`), the field named `design.<path>`. A version-2 document is refused the same way, with no mapping. The library holds ten designs: an eleventh is 409 `conflict`. `default` makes the new design the default, and the previous default an ordinary design of the library; without it the default is unchanged. A document that carries `logo`, `coverImage` or `customCover` stores each as the core's own re-encoding of it. The answer carries the design in its canonical form, its images only on `include=assets`.
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
-// Corresponds with PUT /user/report-settings (the `UpdateUserReportSettings` operationId).
-func (c *ClientWithResponses) UpdateUserReportSettingsWithResponse(ctx context.Context, params *UpdateUserReportSettingsParams, body UpdateUserReportSettingsJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateUserReportSettingsResponse, error) {
-	rsp, err := c.UpdateUserReportSettings(ctx, params, body, reqEditors...)
+// Corresponds with POST /user/report-designs (the `CreateUserReportDesign` operationId).
+func (c *ClientWithResponses) CreateUserReportDesignWithResponse(ctx context.Context, params *CreateUserReportDesignParams, body CreateUserReportDesignJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateUserReportDesignResponse, error) {
+	rsp, err := c.CreateUserReportDesign(ctx, params, body, reqEditors...)
 	if err != nil {
 		return nil, err
 	}
-	return ParseUpdateUserReportSettingsResponse(rsp)
+	return ParseCreateUserReportDesignResponse(rsp)
 }
 
-// DeleteUserReportLogoWithResponse Remove the logo from the caller's report design.
+// SetUserReportDesignDefaultWithBodyWithResponse Set which of the caller's designs their runs take by default.
 //
-// The design stays. Removing a logo that is not there is not an error.
-//
-// Returns a wrapper object for the known response body format(s).
-//
-// Corresponds with DELETE /user/report-settings/logo (the `DeleteUserReportLogo` operationId).
-func (c *ClientWithResponses) DeleteUserReportLogoWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*DeleteUserReportLogoResponse, error) {
-	rsp, err := c.DeleteUserReportLogo(ctx, reqEditors...)
-	if err != nil {
-		return nil, err
-	}
-	return ParseDeleteUserReportLogoResponse(rsp)
-}
-
-// PutUserReportLogoWithBodyWithResponse Set the logo of the caller's report design.
-//
-// Multipart, one part named `file`: PNG or JPEG, at most 512 KB. The core decodes it, scales it down to fit 1024 pixels each way and encodes it again as PNG from the pixels, so nothing of the upload but its pixels is kept; the runner draws it only in the title block, and it never comes from the model or a URL. Anything but a PNG or a JPEG (SVG and GIF included) is 415 `unsupported-image`; over 512 KB, over 16 million pixels, or over 512 KB as a PNG is 413 `upload-too-large`. A logo travels with a design, so with none saved this is 409 `conflict`. Replaces any logo the design had. The answer carries the design with its logo.
+// An id of one of the caller's designs makes it the default; another account's id, or none the caller has, is 404. No id, or null, makes no design the default, so a run falls to the client's own choice. The answer is the library as it now is.
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
-// Corresponds with PUT /user/report-settings/logo (the `PutUserReportLogo` operationId).
-func (c *ClientWithResponses) PutUserReportLogoWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*PutUserReportLogoResponse, error) {
-	rsp, err := c.PutUserReportLogoWithBody(ctx, contentType, body, reqEditors...)
+// Corresponds with PUT /user/report-designs/default (the `SetUserReportDesignDefault` operationId).
+func (c *ClientWithResponses) SetUserReportDesignDefaultWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*SetUserReportDesignDefaultResponse, error) {
+	rsp, err := c.SetUserReportDesignDefaultWithBody(ctx, contentType, body, reqEditors...)
 	if err != nil {
 		return nil, err
 	}
-	return ParsePutUserReportLogoResponse(rsp)
+	return ParseSetUserReportDesignDefaultResponse(rsp)
+}
+
+// SetUserReportDesignDefaultWithResponse Set which of the caller's designs their runs take by default.
+//
+// An id of one of the caller's designs makes it the default; another account's id, or none the caller has, is 404. No id, or null, makes no design the default, so a run falls to the client's own choice. The answer is the library as it now is.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /user/report-designs/default (the `SetUserReportDesignDefault` operationId).
+func (c *ClientWithResponses) SetUserReportDesignDefaultWithResponse(ctx context.Context, body SetUserReportDesignDefaultJSONRequestBody, reqEditors ...RequestEditorFn) (*SetUserReportDesignDefaultResponse, error) {
+	rsp, err := c.SetUserReportDesignDefault(ctx, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseSetUserReportDesignDefaultResponse(rsp)
+}
+
+// DeleteUserReportDesignWithResponse Remove one of the caller's report designs, images included.
+//
+// Removing the default leaves the account with no default. Another account's design, or one already gone, is 404.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with DELETE /user/report-designs/{designId} (the `DeleteUserReportDesign` operationId).
+func (c *ClientWithResponses) DeleteUserReportDesignWithResponse(ctx context.Context, designId ReportDesignId, reqEditors ...RequestEditorFn) (*DeleteUserReportDesignResponse, error) {
+	rsp, err := c.DeleteUserReportDesign(ctx, designId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseDeleteUserReportDesignResponse(rsp)
+}
+
+// GetUserReportDesignWithResponse One of the caller's report designs.
+//
+// The design in its canonical form. Its images (`logo`, `coverImage`, `customCover`) come only with `include=assets`: a client that does not draw them reads the document without them. Another account's design is 404.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /user/report-designs/{designId} (the `GetUserReportDesign` operationId).
+func (c *ClientWithResponses) GetUserReportDesignWithResponse(ctx context.Context, designId ReportDesignId, params *GetUserReportDesignParams, reqEditors ...RequestEditorFn) (*GetUserReportDesignResponse, error) {
+	rsp, err := c.GetUserReportDesign(ctx, designId, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetUserReportDesignResponse(rsp)
+}
+
+// UpdateUserReportDesignWithBodyWithResponse Replace one of the caller's report designs.
+//
+// A full replace of the document, validated as a create is, the field named `design.<path>` on a refusal, and the stored design standing. The images stay as they are unless the document carries them: a `logo`, `coverImage` or `customCover` in the document replaces the stored one with the core's own re-encoding of it, and a document without them leaves them, so a client that does not know an image never drops one by saving (remove one with its DELETE route). Whether the design is the default is not changed here.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /user/report-designs/{designId} (the `UpdateUserReportDesign` operationId).
+func (c *ClientWithResponses) UpdateUserReportDesignWithBodyWithResponse(ctx context.Context, designId ReportDesignId, params *UpdateUserReportDesignParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateUserReportDesignResponse, error) {
+	rsp, err := c.UpdateUserReportDesignWithBody(ctx, designId, params, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseUpdateUserReportDesignResponse(rsp)
+}
+
+// UpdateUserReportDesignWithResponse Replace one of the caller's report designs.
+//
+// A full replace of the document, validated as a create is, the field named `design.<path>` on a refusal, and the stored design standing. The images stay as they are unless the document carries them: a `logo`, `coverImage` or `customCover` in the document replaces the stored one with the core's own re-encoding of it, and a document without them leaves them, so a client that does not know an image never drops one by saving (remove one with its DELETE route). Whether the design is the default is not changed here.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /user/report-designs/{designId} (the `UpdateUserReportDesign` operationId).
+func (c *ClientWithResponses) UpdateUserReportDesignWithResponse(ctx context.Context, designId ReportDesignId, params *UpdateUserReportDesignParams, body UpdateUserReportDesignJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateUserReportDesignResponse, error) {
+	rsp, err := c.UpdateUserReportDesign(ctx, designId, params, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseUpdateUserReportDesignResponse(rsp)
+}
+
+// DeleteUserReportDesignCoverImageWithResponse Remove the cover image from one of the caller's report designs.
+//
+// The design stays. Removing a cover image that is not there is not an error. The answer carries the design with its images.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with DELETE /user/report-designs/{designId}/cover-image (the `DeleteUserReportDesignCoverImage` operationId).
+func (c *ClientWithResponses) DeleteUserReportDesignCoverImageWithResponse(ctx context.Context, designId ReportDesignId, reqEditors ...RequestEditorFn) (*DeleteUserReportDesignCoverImageResponse, error) {
+	rsp, err := c.DeleteUserReportDesignCoverImage(ctx, designId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseDeleteUserReportDesignCoverImageResponse(rsp)
+}
+
+// PutUserReportDesignCoverImageWithBodyWithResponse Set the cover image of one of the caller's report designs.
+//
+// Multipart, one part named `file`: PNG or JPEG, at most 2 MB. The core decodes it, scales it down to fit 2048 pixels each way and encodes it again from the pixels in the format it came in (a photograph stays a JPEG), so nothing of the upload but its pixels is kept; the runner draws it across the top of a plate cover and offers it to a custom cover, and it never comes from the model or a URL. Anything but a PNG or a JPEG is 415 `unsupported-image`; over 2 MB, over 16 million pixels, or over 2 MB encoded again is 413 `upload-too-large`. Replaces any cover image the design had. The answer carries the design with its images.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /user/report-designs/{designId}/cover-image (the `PutUserReportDesignCoverImage` operationId).
+func (c *ClientWithResponses) PutUserReportDesignCoverImageWithBodyWithResponse(ctx context.Context, designId ReportDesignId, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*PutUserReportDesignCoverImageResponse, error) {
+	rsp, err := c.PutUserReportDesignCoverImageWithBody(ctx, designId, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParsePutUserReportDesignCoverImageResponse(rsp)
+}
+
+// DeleteUserReportDesignCustomCoverWithResponse Remove the custom cover from one of the caller's report designs.
+//
+// The design stays, its cover style included: a `custom` style with no custom cover draws the band style. Removing a custom cover that is not there is not an error. The answer carries the design with its images.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with DELETE /user/report-designs/{designId}/custom-cover (the `DeleteUserReportDesignCustomCover` operationId).
+func (c *ClientWithResponses) DeleteUserReportDesignCustomCoverWithResponse(ctx context.Context, designId ReportDesignId, reqEditors ...RequestEditorFn) (*DeleteUserReportDesignCustomCoverResponse, error) {
+	rsp, err := c.DeleteUserReportDesignCustomCover(ctx, designId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseDeleteUserReportDesignCustomCoverResponse(rsp)
+}
+
+// PutUserReportDesignCustomCoverWithBodyWithResponse Set the custom cover of one of the caller's report designs.
+//
+// The custom cover whole: its Typst source (at most 32 KiB of text), its images (at most six, each a PNG or a JPEG in base64 that the core decodes, pixel-caps and encodes again in its format, 2 MB in all as stored) and, optionally, a PNG thumbnail of its last render (at most 300 KB). The source is code the runner compiles only under the confinement every export runs in, with the render root as its whole world; it is held to its bounds here, not read. A cover over a bound is 422 (`validation`) naming `customCover.<path>`; an image in no format the core reads is 415 `unsupported-image`. Replaces any custom cover the design had. The design draws it only while its cover style is `custom`. The answer carries the design with its images.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /user/report-designs/{designId}/custom-cover (the `PutUserReportDesignCustomCover` operationId).
+func (c *ClientWithResponses) PutUserReportDesignCustomCoverWithBodyWithResponse(ctx context.Context, designId ReportDesignId, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*PutUserReportDesignCustomCoverResponse, error) {
+	rsp, err := c.PutUserReportDesignCustomCoverWithBody(ctx, designId, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParsePutUserReportDesignCustomCoverResponse(rsp)
+}
+
+// PutUserReportDesignCustomCoverWithResponse Set the custom cover of one of the caller's report designs.
+//
+// The custom cover whole: its Typst source (at most 32 KiB of text), its images (at most six, each a PNG or a JPEG in base64 that the core decodes, pixel-caps and encodes again in its format, 2 MB in all as stored) and, optionally, a PNG thumbnail of its last render (at most 300 KB). The source is code the runner compiles only under the confinement every export runs in, with the render root as its whole world; it is held to its bounds here, not read. A cover over a bound is 422 (`validation`) naming `customCover.<path>`; an image in no format the core reads is 415 `unsupported-image`. Replaces any custom cover the design had. The design draws it only while its cover style is `custom`. The answer carries the design with its images.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /user/report-designs/{designId}/custom-cover (the `PutUserReportDesignCustomCover` operationId).
+func (c *ClientWithResponses) PutUserReportDesignCustomCoverWithResponse(ctx context.Context, designId ReportDesignId, body PutUserReportDesignCustomCoverJSONRequestBody, reqEditors ...RequestEditorFn) (*PutUserReportDesignCustomCoverResponse, error) {
+	rsp, err := c.PutUserReportDesignCustomCover(ctx, designId, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParsePutUserReportDesignCustomCoverResponse(rsp)
+}
+
+// DeleteUserReportDesignLogoWithResponse Remove the logo from one of the caller's report designs.
+//
+// The design stays. Removing a logo that is not there is not an error. The answer carries the design with its images.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with DELETE /user/report-designs/{designId}/logo (the `DeleteUserReportDesignLogo` operationId).
+func (c *ClientWithResponses) DeleteUserReportDesignLogoWithResponse(ctx context.Context, designId ReportDesignId, reqEditors ...RequestEditorFn) (*DeleteUserReportDesignLogoResponse, error) {
+	rsp, err := c.DeleteUserReportDesignLogo(ctx, designId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseDeleteUserReportDesignLogoResponse(rsp)
+}
+
+// PutUserReportDesignLogoWithBodyWithResponse Set the logo of one of the caller's report designs.
+//
+// Multipart, one part named `file`: PNG or JPEG, at most 512 KB. The core decodes it, scales it down to fit 1024 pixels each way and encodes it again as PNG from the pixels, so nothing of the upload but its pixels is kept; the runner draws it in the title block, on a cover whose facts include it and in a logoLeft header, and it never comes from the model or a URL. Anything but a PNG or a JPEG (SVG and GIF included) is 415 `unsupported-image`; over 512 KB, over 16 million pixels, or over 512 KB as a PNG is 413 `upload-too-large`. Replaces any logo the design had. The answer carries the design with its images.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /user/report-designs/{designId}/logo (the `PutUserReportDesignLogo` operationId).
+func (c *ClientWithResponses) PutUserReportDesignLogoWithBodyWithResponse(ctx context.Context, designId ReportDesignId, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*PutUserReportDesignLogoResponse, error) {
+	rsp, err := c.PutUserReportDesignLogoWithBody(ctx, designId, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParsePutUserReportDesignLogoResponse(rsp)
 }
 
 // RevokeOtherUserSessionsWithResponse Revoke every session except the calling one ("sign out everywhere else").
@@ -28629,6 +32917,21 @@ func (c *ClientWithResponses) StarAgentWithResponse(ctx context.Context, ns Name
 	return ParseStarAgentResponse(rsp)
 }
 
+// ListUserSubmissionsWithResponse The versions the caller submitted, with where each stands.
+//
+// Every version the caller submitted, newest first, in any state: scanning, held for review (with when its review opened), published, rejected, withdrawn, quarantined, yanked or blocked. A version of a QuickAgent the caller can no longer read is left out. The report of each is `GET /agents/{ns}/{name}/versions/{version}/report`. Keyset-paged like the activity feed; `status` narrows the list to one state.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /user/submissions (the `ListUserSubmissions` operationId).
+func (c *ClientWithResponses) ListUserSubmissionsWithResponse(ctx context.Context, params *ListUserSubmissionsParams, reqEditors ...RequestEditorFn) (*ListUserSubmissionsResponse, error) {
+	rsp, err := c.ListUserSubmissions(ctx, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListUserSubmissionsResponse(rsp)
+}
+
 // ListTokensWithResponse List the caller's personal access tokens (metadata only).
 //
 // Returns a wrapper object for the known response body format(s).
@@ -28670,7 +32973,7 @@ func (c *ClientWithResponses) CreateTokenWithResponse(ctx context.Context, body 
 
 // CreateDesktopGrantWithBodyWithResponse Record a one-time grant for the desktop app's browser sign-in.
 //
-// Session-only. The server's own `/ui/authorize` page calls this after the user consents; the response is a short-lived, single-use `code` bound to the app's `state` nonce. No token is minted here — the desktop app exchanges the code at `POST /auth/desktop/exchange` from its own process, so the PAT never travels in a URL. The grant's scopes are fixed to the desktop set (agent:read, agent:publish, repo:read, repo:write, user:profile, run:read, run:write).
+// Session-only. The server's own `/ui/authorize` page calls this after the user consents; the response is a short-lived, single-use `code` bound to the app's `state` nonce. No token is minted here — the desktop app exchanges the code at `POST /auth/desktop/exchange` from its own process, so the PAT never travels in a URL. The grant's scopes are fixed to the desktop set (agent:read, agent:publish, repo:read, repo:write, user:profile, run:read, run:write). With `runhost`, the grant is for a remote runhost instead: its token carries `credits:session` alone and is named `Runhost <name> (credits only)`.
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
@@ -28685,7 +32988,7 @@ func (c *ClientWithResponses) CreateDesktopGrantWithBodyWithResponse(ctx context
 
 // CreateDesktopGrantWithResponse Record a one-time grant for the desktop app's browser sign-in.
 //
-// Session-only. The server's own `/ui/authorize` page calls this after the user consents; the response is a short-lived, single-use `code` bound to the app's `state` nonce. No token is minted here — the desktop app exchanges the code at `POST /auth/desktop/exchange` from its own process, so the PAT never travels in a URL. The grant's scopes are fixed to the desktop set (agent:read, agent:publish, repo:read, repo:write, user:profile, run:read, run:write).
+// Session-only. The server's own `/ui/authorize` page calls this after the user consents; the response is a short-lived, single-use `code` bound to the app's `state` nonce. No token is minted here — the desktop app exchanges the code at `POST /auth/desktop/exchange` from its own process, so the PAT never travels in a URL. The grant's scopes are fixed to the desktop set (agent:read, agent:publish, repo:read, repo:write, user:profile, run:read, run:write). With `runhost`, the grant is for a remote runhost instead: its token carries `credits:session` alone and is named `Runhost <name> (credits only)`.
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
@@ -28699,6 +33002,8 @@ func (c *ClientWithResponses) CreateDesktopGrantWithResponse(ctx context.Context
 }
 
 // RevokeTokenWithResponse Revoke a PAT immediately.
+//
+// Session-only, except that a PAT may revoke itself, whatever its scopes, `credits:session` included.
 //
 // Returns a wrapper object for the known response body format(s).
 //
@@ -29822,6 +34127,42 @@ func ParseGetVersionReportResponse(rsp *http.Response) (*GetVersionReportRespons
 			return nil, err
 		}
 		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseWithdrawVersionResponse parses an HTTP response from a WithdrawVersionWithResponse call
+func ParseWithdrawVersionResponse(rsp *http.Response) (*WithdrawVersionResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &WithdrawVersionResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.StatusCode == 204:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
 		var dest Problem
@@ -31821,6 +36162,365 @@ func ParseReinstateOrgResponse(rsp *http.Response) (*ReinstateOrgResponse, error
 	return response, nil
 }
 
+// ParseListOrgReportDesignsResponse parses an HTTP response from a ListOrgReportDesignsWithResponse call
+func ParseListOrgReportDesignsResponse(rsp *http.Response) (*ListOrgReportDesignsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListOrgReportDesignsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest OrgReportDesignList
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseCreateOrgReportDesignResponse parses an HTTP response from a CreateOrgReportDesignWithResponse call
+func ParseCreateOrgReportDesignResponse(rsp *http.Response) (*CreateOrgReportDesignResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &CreateOrgReportDesignResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
+		var dest OrgReportDesignRecord
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON201 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseDeleteOrgReportDesignResponse parses an HTTP response from a DeleteOrgReportDesignWithResponse call
+func ParseDeleteOrgReportDesignResponse(rsp *http.Response) (*DeleteOrgReportDesignResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &DeleteOrgReportDesignResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.StatusCode == 204:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetOrgReportDesignResponse parses an HTTP response from a GetOrgReportDesignWithResponse call
+func ParseGetOrgReportDesignResponse(rsp *http.Response) (*GetOrgReportDesignResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetOrgReportDesignResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest OrgReportDesignRecord
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseUpdateOrgReportDesignResponse parses an HTTP response from a UpdateOrgReportDesignWithResponse call
+func ParseUpdateOrgReportDesignResponse(rsp *http.Response) (*UpdateOrgReportDesignResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &UpdateOrgReportDesignResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest OrgReportDesignRecord
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseDeleteOrgReportDesignCoverImageResponse parses an HTTP response from a DeleteOrgReportDesignCoverImageWithResponse call
+func ParseDeleteOrgReportDesignCoverImageResponse(rsp *http.Response) (*DeleteOrgReportDesignCoverImageResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &DeleteOrgReportDesignCoverImageResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest OrgReportDesignRecord
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParsePutOrgReportDesignCoverImageResponse parses an HTTP response from a PutOrgReportDesignCoverImageWithResponse call
+func ParsePutOrgReportDesignCoverImageResponse(rsp *http.Response) (*PutOrgReportDesignCoverImageResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &PutOrgReportDesignCoverImageResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest OrgReportDesignRecord
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseDeleteOrgReportDesignCustomCoverResponse parses an HTTP response from a DeleteOrgReportDesignCustomCoverWithResponse call
+func ParseDeleteOrgReportDesignCustomCoverResponse(rsp *http.Response) (*DeleteOrgReportDesignCustomCoverResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &DeleteOrgReportDesignCustomCoverResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest OrgReportDesignRecord
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParsePutOrgReportDesignCustomCoverResponse parses an HTTP response from a PutOrgReportDesignCustomCoverWithResponse call
+func ParsePutOrgReportDesignCustomCoverResponse(rsp *http.Response) (*PutOrgReportDesignCustomCoverResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &PutOrgReportDesignCustomCoverResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest OrgReportDesignRecord
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseDeleteOrgReportDesignLogoResponse parses an HTTP response from a DeleteOrgReportDesignLogoWithResponse call
+func ParseDeleteOrgReportDesignLogoResponse(rsp *http.Response) (*DeleteOrgReportDesignLogoResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &DeleteOrgReportDesignLogoResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest OrgReportDesignRecord
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParsePutOrgReportDesignLogoResponse parses an HTTP response from a PutOrgReportDesignLogoWithResponse call
+func ParsePutOrgReportDesignLogoResponse(rsp *http.Response) (*PutOrgReportDesignLogoResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &PutOrgReportDesignLogoResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest OrgReportDesignRecord
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
 // ParseSuspendOrgResponse parses an HTTP response from a SuspendOrgWithResponse call
 func ParseSuspendOrgResponse(rsp *http.Response) (*SuspendOrgResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
@@ -33313,6 +38013,49 @@ func ParsePutAccountInstallResponse(rsp *http.Response) (*PutAccountInstallRespo
 	return response, nil
 }
 
+// ParseGetUserManagedSettingsResponse parses an HTTP response from a GetUserManagedSettingsWithResponse call
+func ParseGetUserManagedSettingsResponse(rsp *http.Response) (*GetUserManagedSettingsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetUserManagedSettingsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest ManagedSettingsEnvelope
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case rsp.StatusCode == 204:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
 // ParseGetUserNotificationSettingsResponse parses an HTTP response from a GetUserNotificationSettingsWithResponse call
 func ParseGetUserNotificationSettingsResponse(rsp *http.Response) (*GetUserNotificationSettingsResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
@@ -33379,22 +38122,22 @@ func ParseUpdateUserNotificationSettingsResponse(rsp *http.Response) (*UpdateUse
 	return response, nil
 }
 
-// ParseGetUserReportSettingsResponse parses an HTTP response from a GetUserReportSettingsWithResponse call
-func ParseGetUserReportSettingsResponse(rsp *http.Response) (*GetUserReportSettingsResponse, error) {
+// ParseListUserReportDesignsResponse parses an HTTP response from a ListUserReportDesignsWithResponse call
+func ParseListUserReportDesignsResponse(rsp *http.Response) (*ListUserReportDesignsResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
 	}
 
-	response := &GetUserReportSettingsResponse{
+	response := &ListUserReportDesignsResponse{
 		Body:         bodyBytes,
 		HTTPResponse: rsp,
 	}
 
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
-		var dest ReportSettings
+		var dest ReportDesignList
 		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
@@ -33412,22 +38155,55 @@ func ParseGetUserReportSettingsResponse(rsp *http.Response) (*GetUserReportSetti
 	return response, nil
 }
 
-// ParseUpdateUserReportSettingsResponse parses an HTTP response from a UpdateUserReportSettingsWithResponse call
-func ParseUpdateUserReportSettingsResponse(rsp *http.Response) (*UpdateUserReportSettingsResponse, error) {
+// ParseCreateUserReportDesignResponse parses an HTTP response from a CreateUserReportDesignWithResponse call
+func ParseCreateUserReportDesignResponse(rsp *http.Response) (*CreateUserReportDesignResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
 	}
 
-	response := &UpdateUserReportSettingsResponse{
+	response := &CreateUserReportDesignResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
+		var dest ReportDesignRecord
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON201 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseSetUserReportDesignDefaultResponse parses an HTTP response from a SetUserReportDesignDefaultWithResponse call
+func ParseSetUserReportDesignDefaultResponse(rsp *http.Response) (*SetUserReportDesignDefaultResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &SetUserReportDesignDefaultResponse{
 		Body:         bodyBytes,
 		HTTPResponse: rsp,
 	}
 
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
-		var dest ReportSettings
+		var dest ReportDesignList
 		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
@@ -33445,22 +38221,51 @@ func ParseUpdateUserReportSettingsResponse(rsp *http.Response) (*UpdateUserRepor
 	return response, nil
 }
 
-// ParseDeleteUserReportLogoResponse parses an HTTP response from a DeleteUserReportLogoWithResponse call
-func ParseDeleteUserReportLogoResponse(rsp *http.Response) (*DeleteUserReportLogoResponse, error) {
+// ParseDeleteUserReportDesignResponse parses an HTTP response from a DeleteUserReportDesignWithResponse call
+func ParseDeleteUserReportDesignResponse(rsp *http.Response) (*DeleteUserReportDesignResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
 	}
 
-	response := &DeleteUserReportLogoResponse{
+	response := &DeleteUserReportDesignResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.StatusCode == 204:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetUserReportDesignResponse parses an HTTP response from a GetUserReportDesignWithResponse call
+func ParseGetUserReportDesignResponse(rsp *http.Response) (*GetUserReportDesignResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetUserReportDesignResponse{
 		Body:         bodyBytes,
 		HTTPResponse: rsp,
 	}
 
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
-		var dest ReportSettings
+		var dest ReportDesignRecord
 		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
@@ -33478,22 +38283,220 @@ func ParseDeleteUserReportLogoResponse(rsp *http.Response) (*DeleteUserReportLog
 	return response, nil
 }
 
-// ParsePutUserReportLogoResponse parses an HTTP response from a PutUserReportLogoWithResponse call
-func ParsePutUserReportLogoResponse(rsp *http.Response) (*PutUserReportLogoResponse, error) {
+// ParseUpdateUserReportDesignResponse parses an HTTP response from a UpdateUserReportDesignWithResponse call
+func ParseUpdateUserReportDesignResponse(rsp *http.Response) (*UpdateUserReportDesignResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
 	}
 
-	response := &PutUserReportLogoResponse{
+	response := &UpdateUserReportDesignResponse{
 		Body:         bodyBytes,
 		HTTPResponse: rsp,
 	}
 
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
-		var dest ReportSettings
+		var dest ReportDesignRecord
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseDeleteUserReportDesignCoverImageResponse parses an HTTP response from a DeleteUserReportDesignCoverImageWithResponse call
+func ParseDeleteUserReportDesignCoverImageResponse(rsp *http.Response) (*DeleteUserReportDesignCoverImageResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &DeleteUserReportDesignCoverImageResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest ReportDesignRecord
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParsePutUserReportDesignCoverImageResponse parses an HTTP response from a PutUserReportDesignCoverImageWithResponse call
+func ParsePutUserReportDesignCoverImageResponse(rsp *http.Response) (*PutUserReportDesignCoverImageResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &PutUserReportDesignCoverImageResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest ReportDesignRecord
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseDeleteUserReportDesignCustomCoverResponse parses an HTTP response from a DeleteUserReportDesignCustomCoverWithResponse call
+func ParseDeleteUserReportDesignCustomCoverResponse(rsp *http.Response) (*DeleteUserReportDesignCustomCoverResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &DeleteUserReportDesignCustomCoverResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest ReportDesignRecord
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParsePutUserReportDesignCustomCoverResponse parses an HTTP response from a PutUserReportDesignCustomCoverWithResponse call
+func ParsePutUserReportDesignCustomCoverResponse(rsp *http.Response) (*PutUserReportDesignCustomCoverResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &PutUserReportDesignCustomCoverResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest ReportDesignRecord
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseDeleteUserReportDesignLogoResponse parses an HTTP response from a DeleteUserReportDesignLogoWithResponse call
+func ParseDeleteUserReportDesignLogoResponse(rsp *http.Response) (*DeleteUserReportDesignLogoResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &DeleteUserReportDesignLogoResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest ReportDesignRecord
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParsePutUserReportDesignLogoResponse parses an HTTP response from a PutUserReportDesignLogoWithResponse call
+func ParsePutUserReportDesignLogoResponse(rsp *http.Response) (*PutUserReportDesignLogoResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &PutUserReportDesignLogoResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest ReportDesignRecord
 		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
@@ -33742,6 +38745,39 @@ func ParseStarAgentResponse(rsp *http.Response) (*StarAgentResponse, error) {
 	switch {
 	case rsp.StatusCode == 204:
 		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseListUserSubmissionsResponse parses an HTTP response from a ListUserSubmissionsWithResponse call
+func ParseListUserSubmissionsResponse(rsp *http.Response) (*ListUserSubmissionsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListUserSubmissionsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest SubmissionPage
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
 		var dest Problem

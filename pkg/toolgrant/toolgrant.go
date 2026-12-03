@@ -2,9 +2,10 @@
 // names with what its manifest grants. The runner builds a run's tool
 // surface from the capability contract: a tool whose capability is not
 // declared is absent, not present and refusing. An instruction that works
-// a website through browser_click, runs a program through run_command or
-// reaches a host through fetch, in a release that declares no browser, no
-// command or no egress, describes a run that cannot happen: the agent
+// a website through browser_click, runs a program through run_command,
+// reaches a host through fetch or registers a task through task_add, in a
+// release that declares no browser, no command, no egress or no clock,
+// describes a run that cannot happen: the agent
 // meets a tool list without the tools its instruction depends on.
 //
 // Check reads the instruction for tool names and reports each one whose
@@ -30,6 +31,7 @@
 package toolgrant
 
 import (
+	"maps"
 	"regexp"
 	"slices"
 	"sort"
@@ -62,11 +64,55 @@ const (
 	// GrantMCPServer is capabilities.mcpServers: a declared server's
 	// tools.
 	GrantMCPServer Grant = "mcpServers"
+	// GrantDesktop is capabilities.desktop.servers: an application
+	// server's tools on the person's computer, by application id.
+	GrantDesktop Grant = "desktop"
+	// GrantComputerUse is capabilities.desktop.computerUse: the computer
+	// use tools.
+	GrantComputerUse Grant = "computerUse"
+	// GrantSkills is capabilities.skills, or a persistent agent's
+	// capabilities.persistent.skills: skill_read, which reads the skills
+	// the release ships.
+	GrantSkills Grant = "skills"
+	// GrantClock is capabilities.persistent.clock: a persistent agent's
+	// task tools.
+	GrantClock Grant = "persistent.clock"
+	// GrantMemory is capabilities.persistent.memory: recall.
+	GrantMemory Grant = "persistent.memory"
+	// GrantSelfConfigure is capabilities.persistent.selfConfigure:
+	// self_configure.
+	GrantSelfConfigure Grant = "persistent.selfConfigure"
+	// GrantMeetings is capabilities.persistent.meetings: the meeting
+	// tools.
+	GrantMeetings Grant = "persistent.meetings"
+	// GrantHelper is capabilities.persistent.helper: the helper tools that
+	// search the registry, show, install, run and schedule QuickAgents,
+	// open settings and read the docs.
+	GrantHelper Grant = "persistent.helper"
+	// GrantWeb is capabilities.persistent.web: web_search and web_read.
+	GrantWeb Grant = "persistent.web"
+	// GrantReview is capabilities.persistent.review: ai_review.
+	GrantReview Grant = "persistent.review"
+	// GrantSubagents is a persistent release's dependencies.agents naming
+	// at least one subagent: subagent_list, subagent_run and
+	// subagent_result.
+	GrantSubagents Grant = "subagents"
 )
 
 // Grants returns every grant, in a fixed order.
 func Grants() []Grant {
-	return []Grant{GrantBrowser, GrantExec, GrantEgress, GrantTargetHosts, GrantFSRead, GrantFSWrite, GrantMCPServer}
+	return []Grant{GrantBrowser, GrantExec, GrantEgress, GrantTargetHosts, GrantFSRead, GrantFSWrite, GrantMCPServer,
+		GrantDesktop, GrantComputerUse, GrantSkills, GrantClock, GrantMemory, GrantSelfConfigure, GrantMeetings, GrantHelper, GrantWeb, GrantReview, GrantSubagents}
+}
+
+// persistentKey is the capabilities.persistent key a persistent grant is;
+// "" for any other grant.
+func (g Grant) persistentKey() string {
+	key, ok := strings.CutPrefix(string(g), "persistent.")
+	if !ok {
+		return ""
+	}
+	return key
 }
 
 // Path is the manifest path a release adds to hold the grant.
@@ -86,6 +132,17 @@ func (g Grant) Path() string {
 		return "capabilities.filesystem.write"
 	case GrantMCPServer:
 		return "capabilities.mcpServers"
+	case GrantDesktop:
+		return "capabilities.desktop.servers"
+	case GrantComputerUse:
+		return "capabilities.desktop.computerUse"
+	case GrantSkills:
+		return "capabilities.skills"
+	case GrantSubagents:
+		return "dependencies.agents"
+	}
+	if key := g.persistentKey(); key != "" {
+		return "capabilities.persistent." + key
 	}
 	return ""
 }
@@ -107,9 +164,84 @@ func (g Grant) what() string {
 		return "workspace write access"
 	case GrantMCPServer:
 		return "a declared MCP server"
+	case GrantDesktop:
+		return "an application on the person's computer"
+	case GrantComputerUse:
+		return "computer use on the person's computer"
+	case GrantSkills:
+		return "skills the release ships"
+	case GrantClock:
+		return "a persistent agent's clock and tasks"
+	case GrantMemory:
+		return "a persistent agent's memory"
+	case GrantSelfConfigure:
+		return "a persistent agent that may change its own name and persona"
+	case GrantMeetings:
+		return "a persistent agent's meeting notes"
+	case GrantHelper:
+		return "a persistent agent's helper tools"
+	case GrantWeb:
+		return "a persistent agent's web tools"
+	case GrantReview:
+		return "a persistent agent's AI Review"
+	case GrantSubagents:
+		return "a persistent agent that declares a subagent"
 	}
 	return string(g)
 }
+
+// The tools a persistent agent is given beyond an ordinary run's, each
+// only with the capabilities.persistent key it belongs to, and the
+// subagent tools only with a subagent in dependencies.agents. They are read
+// as tools only in a persistent release: another release names them as
+// words, and web_search, web_read, registry_search and ai_review there are
+// the built-ins' own (notContract).
+var persistentTools = map[Grant][]string{
+	GrantClock:         {"task_add", "task_list", "task_update", "task_remove"},
+	GrantMemory:        {"recall"},
+	GrantSelfConfigure: {"self_configure"},
+	GrantMeetings:      {"meeting_arm", "meeting_list", "meeting_cancel"},
+	GrantHelper: {"registry_search", "quickagent_show", "quickagent_install", "quickagent_run", "run_result", "installed_list",
+		"schedule_add", "schedule_list", "schedule_pause", "schedule_remove", "settings_open", "docs_read"},
+	GrantWeb:       {"web_search", "web_read"},
+	GrantReview:    {"ai_review"},
+	GrantSubagents: {"subagent_list", "subagent_run", "subagent_result"},
+}
+
+// coderGrants are the grants capabilities.persistent.coder holds without
+// their own lines: the coding toolchain runs any program, reaches the web
+// from its commands, drives a public browser and works on a development
+// host.
+var coderGrants = []Grant{GrantExec, GrantEgress, GrantBrowser, GrantTargetHosts}
+
+// persistentReach are the capabilities.persistent keys that hold a run
+// grant without its line: browser gives the browser server's tools to
+// public websites, and fetch gives fetch to public addresses. A
+// persistent release that calls those tools declares the key, so a
+// missing one is reported at the key.
+var persistentReach = map[Grant]string{GrantBrowser: "browser", GrantEgress: "fetch"}
+
+// reading is the tool vocabulary one release is read with.
+type reading struct {
+	table       map[string]Grant
+	notContract []string
+}
+
+// ordinary is how a release that is not persistent is read.
+var ordinary = reading{table: table, notContract: notContract}
+
+// persistentReading is how a persistent release is read: every runner
+// tool, and its own tools as tools rather than the built-ins'.
+var persistentReading = func() reading {
+	t := maps.Clone(table)
+	for g, names := range persistentTools {
+		for _, n := range names {
+			t[n] = g
+		}
+	}
+	nc := slices.DeleteFunc(slices.Clone(notContract), func(n string) bool { _, ok := t[n]; return ok })
+	return reading{table: t, notContract: nc}
+}()
 
 // The browser server's tools a run with a browser has: the runner's
 // allowlist of the server's core, testing and pdf tools.
@@ -142,6 +274,7 @@ var table = func() map[string]Grant {
 		"fs_write":    GrantFSWrite,
 		"fetch":       GrantEgress,
 		"run_command": GrantExec,
+		"skill_read":  GrantSkills,
 	}
 	for _, n := range browserTools {
 		t[n] = GrantBrowser
@@ -153,12 +286,12 @@ var table = func() map[string]Grant {
 }()
 
 // notContract are the runner's tools no line of the contract grants: the
-// inputs, the scratch folder and its search, the report, the knowledge
-// and voice a person attaches, and the built-ins' own. An instruction may
-// name them freely.
+// inputs, the scratch folder, its search and the checklist, the report,
+// the knowledge and voice a person attaches, and the built-ins' own. An
+// instruction may name them freely.
 var notContract = []string{
 	"list_inputs", "read_input", "search_inputs", "write_report", "export_pdf",
-	"scratch_list", "scratch_read", "scratch_write", "scratch_search", "grep", "glob",
+	"scratch_list", "scratch_read", "scratch_write", "scratch_search", "checklist", "grep", "glob",
 	"knowledge_list", "knowledge_search", "knowledge_read", "voice_read", "end_blocked",
 	"web_search", "web_read", "registry_search", "ai_review",
 }
@@ -176,7 +309,7 @@ func Table() map[string]Grant {
 // type secrets is given every one of its tools but browser_evaluate.)
 func ToolsOf(g Grant) []string {
 	var out []string
-	for k, v := range table {
+	for k, v := range persistentReading.table {
 		if v == g {
 			out = append(out, k)
 		}
@@ -228,12 +361,30 @@ const (
 
 // Check returns each tool the instruction calls for that the
 // capabilities do not grant, in the order the instruction first names
-// them, at most MaxMissing. A tool named only where the instruction turns
-// it away is not reported.
+// them, at most MaxMissing, reading it as a release that is not
+// persistent. A tool named only where the instruction turns it away is
+// not reported.
 func Check(c manifest.Capabilities, instruction string) []Missing {
+	return ordinary.check(c, instruction)
+}
+
+// CheckRelease is Check for the release m, read with a persistent agent's
+// tools when its modes include persistent.
+func CheckRelease(m *manifest.Manifest, instruction string) []Missing {
+	if m.IsPersistent() {
+		c := m.Capabilities
+		if len(c.Subagents) == 0 {
+			c.Subagents = m.Subagents()
+		}
+		return persistentReading.check(c, instruction)
+	}
+	return ordinary.check(m.Capabilities, instruction)
+}
+
+func (rd reading) check(c manifest.Capabilities, instruction string) []Missing {
 	var out []Missing
 	seen := map[string]bool{}
-	for _, m := range mentions(strings.ReplaceAll(instruction, "\r\n", "\n")) {
+	for _, m := range rd.mentions(strings.ReplaceAll(instruction, "\r\n", "\n")) {
 		if m.negated || seen[m.key] {
 			continue
 		}
@@ -243,15 +394,32 @@ func Check(c manifest.Capabilities, instruction string) []Missing {
 			if serverDeclared(c.MCPServers, m.server) {
 				continue
 			}
-			miss = Missing{Tool: m.key, Grant: GrantMCPServer, Path: GrantMCPServer.Path(),
-				Reason: "The instruction calls " + m.key + ", a tool of an MCP server named " + m.server + ", and the manifest declares no such server."}
+			if onDesktop, dm := desktopMissing(c, m.key, m.server); onDesktop {
+				if dm == nil {
+					continue // the desktop line gives it
+				}
+				miss = *dm
+			} else {
+				miss = Missing{Tool: m.key, Grant: GrantMCPServer, Path: GrantMCPServer.Path(),
+					Reason: "The instruction calls " + m.key + ", a tool of an MCP server named " + m.server + ", and the manifest declares no such server."}
+			}
 		} else {
 			g := m.grant
 			switch {
 			case !granted(c, g):
-				miss = Missing{Tool: m.key, Grant: g, Path: g.Path(),
-					Reason: "The instruction calls " + m.key + ", which only a run with " + g.what() + " has, and the manifest does not declare " + g.Path() + "."}
-			case m.key == browserEvaluate && len(c.Browser.Secrets) > 0:
+				path := g.Path()
+				if g == GrantSkills && c.Persistent != nil {
+					// A persistent agent declares its skills in its own block.
+					path = "capabilities.persistent.skills"
+				}
+				if key, ok := persistentReach[g]; ok && c.Persistent != nil {
+					// A persistent agent's browser and fetch are keys of its
+					// own block.
+					path = "capabilities.persistent." + key
+				}
+				miss = Missing{Tool: m.key, Grant: g, Path: path,
+					Reason: "The instruction calls " + m.key + ", which only a run with " + g.what() + " has, and the manifest does not declare " + path + "."}
+			case m.key == browserEvaluate && c.Browser != nil && len(c.Browser.Secrets) > 0:
 				miss = Missing{Tool: m.key, Grant: g, Path: "capabilities.browser.secrets",
 					Reason: "The instruction calls browser_evaluate, which a browser that may type secrets (capabilities.browser.secrets) is not given."}
 			default:
@@ -271,6 +439,12 @@ func Check(c manifest.Capabilities, instruction string) []Missing {
 // them when it builds a run's tools. A server's tools are judged by
 // serverDeclared, never here.
 func granted(c manifest.Capabilities, g Grant) bool {
+	if c.Persistent.Declares("coder") && slices.Contains(coderGrants, g) {
+		return true
+	}
+	if key, ok := persistentReach[g]; ok && c.Persistent.Declares(key) {
+		return true
+	}
 	switch g {
 	case GrantBrowser:
 		return c.Browser != nil
@@ -292,6 +466,13 @@ func granted(c manifest.Capabilities, g Grant) bool {
 		return fsGranted(c.Filesystem.Read)
 	case GrantFSWrite:
 		return fsGranted(c.Filesystem.Write)
+	case GrantSubagents:
+		return len(c.Subagents) > 0
+	case GrantSkills:
+		return c.ShipsSkills()
+	}
+	if key := g.persistentKey(); key != "" {
+		return c.Persistent.Declares(key)
 	}
 	return false
 }
@@ -368,7 +549,7 @@ var token = regexp.MustCompile(`[a-z0-9][a-z0-9_-]*\*?`)
 // families are the prefixes an instruction may name a whole family by.
 var families = map[string]Grant{"browser_*": GrantBrowser, "host_*": GrantTargetHosts}
 
-func mentions(text string) []mention {
+func (rd reading) mentions(text string) []mention {
 	var out []mention
 	line, counted := 1, 0
 	for _, loc := range token.FindAllStringIndex(text, -1) {
@@ -379,7 +560,7 @@ func mentions(text string) []mention {
 		if e < len(text) && (text[e] == '.' || text[e] == '/') && e+1 < len(text) && isWordByte(text[e+1]) {
 			continue // a file name or a path: browser_snapshot.png
 		}
-		m, ok := classify(text, s, e)
+		m, ok := rd.classify(text, s, e)
 		if !ok {
 			continue
 		}
@@ -435,7 +616,7 @@ func isWordByte(b byte) bool {
 
 // classify reads one token. ok is false for a token that names no tool
 // this package knows.
-func classify(text string, s, e int) (mention, bool) {
+func (rd reading) classify(text string, s, e int) (mention, bool) {
 	if e-s > MaxNameBytes {
 		return mention{}, false
 	}
@@ -452,15 +633,15 @@ func classify(text string, s, e int) (mention, bool) {
 		if server == "" || tool == "" || strings.HasPrefix(tool, "_") {
 			return mention{}, false
 		}
-		if g, ok := table[tool]; ok {
+		if g, ok := rd.table[tool]; ok {
 			return mention{key: tool, grant: g}, true
 		}
-		if reservedServers[server] || slices.Contains(notContract, tool) {
+		if reservedServers[server] || slices.Contains(rd.notContract, tool) {
 			return mention{}, false
 		}
 		return mention{key: server + "__" + tool, server: server}, true
 	}
-	g, ok := table[t]
+	g, ok := rd.table[t]
 	if !ok {
 		return mention{}, false
 	}
@@ -545,7 +726,7 @@ func turnedAway(clause string) bool {
 	var fields []string
 	for _, f := range all {
 		lf := strings.ToLower(f)
-		if _, tool := table[lf]; tool || lf == "or" || lf == "and" || lf == "nor" {
+		if _, tool := persistentReading.table[lf]; tool || lf == "or" || lf == "and" || lf == "nor" {
 			continue
 		}
 		fields = append(fields, f)
@@ -595,4 +776,62 @@ var listJoin = regexp.MustCompile("(?i)^(?:[ \\t\\n`*,/]|\\bor\\b|\\band\\b|\\bn
 
 func continuesList(gap string) bool {
 	return !strings.Contains(gap, "\n\n") && listJoin.MatchString(gap)
+}
+
+// The desktop link's server names in the run's gateway catalog: one per
+// application whose server the run uses, agentry-desktop-<id>,
+// agentry-desktop-chosen for an application the person chooses, and
+// agentry-desktop-computer for computer use. An instruction may also name
+// such a tool by the application's id alone (blender__look) when the line
+// declares that id.
+const desktopServerPrefix = "agentry-desktop-"
+
+// desktopMissing reads a <server>__<tool> mention as a tool on the person's
+// computer. The registry holds no list of the applications a person may
+// approve, so a mention is on the person's computer when its prefix is the
+// desktop link's own name (agentry-desktop-<id>, or agentry-desktop-computer
+// for computer use), or a bare <id> that the line declares. onDesktop is
+// false otherwise, and the mention is then read as a declared server's.
+// miss is nil when the desktop line gives the tool, and what is missing when
+// it does not. Which tools an application's server lists is known only on
+// the person's computer, so a tool is checked against the line's narrowing
+// alone. The tools of an application the person chooses when the run
+// starts are agentry-desktop-chosen__<tool>, given by an entry that chooses
+// one whose server the run uses.
+func desktopMissing(c manifest.Capabilities, key, server string) (onDesktop bool, miss *Missing) {
+	_, tool, _ := strings.Cut(key, "__")
+	name := strings.ReplaceAll(server, "_", "-")
+	id, linked := strings.CutPrefix(name, desktopServerPrefix)
+	if linked && id == manifest.DesktopComputerName {
+		if c.Desktop.HasComputerUse() {
+			return true, nil
+		}
+		return true, &Missing{Tool: key, Grant: GrantComputerUse, Path: GrantComputerUse.Path(),
+			Reason: "The instruction calls " + key + ", a computer use tool, and the manifest does not declare " + GrantComputerUse.Path() + "."}
+	}
+	if linked && id == manifest.DesktopChosenName {
+		if c.Desktop.ChoosesServer() {
+			return true, nil
+		}
+		return true, &Missing{Tool: key, Grant: GrantDesktop, Path: GrantDesktop.Path(),
+			Reason: "The instruction calls " + key + ", a tool of an application the person chooses when the run starts, and the manifest has no entry in " + GrantDesktop.Path() + " that asks the person to choose one whose server the run uses."}
+	}
+	srv, declared := c.Desktop.Server(id)
+	usesServer := declared && srv.UsesServer()
+	if !linked && !declared {
+		return false, nil
+	}
+	if !usesServer {
+		if declared {
+			return true, &Missing{Tool: key, Grant: GrantDesktop, Path: GrantDesktop.Path(),
+				Reason: "The instruction calls " + key + ", a tool of " + id + "'s server on the person's computer, and the manifest uses " + id + " through its windows only."}
+		}
+		return true, &Missing{Tool: key, Grant: GrantDesktop, Path: GrantDesktop.Path(),
+			Reason: "The instruction calls " + key + ", a tool of " + id + "'s server on the person's computer, and the manifest does not declare " + id + " in " + GrantDesktop.Path() + "."}
+	}
+	if len(srv.Tools) > 0 && !slices.Contains(srv.Tools, tool) {
+		return true, &Missing{Tool: key, Grant: GrantDesktop, Path: GrantDesktop.Path(),
+			Reason: "The instruction calls " + key + ", which the run is not given: the line's narrowing of " + id + " leaves it out."}
+	}
+	return true, nil
 }

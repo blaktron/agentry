@@ -43,6 +43,14 @@ func (env *testEnv) uploadVersionCLIWithFields(ns, name, pat string, files map[s
 
 func (env *testEnv) uploadVersionCLIFull(ns, name, pat string, files map[string]string, headers map[string]string, claimedDigest string, fields map[string]string) (int, string) {
 	env.t.Helper()
+	status, body, _ := env.uploadVersionCLIResult(ns, name, pat, files, headers, claimedDigest, fields)
+	return status, body
+}
+
+// uploadVersionCLIResult is uploadVersionCLIFull with the response's headers
+// as well (the replay marker of an Idempotency-Key retry).
+func (env *testEnv) uploadVersionCLIResult(ns, name, pat string, files map[string]string, headers map[string]string, claimedDigest string, fields map[string]string) (int, string, http.Header) {
+	env.t.Helper()
 	ws := env.t.TempDir()
 	for path, content := range files {
 		full := filepath.Join(ws, path)
@@ -61,11 +69,13 @@ func (env *testEnv) uploadVersionCLIFull(ns, name, pat string, files map[string]
 	if err != nil {
 		env.t.Fatal(err)
 	}
-	m, err := manifest.Parse(raw)
-	if err != nil {
-		env.t.Fatal(err)
+	// A manifest that does not parse ships every file, so a test can see
+	// what the registry says of it.
+	patterns := []string{"**"}
+	if m, err := manifest.Parse(raw); err == nil {
+		patterns = m.Publish.Include
 	}
-	include := manifest.ResolveInclude(m.Publish.Include, inv)
+	include := manifest.ResolveInclude(patterns, inv)
 	var archive bytes.Buffer
 	info, err := registry.BuildArchive(ws, include, &archive)
 	if err != nil {
@@ -97,7 +107,7 @@ func (env *testEnv) uploadVersionCLIFull(ns, name, pat string, files map[string]
 	}
 	defer func() { _ = res.Body.Close() }()
 	rb, _ := io.ReadAll(res.Body)
-	return res.StatusCode, string(rb)
+	return res.StatusCode, string(rb), res.Header
 }
 
 func sleep10ms() { time.Sleep(10 * time.Millisecond) }

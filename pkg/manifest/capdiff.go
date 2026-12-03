@@ -94,6 +94,7 @@ func DiffCapabilities(old, next Capabilities) CapabilityDiff {
 	}
 
 	d.appendBrowserDiff(old.Browser, next.Browser)
+	d.appendDesktopDiff(old.Desktop, next.Desktop)
 
 	added, removed = diffSets(dataAccessNames(old.DataAccess), dataAccessNames(next.DataAccess))
 	for _, s := range added {
@@ -136,7 +137,97 @@ func DiffCapabilities(old, next Capabilities) CapabilityDiff {
 		d.Narrowed = append(d.Narrowed, "no longer ships knowledge: "+k)
 	}
 
+	// Shipped skills: their text enters the agent's context and guides
+	// its steps, so declaring them asks again.
+	switch {
+	case next.Skills && !old.Skills:
+		d.Widened = append(d.Widened, "adds skills: "+ShippedSkillsWords)
+	case old.Skills && !next.Skills:
+		d.Narrowed = append(d.Narrowed, "no longer ships skills")
+	}
+
+	d.appendPersistentDiff(old.Persistent, next.Persistent)
+	d.appendSubagentDiff(old.Subagents, next.Subagents)
+
 	return d
+}
+
+// appendPersistentDiff compares capabilities.persistent: a key newly
+// declared widens, and so does one more name in a list key (a stored
+// secret, a mail provider, an image server); the reverse narrows.
+func (d *CapabilityDiff) appendPersistentDiff(old, next *Persistent) {
+	for _, c := range persistentCapabilities {
+		was, is := old.Declares(c.Key), next.Declares(c.Key)
+		switch {
+		case is && !was:
+			d.Widened = append(d.Widened, "adds a persistent capability: "+c.Key+" ("+c.Words+")")
+		case was && !is:
+			d.Narrowed = append(d.Narrowed, "drops a persistent capability: "+c.Key)
+		}
+	}
+	lists := []struct {
+		what      string
+		old, next []string
+	}{
+		{"stored secret", persistentList(old, "secrets"), persistentList(next, "secrets")},
+		{"mail provider", persistentList(old, "mail"), persistentList(next, "mail")},
+		{"image server", persistentList(old, "imageServers"), persistentList(next, "imageServers")},
+	}
+	for _, l := range lists {
+		if len(l.old) == 0 || len(l.next) == 0 {
+			continue // the key itself was added or dropped, said above
+		}
+		added, removed := diffSets(l.old, l.next)
+		for _, n := range added {
+			d.Widened = append(d.Widened, "adds a "+l.what+": "+n)
+		}
+		for _, n := range removed {
+			d.Narrowed = append(d.Narrowed, "drops a "+l.what+": "+n)
+		}
+	}
+}
+
+func persistentList(p *Persistent, key string) []string {
+	if p == nil {
+		return nil
+	}
+	switch key {
+	case "secrets":
+		return p.Secrets
+	case "mail":
+		return p.Mail
+	case "imageServers":
+		return p.ImageServers
+	}
+	return nil
+}
+
+// appendSubagentDiff compares the subagents: one more is another
+// QuickAgent the agent may start, so it widens, and so does a changed
+// constraint, which may admit versions the person never agreed to (a
+// tightened one is counted too, since a constraint's range cannot be
+// compared in general). A dropped subagent narrows.
+func (d *CapabilityDiff) appendSubagentDiff(old, next []AgentDependency) {
+	oldBy := make(map[string]string, len(old))
+	for _, a := range old {
+		oldBy[a.Ref] = a.Version
+	}
+	nextBy := make(map[string]string, len(next))
+	for _, a := range next {
+		nextBy[a.Ref] = a.Version
+	}
+	added, removed := diffSets(slices.Sorted(maps.Keys(oldBy)), slices.Sorted(maps.Keys(nextBy)))
+	for _, ref := range added {
+		d.Widened = append(d.Widened, "adds a subagent: "+ref+" "+nextBy[ref])
+	}
+	for _, ref := range removed {
+		d.Narrowed = append(d.Narrowed, "drops a subagent: "+ref)
+	}
+	for _, ref := range slices.Sorted(maps.Keys(nextBy)) {
+		if was, ok := oldBy[ref]; ok && was != nextBy[ref] {
+			d.Widened = append(d.Widened, "changes the versions it may run of subagent "+ref+": "+was+" → "+nextBy[ref])
+		}
+	}
 }
 
 // appendBrowserDiff records the browser line's change: a new line, a
@@ -494,4 +585,115 @@ func diffSets(old, next []string) (added, removed []string) {
 	sort.Strings(added)
 	sort.Strings(removed)
 	return added, removed
+}
+
+// appendDesktopDiff records the change to the use of the person's own
+// computer: a new line, a new application, an application's server or its
+// windows newly used, a tool narrowing lifted or a tool added to it, and
+// computer use declared or moved from the applications' windows to the
+// whole screen widen, so an upgrade that does any of them asks again. A
+// removed application, a narrower use or tool list and a smaller scope
+// narrow.
+func (d *CapabilityDiff) appendDesktopDiff(old, next *Desktop) {
+	switch {
+	case old == nil && next == nil:
+		return
+	case next == nil:
+		d.Narrowed = append(d.Narrowed, "no longer uses your computer")
+		return
+	}
+	if old == nil {
+		old = &Desktop{}
+	}
+	oldKeys, nextKeys := desktopKeys(old), desktopKeys(next)
+	added, removed := diffSets(oldKeys, nextKeys)
+	for _, key := range added {
+		srv := desktopEntry(next, key)
+		if srv.UsesServer() {
+			d.Widened = append(d.Widened, "uses "+DescribeDesktopServer(srv))
+		}
+	}
+	for _, key := range removed {
+		d.Narrowed = append(d.Narrowed, "no longer uses "+desktopApplication(desktopEntry(old, key))+" on your computer")
+	}
+	for _, key := range nextKeys {
+		if !slices.Contains(oldKeys, key) {
+			continue
+		}
+		prev, cur := desktopEntry(old, key), desktopEntry(next, key)
+		app := desktopApplication(cur)
+		switch was, is := prev.UsesServer(), cur.UsesServer(); {
+		case !was && is:
+			d.Widened = append(d.Widened, "uses "+DescribeDesktopServer(cur))
+			continue
+		case was && !is:
+			d.Narrowed = append(d.Narrowed, "no longer uses the MCP server of "+app+" on your computer")
+			continue
+		case !is:
+			continue
+		}
+		d.appendDesktopToolsDiff(app, prev.Tools, cur.Tools)
+	}
+	switch {
+	case old.ComputerUse == next.ComputerUse:
+		if next.ComputerUse == ComputerUseApp {
+			d.appendDesktopWindowsDiff(old, next)
+		}
+	case next.ComputerUse == "":
+		d.Narrowed = append(d.Narrowed, "drops computer use on your computer")
+	case old.ComputerUse == "":
+		d.Widened = append(d.Widened, DescribeComputerUse(next))
+	case next.ComputerUse == ComputerUseScreen:
+		d.Widened = append(d.Widened, "lets computer use reach your whole screen (was: the applications' windows)")
+	default:
+		d.Narrowed = append(d.Narrowed, "keeps computer use to the applications' windows (was: your whole screen)")
+	}
+}
+
+// appendDesktopWindowsDiff compares, under app-scope computer use on both
+// sides, whose windows the agent sees and uses.
+func (d *CapabilityDiff) appendDesktopWindowsDiff(old, next *Desktop) {
+	added, removed := diffSets(old.WindowApps(), next.WindowApps())
+	for _, w := range added {
+		d.Widened = append(d.Widened, "can see and use the windows of "+w+" on your computer")
+	}
+	for _, w := range removed {
+		d.Narrowed = append(d.Narrowed, "no longer sees or uses the windows of "+w+" on your computer")
+	}
+}
+
+// appendDesktopToolsDiff compares one application's tool narrowing: no
+// narrowing is every tool its server lists.
+func (d *CapabilityDiff) appendDesktopToolsDiff(app string, prev, next []string) {
+	switch {
+	case len(prev) > 0 && len(next) == 0:
+		d.Widened = append(d.Widened, "lifts the tool narrowing of "+app+" on your computer (every tool its server lists)")
+	case len(prev) == 0 && len(next) > 0:
+		d.Narrowed = append(d.Narrowed, "narrows "+app+" on your computer to tools "+strings.Join(next, ", "))
+	default:
+		added, removed := diffSets(prev, next)
+		for _, tool := range added {
+			d.Widened = append(d.Widened, "adds tool "+tool+" of "+app+" on your computer")
+		}
+		for _, tool := range removed {
+			d.Narrowed = append(d.Narrowed, "drops tool "+tool+" of "+app+" on your computer")
+		}
+	}
+}
+
+func desktopKeys(d *Desktop) []string {
+	out := make([]string, 0, len(d.Servers))
+	for _, s := range d.Servers {
+		out = append(out, desktopKey(s))
+	}
+	return out
+}
+
+func desktopEntry(d *Desktop, key string) DesktopServer {
+	for _, s := range d.Servers {
+		if desktopKey(s) == key {
+			return s
+		}
+	}
+	return DesktopServer{}
 }

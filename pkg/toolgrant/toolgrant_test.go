@@ -97,6 +97,7 @@ func TestEachGrantIsReportedWhenMissingAndNotWhenDeclared(t *testing.T) {
 		{"filesystem write", "Save the fixed file with fs_write.", "  filesystem:\n    read: workspace\n    write: none\n", "  filesystem:\n    write:\n      paths: [out]\n", []string{"fs_write"}, toolgrant.GrantFSWrite},
 		{"browser family", "Drive the site with the browser_* tools.", "", "  browser:\n    scope: public\n", []string{"browser_*"}, toolgrant.GrantBrowser},
 		{"harness prefix", "Call mcp__gateway__fetch for each URL.", "", "  network:\n    egress: [example.com]\n", []string{"fetch"}, toolgrant.GrantEgress},
+		{"skills", "Read the triage skill with skill_read before you sort an issue.", "", "  skills: true\n", []string{"skill_read"}, toolgrant.GrantSkills},
 		{"mcp server", "File the result with github__create_issue.", "", "  mcpServers:\n    - npm: \"@modelcontextprotocol/server-github\"\n      version: 1.0.0\n", []string{"github__create_issue"}, toolgrant.GrantMCPServer},
 	}
 	for _, tc := range cases {
@@ -325,5 +326,214 @@ func TestTheAnswerIsBounded(t *testing.T) {
 	long := "Call " + strings.Repeat("x", toolgrant.MaxNameBytes) + "__tool."
 	if got := toolgrant.Check(caps(t, ""), long); len(got) != 0 {
 		t.Fatalf("a name past the bound: %v", tools(got))
+	}
+}
+
+// A persistent agent's own tools are each given by one key of
+// capabilities.persistent: in a persistent release, an instruction that
+// calls for one without its key names the key's line, and declaring the
+// key clears it. In any other release the names are not read as tools.
+func TestThePersistentToolsNeedTheirKeys(t *testing.T) {
+	release := func(p *manifest.Persistent, modes ...manifest.Mode) *manifest.Manifest {
+		return &manifest.Manifest{SchemaVersion: "2", Modes: modes, Capabilities: manifest.Capabilities{Persistent: p}}
+	}
+	for g, n := range map[toolgrant.Grant]int{
+		toolgrant.GrantClock: 4, toolgrant.GrantMemory: 1, toolgrant.GrantSelfConfigure: 1,
+		toolgrant.GrantMeetings: 3, toolgrant.GrantHelper: 12, toolgrant.GrantWeb: 2, toolgrant.GrantReview: 1,
+	} {
+		tools := toolgrant.ToolsOf(g)
+		if len(tools) != n {
+			t.Errorf("%s gives %v, want %d tools", g, tools, n)
+		}
+		key, ok := strings.CutPrefix(g.Path(), "capabilities.persistent.")
+		if !ok {
+			t.Fatalf("%s's path is %q", g, g.Path())
+		}
+		for _, tool := range tools {
+			text := "Use the `" + tool + "` tool when the person asks.\n"
+			got := toolgrant.CheckRelease(release(nil, manifest.ModePersistent), text)
+			if len(got) != 1 || got[0].Grant != g || got[0].Path != g.Path() {
+				t.Errorf("%s without %s: %+v", tool, key, got)
+			}
+			if got := toolgrant.CheckRelease(release(nil, manifest.ModeAutonomous), text); len(got) != 0 {
+				t.Errorf("%s in an autonomous release is read as a tool: %+v", tool, got)
+			}
+			p := &manifest.Persistent{}
+			switch key {
+			case "clock":
+				p.Clock = true
+			case "memory":
+				p.Memory = true
+			case "selfConfigure":
+				p.SelfConfigure = true
+			case "meetings":
+				p.Meetings = true
+			case "helper":
+				p.Helper = true
+			case "web":
+				p.Web = true
+			case "review":
+				p.Review = true
+			}
+			if got := toolgrant.CheckRelease(release(p, manifest.ModePersistent), text); len(got) != 0 {
+				t.Errorf("%s with %s declared: %+v", tool, key, got)
+			}
+		}
+	}
+}
+
+// A persistent agent's skills hold skill_read as capabilities.skills does,
+// and a persistent agent without them is pointed at its own block.
+func TestAPersistentAgentsSkillsHoldSkillRead(t *testing.T) {
+	text := "Read the weekly-plan skill with skill_read first.\n"
+	release := func(p *manifest.Persistent) *manifest.Manifest {
+		return &manifest.Manifest{SchemaVersion: "2", Modes: []manifest.Mode{manifest.ModePersistent}, Capabilities: manifest.Capabilities{Persistent: p}}
+	}
+	if got := toolgrant.CheckRelease(release(&manifest.Persistent{Skills: true}), text); len(got) != 0 {
+		t.Fatalf("skill_read with capabilities.persistent.skills: %+v", got)
+	}
+	got := toolgrant.CheckRelease(release(&manifest.Persistent{Clock: true}), text)
+	if len(got) != 1 || got[0].Grant != toolgrant.GrantSkills || got[0].Path != "capabilities.persistent.skills" {
+		t.Fatalf("skill_read without skills in a persistent agent: %+v", got)
+	}
+	if got := toolgrant.ToolsOf(toolgrant.GrantSkills); !slices.Equal(got, []string{"skill_read"}) {
+		t.Fatalf("the skills grant gives %v", got)
+	}
+}
+
+// The coding toolchain is its own grant of commands, the web, a browser
+// and a host: a persistent release that declares coder is not held for
+// calling them without their lines.
+func TestCoderHoldsTheToolchainsGrants(t *testing.T) {
+	text := "Run the build with `run_command`, read the docs with `fetch`, check the page with browser_snapshot and deploy with host_run.\n"
+	m := &manifest.Manifest{SchemaVersion: "2", Modes: []manifest.Mode{manifest.ModePersistent}}
+	if got := toolgrant.CheckRelease(m, text); len(got) != 4 {
+		t.Fatalf("without coder: %+v", got)
+	}
+	m.Capabilities.Persistent = &manifest.Persistent{Coder: true}
+	if got := toolgrant.CheckRelease(m, text); len(got) != 0 {
+		t.Fatalf("with coder: %+v", got)
+	}
+}
+
+// A persistent agent's browser and fetch keys hold the browser's tools and
+// fetch without the run lines, and a persistent release that calls them
+// without the keys is pointed at its own block. They hold nothing else.
+func TestAPersistentBrowserAndFetchHoldTheirTools(t *testing.T) {
+	text := "Open the page with browser_navigate, read it with browser_snapshot, call the API with `fetch` and save it with `run_command`.\n"
+	release := func(p *manifest.Persistent) *manifest.Manifest {
+		return &manifest.Manifest{SchemaVersion: "2", Modes: []manifest.Mode{manifest.ModePersistent}, Capabilities: manifest.Capabilities{Persistent: p}}
+	}
+	paths := func(ms []toolgrant.Missing) []string {
+		var out []string
+		for _, m := range ms {
+			out = append(out, m.Path)
+		}
+		return out
+	}
+	got := toolgrant.CheckRelease(release(&manifest.Persistent{Memory: true}), text)
+	if want := []string{"capabilities.persistent.browser", "capabilities.persistent.browser", "capabilities.persistent.fetch", "capabilities.exec.commands"}; !slices.Equal(paths(got), want) {
+		t.Fatalf("without the keys: %v, want %v", paths(got), want)
+	}
+	got = toolgrant.CheckRelease(release(&manifest.Persistent{Memory: true, Browser: true, Fetch: true}), text)
+	if want := []string{"capabilities.exec.commands"}; !slices.Equal(paths(got), want) {
+		t.Fatalf("with browser and fetch: %v, want %v", paths(got), want)
+	}
+	got = toolgrant.CheckRelease(release(&manifest.Persistent{Memory: true, Browser: true}), text)
+	if want := []string{"capabilities.persistent.fetch", "capabilities.exec.commands"}; !slices.Equal(paths(got), want) {
+		t.Fatalf("with browser alone: %v, want %v", paths(got), want)
+	}
+	// A release that is not persistent is still pointed at the run lines.
+	run := &manifest.Manifest{SchemaVersion: "2", Modes: []manifest.Mode{manifest.ModeAutonomous}}
+	if want := []string{"capabilities.browser", "capabilities.browser", "capabilities.network.egress", "capabilities.exec.commands"}; !slices.Equal(paths(toolgrant.CheckRelease(run, text)), want) {
+		t.Fatalf("an autonomous release: %v, want %v", paths(toolgrant.CheckRelease(run, text)), want)
+	}
+}
+
+// The subagent tools are given to a persistent agent whose release
+// declares a subagent: in a persistent release that declares none, an
+// instruction that calls for one names dependencies.agents, and declaring a
+// subagent clears it. In any other release the names are words.
+func TestTheSubagentToolsNeedASubagent(t *testing.T) {
+	release := func(deps []manifest.AgentDependency, modes ...manifest.Mode) *manifest.Manifest {
+		m := &manifest.Manifest{SchemaVersion: "2", Namespace: "acme", Name: "helper", Modes: modes}
+		m.Dependencies.Agents = deps
+		return m
+	}
+	sub := []manifest.AgentDependency{{Ref: "acme/summarize", Version: "^1.0.0", Why: "it summarizes the PDFs the person shares"}}
+	tools := toolgrant.ToolsOf(toolgrant.GrantSubagents)
+	if !slices.Equal(tools, []string{"subagent_list", "subagent_result", "subagent_run"}) {
+		t.Fatalf("the subagent grant gives %v", tools)
+	}
+	if got := toolgrant.GrantSubagents.Path(); got != "dependencies.agents" {
+		t.Fatalf("the subagent grant's path is %q", got)
+	}
+	for _, tool := range tools {
+		text := "Use the `" + tool + "` tool when the person shares a PDF.\n"
+		got := toolgrant.CheckRelease(release(nil, manifest.ModePersistent), text)
+		if len(got) != 1 || got[0].Grant != toolgrant.GrantSubagents || got[0].Path != "dependencies.agents" {
+			t.Errorf("%s with no subagent: %+v", tool, got)
+		}
+		if got := toolgrant.CheckRelease(release(sub, manifest.ModePersistent), text); len(got) != 0 {
+			t.Errorf("%s with a subagent declared: %+v", tool, got)
+		}
+		if got := toolgrant.CheckRelease(release(nil, manifest.ModeAutonomous), text); len(got) != 0 {
+			t.Errorf("%s in an autonomous release is read as a tool: %+v", tool, got)
+		}
+	}
+}
+
+// A tool on the person's computer is read by the desktop link's own server
+// name, or by an application id the line declares, and is given only by
+// the desktop line; computer use by its own name. The registry holds no
+// list of applications, so a bare <id>__<tool> the line does not declare is
+// read as a declared MCP server's, and a declared MCP server of that name
+// keeps its reading.
+func TestTheDesktopLineGivesApplicationTools(t *testing.T) {
+	blender := &manifest.Desktop{Servers: []manifest.DesktopServer{{ID: "blender"}}}
+	narrow := &manifest.Desktop{Servers: []manifest.DesktopServer{{ID: "blender", Tools: []string{"look"}}}}
+	windows := &manifest.Desktop{Servers: []manifest.DesktopServer{{ID: "blender", Use: manifest.DesktopUseComputer}}, ComputerUse: manifest.ComputerUseApp}
+	for _, c := range []struct {
+		name  string
+		caps  manifest.Capabilities
+		instr string
+		grant toolgrant.Grant
+	}{
+		{"by the link's name, no line", manifest.Capabilities{}, "Call agentry-desktop-blender__look first.", toolgrant.GrantDesktop},
+		{"by the link's name in underscores", manifest.Capabilities{}, "Call agentry_desktop_blender__look first.", toolgrant.GrantDesktop},
+		{"a tool the narrowing leaves out", manifest.Capabilities{Desktop: narrow}, "Call blender__execute_blender_code first.", toolgrant.GrantDesktop},
+		{"an application the line does not declare, under the link's name", manifest.Capabilities{Desktop: blender}, "Call agentry-desktop-photoshop__open first.", toolgrant.GrantDesktop},
+		{"an application used through its windows only", manifest.Capabilities{Desktop: windows}, "Call agentry-desktop-blender__look first.", toolgrant.GrantDesktop},
+		{"an application used through its windows only, by its id", manifest.Capabilities{Desktop: windows}, "Call blender__look first.", toolgrant.GrantDesktop},
+		{"computer use, no line", manifest.Capabilities{Desktop: blender}, "Take agentry-desktop-computer__screenshot first.", toolgrant.GrantComputerUse},
+		{"a bare id the line does not declare", manifest.Capabilities{}, "Call blender__look first.", toolgrant.GrantMCPServer},
+		{"a chosen application's tool, no chooser", manifest.Capabilities{Desktop: blender}, "Call agentry-desktop-chosen__export first.", toolgrant.GrantDesktop},
+		{"a chosen application's tool, a chooser of windows only", manifest.Capabilities{Desktop: &manifest.Desktop{Servers: []manifest.DesktopServer{{Choose: true, Use: manifest.DesktopUseComputer}}, ComputerUse: manifest.ComputerUseApp}}, "Call agentry-desktop-chosen__export first.", toolgrant.GrantDesktop},
+		{"an undeclared application beside a chooser", manifest.Capabilities{Desktop: &manifest.Desktop{Servers: []manifest.DesktopServer{{Choose: true}}}}, "Call agentry-desktop-my-cad__export first.", toolgrant.GrantDesktop},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			got := toolgrant.Check(c.caps, c.instr)
+			if len(got) != 1 || got[0].Grant != c.grant || got[0].Path != c.grant.Path() {
+				t.Fatalf("Check = %+v; want one %s", got, c.grant)
+			}
+		})
+	}
+	for _, c := range []struct {
+		name  string
+		caps  manifest.Capabilities
+		instr string
+	}{
+		{"a declared application", manifest.Capabilities{Desktop: blender}, "Call blender__execute_blender_code and agentry-desktop-blender__look."},
+		{"any tool of an application no list names", manifest.Capabilities{Desktop: &manifest.Desktop{Servers: []manifest.DesktopServer{{ID: "my-cad"}}}}, "Call my-cad__extrude and agentry-desktop-my-cad__export."},
+		{"a tool the narrowing names", manifest.Capabilities{Desktop: narrow}, "Call blender__look."},
+		{"an application the person chooses", manifest.Capabilities{Desktop: &manifest.Desktop{Servers: []manifest.DesktopServer{{Choose: true}}}}, "Call agentry-desktop-chosen__export."},
+		{"computer use declared", manifest.Capabilities{Desktop: &manifest.Desktop{ComputerUse: manifest.ComputerUseApp}}, "Take agentry-desktop-computer__screenshot."},
+		{"a declared MCP server of that name", manifest.Capabilities{MCPServers: []manifest.MCPServer{{PyPI: "mcp-for-blender", Version: "2.2.7"}}}, "Call blender__look."},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			if got := toolgrant.Check(c.caps, c.instr); len(got) != 0 {
+				t.Fatalf("Check = %+v; want nothing missing", got)
+			}
+		})
 	}
 }

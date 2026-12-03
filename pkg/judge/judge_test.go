@@ -460,12 +460,14 @@ func TestAskRetriesOnceOn429AndRedactsTheKey(t *testing.T) {
 	if _, _, err := c.Ask(ctx, st, ModelInputQuestions()); err != nil || *n != 2 || time.Since(start) < 80*time.Millisecond {
 		t.Fatalf("the retry must wait RetryWait: %v after %d requests in %v", err, *n, time.Since(start))
 	}
-	c, n = slow(2 * time.Second)
-	cctx, cancel := context.WithTimeout(ctx, 50*time.Millisecond)
+	// The deadline is long enough that the first request is always made and
+	// answered, and far shorter than the pause, so only the pause can meet it.
+	c, n = slow(time.Minute)
+	cctx, cancel := context.WithTimeout(ctx, 500*time.Millisecond)
 	defer cancel()
 	start = time.Now()
 	_, _, err = c.Ask(cctx, st, ModelInputQuestions())
-	if !errors.Is(err, context.DeadlineExceeded) || *n != 1 || time.Since(start) > 1500*time.Millisecond {
+	if !errors.Is(err, context.DeadlineExceeded) || *n != 1 || time.Since(start) > 20*time.Second {
 		t.Fatalf("a deadline during the pause must end the request: %v after %d requests in %v", err, *n, time.Since(start))
 	}
 
@@ -609,7 +611,7 @@ func TestScoreFromProbability(t *testing.T) {
 // ids are distinct, a caller that changes its slice changes nobody else's,
 // and no text is a template anything could be rendered into.
 func TestTheQuestionSetsAreConstants(t *testing.T) {
-	for name, set := range map[string]func() []Question{"rubric": RubricQuestions, "model input": ModelInputQuestions, "draft": DraftQuestions} {
+	for name, set := range map[string]func() []Question{"rubric": RubricQuestions, "model input": ModelInputQuestions, "draft": DraftQuestions, "persona": PersonaQuestions} {
 		a, b := set(), set()
 		a[0].Text = "changed by a caller"
 		if b[0].Text == "changed by a caller" || set()[0].Text == "changed by a caller" {

@@ -6,6 +6,7 @@ package manifestcaps
 
 import (
 	"encoding/json"
+	"slices"
 	"strings"
 
 	"github.com/blaktron/agentry/pkg/manifest"
@@ -33,6 +34,89 @@ type Caps struct {
 	// shape cannot fail the whole decode and leave every other capability
 	// undeclared.
 	BrowserLine json.RawMessage `json:"browser"`
+	// PersistentBlock is capabilities.persistent, kept raw and read by
+	// Persistent() for the same reason.
+	PersistentBlock json.RawMessage `json:"persistent"`
+	// DesktopLine is capabilities.desktop, kept raw and read by Desktop()
+	// for the same reason.
+	DesktopLine json.RawMessage `json:"desktop"`
+	// SkillsKey is capabilities.skills, kept raw and read by ShipsSkills()
+	// for the same reason.
+	SkillsKey json.RawMessage `json:"skills"`
+}
+
+// ShipsSkills reports whether capabilities.skills declares the skills the
+// archive ships. Anything but absent, null or false declares them, so a
+// value of an odd shape is taken the strict way.
+func (c Caps) ShipsSkills() bool {
+	switch string(c.SkillsKey) {
+	case "", "null", "false":
+		return false
+	}
+	return true
+}
+
+// Desktop reads the line for the person's computer. declared is false when
+// there is none; ok is false when there is one that does not decode, which
+// the callers read the strict way: computer use and every server.
+func (c Caps) Desktop() (d *manifest.Desktop, declared, ok bool) {
+	if len(c.DesktopLine) == 0 || string(c.DesktopLine) == "null" {
+		return nil, false, true
+	}
+	if err := json.Unmarshal(c.DesktopLine, &d); err != nil || d == nil {
+		return nil, true, false
+	}
+	return d, true, true
+}
+
+// DesktopReachUnknown reports whether the desktop line uses an
+// application's MCP server, or does not decode: that server runs on the
+// person's computer with their network, and the registry cannot know what
+// it reaches, so it counts as network for policy.
+func (c Caps) DesktopReachUnknown() bool {
+	d, declared, ok := c.Desktop()
+	return declared && (!ok || d.UsesAnyServer())
+}
+
+// Persistent reads capabilities.persistent. declared is false when there
+// is none; ok is false when there is one that does not decode, which the
+// callers read the strict way: every key declared.
+func (c Caps) Persistent() (p *manifest.Persistent, declared, ok bool) {
+	if len(c.PersistentBlock) == 0 || string(c.PersistentBlock) == "null" {
+		return nil, false, true
+	}
+	if err := json.Unmarshal(c.PersistentBlock, &p); err != nil || p == nil {
+		return nil, true, false
+	}
+	return p, true, true
+}
+
+// Subagents reads a persistent release's subagents from the canonical
+// manifest JSON: dependencies.agents when its modes include persistent,
+// nil otherwise. Bytes that are not a JSON object declare none, as they
+// declare no capability. ok is false when the object's modes or, in a
+// persistent release, its dependencies do not decode, which the callers
+// read as subagents declared.
+func Subagents(manifestJSON []byte) (agents []manifest.AgentDependency, ok bool) {
+	var m map[string]json.RawMessage
+	if err := json.Unmarshal(manifestJSON, &m); err != nil {
+		return nil, true
+	}
+	var modes []manifest.Mode
+	if raw, has := m["modes"]; has {
+		if err := json.Unmarshal(raw, &modes); err != nil {
+			return nil, false
+		}
+	}
+	raw := m["dependencies"]
+	if !slices.Contains(modes, manifest.ModePersistent) || len(raw) == 0 || string(raw) == "null" {
+		return nil, true
+	}
+	var d manifest.Dependencies
+	if err := json.Unmarshal(raw, &d); err != nil {
+		return nil, false
+	}
+	return d.Agents, true
 }
 
 // Read decodes the capabilities block. ok is false when the manifest is not
@@ -78,7 +162,9 @@ func (c Caps) RemoteServerHosts() []string {
 // names (lowercased, "*" kept) to the server that names it first. It is
 // network the release reaches, from the server's container rather than the
 // agent's, so it counts for policy and S9 and never marks an agent script's
-// own host as declared (S6 does not read it).
+// own host as declared (S6 does not read it). An application the desktop
+// line uses names no hosts: what its server reaches from the person's
+// computer is not known (DesktopReachUnknown).
 func (c Caps) ServerEgress() map[string]string {
 	out := map[string]string{}
 	for _, srv := range c.MCPServers {

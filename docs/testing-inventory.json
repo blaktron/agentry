@@ -62,7 +62,8 @@
           "path": "internal/api/desktop_grant_test.go",
           "tests": [
             "TestDesktopGrantExchange",
-            "TestErasureConsumesDesktopGrants"
+            "TestErasureConsumesDesktopGrants",
+            "TestARunhostGrantMintsACreditsOnlyTokenThatRevokesItself"
           ],
           "fuzz": [],
           "benchmarks": [],
@@ -395,7 +396,8 @@
         {
           "path": "internal/api/webhook_catalog_test.go",
           "tests": [
-            "TestWebhookCatalogEventsAreEmitted"
+            "TestWebhookCatalogEventsAreEmitted",
+            "TestWebhookSubscribesToRunEnded"
           ],
           "fuzz": [],
           "benchmarks": [],
@@ -582,7 +584,8 @@
           "benchmarks": [],
           "fixtureEntryPoint": false,
           "dependencyHints": [
-            "database fixture"
+            "database fixture",
+            "HTTP transport"
           ]
         },
         {
@@ -617,7 +620,8 @@
           "path": "internal/api/knowledge_seam_test.go",
           "tests": [
             "TestKnowledgeKeyWrapperSeam",
-            "TestCoreKnowledgeWrapsUnderItsOwnKey"
+            "TestCoreKnowledgeWrapsUnderItsOwnKey",
+            "TestKnowledgeStoreIsOffWithoutAKeyWrapper"
           ],
           "fuzz": [],
           "benchmarks": [],
@@ -638,6 +642,7 @@
             "TestOneAuditLinePerOrganizationPack",
             "TestMakingAnAgentPublicNeedsTheAcknowledgement",
             "TestAYankedVersionDoesNotHoldMakePublic",
+            "TestARejectedVersionDoesNotHoldMakePublic",
             "TestMakePublicIsDecidedAgainUnderTheRowLock",
             "TestAForksFirstVersionRecordsThatItWasCopied",
             "TestAnotherAccountsPackAnswersAsAMissingOne",
@@ -678,6 +683,7 @@
             "TestKnowledgeAllocation",
             "TestKnowledgeAllocationHoldsUnderRace",
             "TestTheLastScanAttemptSettlesThePack",
+            "TestAScanThatDidNotFinishIsTriedAgain",
             "TestTheLastScanAttemptSettlesThePackWhenItsTimeRunsOut",
             "TestKnowledgePoolIsCountedAndLocked"
           ],
@@ -721,9 +727,9 @@
           ]
         },
         {
-          "path": "internal/api/user_report_logo_test.go",
+          "path": "internal/api/user_report_design_assets_test.go",
           "tests": [
-            "TestReportLogo"
+            "TestReportDesignAssets"
           ],
           "fuzz": [],
           "benchmarks": [],
@@ -734,9 +740,9 @@
           ]
         },
         {
-          "path": "internal/api/user_report_settings_test.go",
+          "path": "internal/api/user_report_designs_test.go",
           "tests": [
-            "TestReportSettingsRoundTrip",
+            "TestReportDesignsRoundTrip",
             "TestOpenAPIReportDesignIsTheCoreSchema"
           ],
           "fuzz": [],
@@ -758,6 +764,7 @@
             "TestTheVoiceRoutesRefuseWhatIsNotAVoice",
             "TestWithNoVoiceJudgeTheStoreIsOff",
             "TestAVoiceReviewIsAdmittedBeforeAnythingIsStored",
+            "TestARestoreThatSwapsAfterItsAdmissionVoidsIt",
             "TestClearingDataOrErasingTheAccountTakesTheVoice",
             "TestAReviewTakenAtOnceFindsItsVersion"
           ],
@@ -780,7 +787,8 @@
           "path": "internal/api/members_seam_test.go",
           "tests": [
             "TestTheMembersSeamProvisionsAPendingMemberOnly",
-            "TestTheMembersSeamDeprovisionTakesEverythingAway"
+            "TestTheMembersSeamDeprovisionTakesEverythingAway",
+            "TestTheMembersSeamDeprovisionEndsStaffStanding"
           ],
           "fuzz": [],
           "benchmarks": [],
@@ -869,6 +877,21 @@
           ]
         },
         {
+          "path": "internal/api/org_report_designs_test.go",
+          "tests": [
+            "TestHouseDesignsThroughTheAPI",
+            "TestHouseDesignsAreHiddenFromOutsiders",
+            "TestHouseDesignsInTheDecommissionHold"
+          ],
+          "fuzz": [],
+          "benchmarks": [],
+          "fixtureEntryPoint": false,
+          "dependencyHints": [
+            "database fixture",
+            "HTTP transport"
+          ]
+        },
+        {
           "path": "internal/api/org_roles_test.go",
           "tests": [
             "TestLastAdminCannotBeRemoved",
@@ -900,6 +923,19 @@
             "TestAddingByHandleIsRetired",
             "TestInvitationToTheOrgsOwnDomainIsMailedAndConfirmsTheAddress",
             "TestPendingMemberHoldsNothing"
+          ],
+          "fuzz": [],
+          "benchmarks": [],
+          "fixtureEntryPoint": false,
+          "dependencyHints": [
+            "database fixture",
+            "HTTP transport"
+          ]
+        },
+        {
+          "path": "internal/api/org_sso_seam_test.go",
+          "tests": [
+            "TestOrgSSOSeamAnswersAsTheCoreDoes"
           ],
           "fuzz": [],
           "benchmarks": [],
@@ -1068,7 +1104,8 @@
           "tests": [
             "TestConnectorsListsTheCatalogue",
             "TestConnectorsServeTheConfiguredPublicClientID",
-            "TestEveryCatalogueStrategyIsInTheAPI"
+            "TestEveryCatalogueStrategyIsInTheAPI",
+            "TestThereIsNoCatalogueOfApplications"
           ],
           "fuzz": [],
           "benchmarks": [],
@@ -1132,6 +1169,7 @@
             "TestWebhookPingAndEndpointCap",
             "TestRulesetReleaseAndPlatformAudit",
             "TestListParamsAreClampedNotRejected",
+            "TestAValueOutsideAnEnumIsRefused",
             "TestSearchFacets",
             "TestRateLimitHeadersOnEveryResponse",
             "TestIdempotencyKeyReplaysAndConflicts",
@@ -1184,7 +1222,8 @@
           "benchmarks": [],
           "fixtureEntryPoint": false,
           "dependencyHints": [
-            "HTTP transport"
+            "HTTP transport",
+            "explicit skip"
           ]
         },
         {
@@ -1204,7 +1243,9 @@
           "tests": [
             "TestExtensionOwnTokensResolveUnderTheirMountAlone",
             "TestExtensionOwnTokensUnknownOrFailing",
-            "TestExtensionOwnTokensRefuseABadDeclaration"
+            "TestCreditsSessionRoutesRefuseABadDeclaration",
+            "TestExtensionOwnTokensRefuseABadDeclaration",
+            "TestExtensionRegistrationRefusesABadDeclaration"
           ],
           "fuzz": [],
           "benchmarks": [],
@@ -1270,7 +1311,8 @@
         {
           "path": "internal/api/image_proxy_test.go",
           "tests": [
-            "TestImageProxy"
+            "TestImageProxy",
+            "TestImageProxyRefusesPrivateDestinations"
           ],
           "fuzz": [],
           "benchmarks": [],
@@ -1339,6 +1381,30 @@
           ]
         },
         {
+          "path": "internal/api/managed_settings_test.go",
+          "tests": [
+            "TestManagedSettingsWithoutExtensionIsNoContent",
+            "TestManagedSettingsNeedsASignedInCaller",
+            "TestManagedSettingsNilAnswerIsNoContent",
+            "TestManagedSettingsSourceErrorIsInternal",
+            "TestManagedSettingsSignedAndServed",
+            "TestManagedSettingsBoundToTheCaller",
+            "TestManagedSettingsKeylessRoleServesWhatTheKeyHolderSigned",
+            "TestManagedSettingsRefusesWhatItCannotVerify",
+            "TestManagedSettingsRefusesAnotherRegistrysDocument",
+            "TestManagedSettingsSignerRefusesContentOffTheCatalogue",
+            "TestManagedSettingsWithoutBaseURL",
+            "TestSetManagedSettingsTwicePanics"
+          ],
+          "fuzz": [],
+          "benchmarks": [],
+          "fixtureEntryPoint": false,
+          "dependencyHints": [
+            "database fixture",
+            "HTTP transport"
+          ]
+        },
+        {
           "path": "internal/api/meta_brand_test.go",
           "tests": [
             "TestMetaReportsBrandAndUI"
@@ -1355,7 +1421,8 @@
           "path": "internal/api/meta_features_test.go",
           "tests": [
             "TestMetaAdvertisesNoNativeCredentials",
-            "TestMetaReportsPublicPublish2FA"
+            "TestMetaReportsPublicPublish2FA",
+            "TestMetaReportsWhichFeaturesTheDeploymentHas"
           ],
           "fuzz": [],
           "benchmarks": [],
@@ -1387,7 +1454,8 @@
           "tests": [
             "TestNotifierSeamSendsUnderTheCoresRule",
             "TestNotifierSeamNamesActiveAdminsOnly",
-            "TestOptionalSwitchesSurviveAnOlderClientsWrite"
+            "TestOptionalSwitchesSurviveAnOlderClientsWrite",
+            "TestRunSwitchesAreOffOnARowWrittenBeforeThem"
           ],
           "fuzz": [],
           "benchmarks": [],
@@ -1419,6 +1487,19 @@
           "benchmarks": [],
           "fixtureEntryPoint": false,
           "dependencyHints": []
+        },
+        {
+          "path": "internal/api/publish_errors_test.go",
+          "tests": [
+            "TestPublishErrorsSayWhatIsMissing"
+          ],
+          "fuzz": [],
+          "benchmarks": [],
+          "fixtureEntryPoint": false,
+          "dependencyHints": [
+            "database fixture",
+            "HTTP transport"
+          ]
         },
         {
           "path": "internal/api/queue_rescue_test.go",
@@ -1489,6 +1570,7 @@
             "TestReviewQueueAuthz",
             "TestOrgReviewQueueRequiresReviewer",
             "TestOrgPolicyTightenOnly",
+            "TestOrgPolicyTightensAStoredBaseline",
             "TestPlatformActionRequiresStaff"
           ],
           "fuzz": [],
@@ -1498,6 +1580,16 @@
             "database fixture",
             "HTTP transport"
           ]
+        },
+        {
+          "path": "internal/api/rule_text_internal_test.go",
+          "tests": [
+            "TestAFindingCarriesItsRulesText"
+          ],
+          "fuzz": [],
+          "benchmarks": [],
+          "fixtureEntryPoint": false,
+          "dependencyHints": []
         },
         {
           "path": "internal/api/seams_test.go",
@@ -1512,6 +1604,7 @@
             "TestScanCompletedNamesTheVersionAndOutcome",
             "TestBoundExtensionWritesItsOwnAuditAction",
             "TestRunScopesReachAnExtensionRoute",
+            "TestCreditsSessionScopeReachesItsExtensionRouteAlone",
             "TestDepsBlobsIsTheDeploymentStore"
           ],
           "fuzz": [],
@@ -1591,6 +1684,19 @@
           ]
         },
         {
+          "path": "internal/api/stale_invitation_test.go",
+          "tests": [
+            "TestAStaleInvitationLeavesAnActiveMembersRole"
+          ],
+          "fuzz": [],
+          "benchmarks": [],
+          "fixtureEntryPoint": false,
+          "dependencyHints": [
+            "database fixture",
+            "HTTP transport"
+          ]
+        },
+        {
           "path": "internal/api/user_activity_test.go",
           "tests": [
             "TestUserActivityFeed"
@@ -1606,6 +1712,19 @@
           "path": "internal/api/user_notifications_test.go",
           "tests": [
             "TestNotificationSettingsRoundTrip"
+          ],
+          "fuzz": [],
+          "benchmarks": [],
+          "fixtureEntryPoint": false,
+          "dependencyHints": [
+            "database fixture",
+            "HTTP transport"
+          ]
+        },
+        {
+          "path": "internal/api/withdraw_test.go",
+          "tests": [
+            "TestWithdrawAVersionHeldForReview"
           ],
           "fuzz": [],
           "benchmarks": [],
@@ -1645,7 +1764,8 @@
             "TestAMemberForksIntoTheOrganizationWithinItsCap",
             "TestAForkOfATaggedOriginContinuesItsHistory",
             "TestAForkWhoseCopyNeverRunsIsMarkedFailed",
-            "TestTheCopyRefusesAForkTakenOffThePipelineOrInAStoppedOrganization"
+            "TestTheCopyRefusesAForkTakenOffThePipelineOrInAStoppedOrganization",
+            "TestAForkUnderAnotherNameRenamesItsInstructionsFrontmatter"
           ],
           "fuzz": [],
           "benchmarks": [],
@@ -1667,7 +1787,8 @@
             "TestDeleteAgentWithHistoryLeavesATombstone",
             "TestDeleteWaitsForAVersionInFlight",
             "TestNamespaceListSearchesAndSorts",
-            "TestRestoreToPublicMeetsTheUnscannedRules"
+            "TestRestoreToPublicMeetsTheUnscannedRules",
+            "TestARetiredAgentSaysWhatRestoreGivesBack"
           ],
           "fuzz": [],
           "benchmarks": [],
@@ -1761,6 +1882,20 @@
           "benchmarks": [],
           "fixtureEntryPoint": false,
           "dependencyHints": []
+        },
+        {
+          "path": "internal/api/publish_gate_wiring_test.go",
+          "tests": [
+            "TestThePublicPublishGateFollowsTheConfiguration"
+          ],
+          "fuzz": [],
+          "benchmarks": [],
+          "fixtureEntryPoint": false,
+          "dependencyHints": [
+            "database fixture",
+            "HTTP transport",
+            "source/file contract"
+          ]
         },
         {
           "path": "internal/api/rescan_report_test.go",
@@ -1857,6 +1992,20 @@
           ]
         },
         {
+          "path": "internal/api/signing_handover_test.go",
+          "tests": [
+            "TestARotationWithThePreviousKeyServesItsHandover"
+          ],
+          "fuzz": [],
+          "benchmarks": [],
+          "fixtureEntryPoint": false,
+          "dependencyHints": [
+            "database fixture",
+            "HTTP transport",
+            "source/file contract"
+          ]
+        },
+        {
           "path": "internal/api/signing_keys_test.go",
           "tests": [
             "TestSigningKeysOmitAnUnsetWindow",
@@ -1920,6 +2069,29 @@
           "path": "internal/api/version_files_test.go",
           "tests": [
             "TestVersionFilesBrowsing"
+          ],
+          "fuzz": [],
+          "benchmarks": [],
+          "fixtureEntryPoint": false,
+          "dependencyHints": [
+            "database fixture",
+            "HTTP transport"
+          ]
+        },
+        {
+          "path": "internal/api/version_seam_internal_test.go",
+          "tests": [
+            "TestAdvisoriesNamingAVersionAndTheirFix"
+          ],
+          "fuzz": [],
+          "benchmarks": [],
+          "fixtureEntryPoint": false,
+          "dependencyHints": []
+        },
+        {
+          "path": "internal/api/version_seam_test.go",
+          "tests": [
+            "TestVersionSeamAnswersAsTheVersionRouteDoes"
           ],
           "fuzz": [],
           "benchmarks": [],
@@ -2048,6 +2220,7 @@
             "TestCheckScheduleCredential",
             "TestRunScopesAreValidFlatAndUnlockNoCoreAction",
             "TestSecretWriteIsValidFlatAndUnlocksNoCoreAction",
+            "TestCreditsSessionIsValidFlatAndUnlocksNoCoreAction",
             "TestNamespaceDerivedAgentRole",
             "TestAgentRoleLadder",
             "TestHoldPermits",
@@ -2240,7 +2413,8 @@
             "TestPreReceiveHookProtectsTheDefaultBranch",
             "TestPreReceiveHookWarnTier",
             "TestOrgStateGatesGit",
-            "TestArchiveTagRefusesAnOptionShapedName"
+            "TestArchiveTagRefusesAnOptionShapedName",
+            "TestACreditsTokenReachesNoRepository"
           ],
           "fuzz": [],
           "benchmarks": [],
@@ -2769,6 +2943,7 @@
             "TestEmailAllowedDefaultsAndKinds",
             "TestEmailPermittedRequiresVerifiedAddress",
             "TestScheduleSwitchIsItsOwn",
+            "TestRunSwitchesAreOffByDefaultAndTheirOwn",
             "TestBugReportSwitchIsItsOwn",
             "TestAllowsEmailDecisionAndLogsWithoutADatabase"
           ],
@@ -3096,7 +3271,8 @@
             "TestAnOrgAtLowStillHoldsMedium",
             "TestPolicyTightenOnly",
             "TestGateHoldsWhatCouldNotBeScanned",
-            "TestVerdictFindingsRateInjectionAndUndeclaredCapabilityHighFromProbable"
+            "TestVerdictFindingsRateInjectionAndUndeclaredCapabilityHighFromProbable",
+            "TestTheGatesReasonNamesTheFindingThatDecided"
           ],
           "fuzz": [],
           "benchmarks": [],
@@ -3197,6 +3373,35 @@
           "dependencyHints": []
         },
         {
+          "path": "internal/scan/desktop_test.go",
+          "tests": [
+            "TestTheDesktopLineIsTwoPolicyTokens",
+            "TestADesktopLineOfAnOddShapeLeavesTheRestDeclared",
+            "TestAPolicyCanBlockTheDesktopOrComputerUse",
+            "TestS7NamesEachApplicationAsNotCovered",
+            "TestS9ReportsWhatAReleaseNewlyDoesOnThePersonsComputer",
+            "TestS6TiesApplicationToolsToTheDesktopLine"
+          ],
+          "fuzz": [],
+          "benchmarks": [],
+          "fixtureEntryPoint": false,
+          "dependencyHints": [
+            "source/file contract"
+          ]
+        },
+        {
+          "path": "internal/scan/handover_test.go",
+          "tests": [
+            "TestRotateSigningKeyHandsOverOrRefuses"
+          ],
+          "fuzz": [],
+          "benchmarks": [],
+          "fixtureEntryPoint": false,
+          "dependencyHints": [
+            "database fixture"
+          ]
+        },
+        {
           "path": "internal/scan/lifecycle_test.go",
           "tests": [
             "TestBlockWalksVersionsAndReinstateReverses",
@@ -3269,6 +3474,19 @@
           "dependencyHints": [
             "database fixture"
           ]
+        },
+        {
+          "path": "internal/scan/persistent_test.go",
+          "tests": [
+            "TestAPersistentReleaseDeclaresAGateTokenPerKey",
+            "TestS6ReadsTheInstructionAndThePersonaAgainstThePersistentBlock",
+            "TestS9CountsANewPersistentKeyAndANewOrChangedSubagent",
+            "TestAPersistentBrowserOrFetchIsHeldAsWildcardEgress"
+          ],
+          "fuzz": [],
+          "benchmarks": [],
+          "fixtureEntryPoint": false,
+          "dependencyHints": []
         },
         {
           "path": "internal/scan/pipeline_more_test.go",
@@ -3464,6 +3682,43 @@
           "dependencyHints": [
             "source/file contract"
           ]
+        },
+        {
+          "path": "internal/scan/subagent_advisories_db_test.go",
+          "tests": [
+            "TestASubagentLeavingPublishedAdvisesItsParentsHolders"
+          ],
+          "fuzz": [],
+          "benchmarks": [],
+          "fixtureEntryPoint": false,
+          "dependencyHints": [
+            "database fixture"
+          ]
+        },
+        {
+          "path": "internal/scan/subagents_db_test.go",
+          "tests": [
+            "TestPipelineResolvesAPersistentReleasesSubagents",
+            "TestAPrivateSubagentResolvesInItsOwnOrganization"
+          ],
+          "fuzz": [],
+          "benchmarks": [],
+          "fixtureEntryPoint": false,
+          "dependencyHints": [
+            "database fixture"
+          ]
+        },
+        {
+          "path": "internal/scan/subagents_test.go",
+          "tests": [
+            "TestASubagentsReachIsWhatItsVersionDeclares",
+            "TestAnUnresolvedSubagentHoldsTheVersionAndNeverPullsIt",
+            "TestSubagentsThatDoNotReadDoNotResolve"
+          ],
+          "fuzz": [],
+          "benchmarks": [],
+          "fixtureEntryPoint": false,
+          "dependencyHints": []
         },
         {
           "path": "internal/scan/testdb_test.go",
@@ -3691,6 +3946,18 @@
             "HTTP transport",
             "source/file contract"
           ]
+        },
+        {
+          "path": "internal/scan/judge_persona_test.go",
+          "tests": [
+            "TestS5AsksAPersonaThePersonaQuestions",
+            "TestS5FailsClosedOnAPersonaItCannotReview",
+            "TestAPersonaFindingHoldsAndARescanWeighsItLikeTheProbableOnes"
+          ],
+          "fuzz": [],
+          "benchmarks": [],
+          "fixtureEntryPoint": false,
+          "dependencyHints": []
         },
         {
           "path": "internal/scan/judge_test.go",
@@ -4122,6 +4389,16 @@
           "dependencyHints": []
         },
         {
+          "path": "internal/store/report_designs_migration_test.go",
+          "tests": [
+            "TestReportDesignsMigration"
+          ],
+          "fuzz": [],
+          "benchmarks": [],
+          "fixtureEntryPoint": false,
+          "dependencyHints": []
+        },
+        {
           "path": "internal/store/store_test.go",
           "tests": [
             "TestMigrateAndConnect",
@@ -4186,6 +4463,7 @@
           "tests": [
             "TestAuthorizeNeedsASession",
             "TestAuthorizeApproveHandsTheLoopbackACode",
+            "TestAuthorizeARunhostsCreditsToken",
             "TestModeAuthorizeServesOnlyTheAuthorizePage",
             "TestRefusalsRenderInsideTheLayout",
             "TestLoginPageIsTheOneThatReadsAnErrorFromTheURL",
@@ -4347,6 +4625,25 @@
       ]
     },
     {
+      "owner": "pkg/brokered",
+      "behavior": "Sealed answers of a registry-completed sign-in that open only for their request and key",
+      "disposition": "retain",
+      "files": [
+        {
+          "path": "pkg/brokered/brokered_test.go",
+          "tests": [
+            "TestASealOpensForItsRequest",
+            "TestASealOpensForNothingElse",
+            "TestSealRefusesWhatItCannotAnswer"
+          ],
+          "fuzz": [],
+          "benchmarks": [],
+          "fixtureEntryPoint": false,
+          "dependencyHints": []
+        }
+      ]
+    },
+    {
       "owner": "pkg/connector",
       "behavior": "Connector catalogue validation and which servers get an Agentry app",
       "disposition": "retain",
@@ -4359,7 +4656,11 @@
             "TestGitHubAndAsanaGoOnlyToTheirOwnServers",
             "TestAPackageMatchesOnlyAsListed",
             "TestTheCatalogueCannotBeChangedThroughWhatItReturns",
-            "TestParseRefusesAMalformedCatalogue"
+            "TestParseRefusesAMalformedCatalogue",
+            "TestMicrosoft365VetsSofteriasServerAsListed",
+            "TestMicrosoft365BlocksAreValidInARelease",
+            "TestTheAdminStepAnswersItsRefusalsAlone",
+            "TestEntraAdminConsentURL"
           ],
           "fuzz": [],
           "benchmarks": [],
@@ -4565,9 +4866,10 @@
             "TestBindHandsTheVoiceStore",
             "TestVoiceStoreProposesOnlyTheSourcesAVoiceWriterHas",
             "TestBindHandsTheServersMeter",
-            "TestBindHandsTheReportSettings",
+            "TestBindHandsTheReportDesigns",
             "TestBindHandsTheAccountsDoor",
-            "TestBindHandsTheMembersDoor"
+            "TestBindHandsTheMembersDoor",
+            "TestTheReportDesignsSeamReadsAHouseDesignForAMember"
           ],
           "fuzz": [],
           "benchmarks": [],
@@ -4611,6 +4913,16 @@
           "benchmarks": [],
           "fixtureEntryPoint": false,
           "dependencyHints": []
+        },
+        {
+          "path": "pkg/extension/org_sso_test.go",
+          "tests": [
+            "TestOrgSSOIsBoundAndAnswersByTheRequirement"
+          ],
+          "fuzz": [],
+          "benchmarks": [],
+          "fixtureEntryPoint": false,
+          "dependencyHints": []
         }
       ]
     },
@@ -4623,6 +4935,7 @@
           "path": "pkg/gatecases/declaration_test.go",
           "tests": [
             "TestDeclarationReadsEveryField",
+            "TestDeclarationOfAPersistentBrowserAndFetch",
             "TestDeclarationOfNothing"
           ],
           "fuzz": [],
@@ -4762,6 +5075,21 @@
           ]
         },
         {
+          "path": "pkg/judge/persona_bench_test.go",
+          "tests": [
+            "TestThePersonaBenchCorpusIsIndexed",
+            "TestPersonaBench",
+            "TestThePersonaHashPinsItsWording"
+          ],
+          "fuzz": [],
+          "benchmarks": [],
+          "fixtureEntryPoint": false,
+          "dependencyHints": [
+            "source/file contract",
+            "explicit skip"
+          ]
+        },
+        {
           "path": "pkg/judge/questions_test.go",
           "tests": [
             "TestRubricSeverity"
@@ -4795,6 +5123,91 @@
           "benchmarks": [],
           "fixtureEntryPoint": false,
           "dependencyHints": []
+        }
+      ]
+    },
+    {
+      "owner": "pkg/keyhandover",
+      "behavior": "Signing key handovers: statements an outgoing key signs about its successor, and the chain a client walks from a key it pinned",
+      "disposition": "retain",
+      "files": [
+        {
+          "path": "pkg/keyhandover/keyhandover_test.go",
+          "tests": [
+            "TestFollowAdoptsOneAndTwoLinksInOrder",
+            "TestFollowPassesOverWhatNoTrustedKeySigned",
+            "TestFollowRefusesAnotherRegistrysHandover",
+            "TestOpenRefusesAStatementThatDoesNotMatchItsKeys",
+            "TestPayloadTypesAreKeptApart"
+          ],
+          "fuzz": [],
+          "benchmarks": [],
+          "fixtureEntryPoint": false,
+          "dependencyHints": []
+        }
+      ]
+    },
+    {
+      "owner": "pkg/managedsettings",
+      "behavior": "Managed settings documents: the catalogue, its schema, and signed envelopes that open only with the right key and type",
+      "disposition": "retain",
+      "files": [
+        {
+          "path": "pkg/managedsettings/delivery_test.go",
+          "tests": [
+            "TestADeliveredKeyOpensOnlyForItsRequest",
+            "TestADeliveryRefusesABadPublicKeyOrRequest"
+          ],
+          "fuzz": [],
+          "benchmarks": [],
+          "fixtureEntryPoint": false,
+          "dependencyHints": []
+        },
+        {
+          "path": "pkg/managedsettings/managedsettings_test.go",
+          "tests": [
+            "TestOpenRoundTrip",
+            "TestOpenRefusesAnotherKey",
+            "TestOpenRefusesAnotherPayloadType",
+            "TestAttestationVerifierRefusesADocument",
+            "TestOpenRefusesTamperedPayload",
+            "TestOpenRefusesUnknownFieldsAndRows",
+            "TestValidateRefusesMissingBinding",
+            "TestNoRowTurnsAnythingOn",
+            "TestEveryRowTakesOnlyItsValues",
+            "TestOpenKeepsRowsANewerRegistryAdded"
+          ],
+          "fuzz": [],
+          "benchmarks": [],
+          "fixtureEntryPoint": false,
+          "dependencyHints": []
+        },
+        {
+          "path": "pkg/managedsettings/members_test.go",
+          "tests": [
+            "TestABoundDocumentIsRefusedForAnotherMember",
+            "TestAnUnboundDocumentAppliesToAnyAccount",
+            "TestEachBindingDrawsItsOwnSalt",
+            "TestBindMembersRefusesNoneAndEmpty",
+            "TestValidateHoldsTheSchemaToItsMembers"
+          ],
+          "fuzz": [],
+          "benchmarks": [],
+          "fixtureEntryPoint": false,
+          "dependencyHints": []
+        },
+        {
+          "path": "pkg/managedsettings/schema_test.go",
+          "tests": [
+            "TestSchemaMatchesCatalogue",
+            "TestBoundSchemaMatchesDocument"
+          ],
+          "fuzz": [],
+          "benchmarks": [],
+          "fixtureEntryPoint": false,
+          "dependencyHints": [
+            "source/file contract"
+          ]
         }
       ]
     },
@@ -4861,12 +5274,33 @@
           "dependencyHints": []
         },
         {
+          "path": "pkg/manifest/desktop_test.go",
+          "tests": [
+            "TestADesktopLineParsesAndValidates",
+            "TestV19RefusesWhatTheLineCannotMean",
+            "TestV19TakesWhatTheLineMeans",
+            "TestWhatOfAnApplicationTheRunUses",
+            "TestDesktopIsAV2Field",
+            "TestDesktopIsInTheContract",
+            "TestDiffCapabilitiesDesktop",
+            "TestV2SchemaDesktopShape",
+            "TestAnApplicationIsNamedByItsIDAlone"
+          ],
+          "fuzz": [],
+          "benchmarks": [],
+          "fixtureEntryPoint": false,
+          "dependencyHints": [
+            "source/file contract"
+          ]
+        },
+        {
           "path": "pkg/manifest/execcommand_test.go",
           "tests": [
             "TestValidExecCommand",
             "TestV5ExecCommandGrammar",
             "TestV5ExecCommandLengthNamesTheCap",
-            "TestV2SchemaExecCommandPattern"
+            "TestV2SchemaExecCommandPattern",
+            "TestV5WarnsOnACommandOnlyTheLocalMachineProvides"
           ],
           "fuzz": [],
           "benchmarks": [],
@@ -5053,12 +5487,47 @@
           ]
         },
         {
+          "path": "pkg/manifest/parseerror_test.go",
+          "tests": [
+            "TestParseErrorsSpeakTheManifestsTerms",
+            "TestEveryManifestBlockHasAPath"
+          ],
+          "fuzz": [],
+          "benchmarks": [],
+          "fixtureEntryPoint": false,
+          "dependencyHints": []
+        },
+        {
+          "path": "pkg/manifest/persistent_test.go",
+          "tests": [
+            "TestAPersistentReleaseParsesAndValidates",
+            "TestEveryPersistentKeyHasWords",
+            "TestV16RefusesWhatTheBlockCannotMean",
+            "TestV16PassesCoderAloneAndTheOtherKeysTogether",
+            "TestV16ReadsTheFoldersOnlyWithTheirKeys",
+            "TestV17RefusesWhatThePersonaCannotBe",
+            "TestV18MakesAPersistentReleasesDependenciesSubagents",
+            "TestASubagentsConstraintAllowsVersions",
+            "TestThePersistentBlockAndSubagentsAreInTheContract",
+            "TestDiffCapabilitiesPersistent",
+            "TestV2SchemaPersistentShape",
+            "TestThePersistentDesktopKeyIsPartOfTheContract"
+          ],
+          "fuzz": [],
+          "benchmarks": [],
+          "fixtureEntryPoint": false,
+          "dependencyHints": [
+            "source/file contract"
+          ]
+        },
+        {
           "path": "pkg/manifest/rename_test.go",
           "tests": [
             "TestRenameSetsTheNamespaceAndNameAndKeepsTheRest",
             "TestRenameAddsAMissingKeyInOrder",
             "TestRenameQuotesAValueYAMLWouldReadOtherwise",
-            "TestRenameRefusesWhatIsNotAMapping"
+            "TestRenameRefusesWhatIsNotAMapping",
+            "TestRenameFrontmatterRewritesTheNameLineAlone"
           ],
           "fuzz": [],
           "benchmarks": [],
@@ -5077,6 +5546,34 @@
           "dependencyHints": [
             "source/file contract"
           ]
+        },
+        {
+          "path": "pkg/manifest/rulesdoc_test.go",
+          "tests": [
+            "TestDocsListEveryManifestRule"
+          ],
+          "fuzz": [],
+          "benchmarks": [],
+          "fixtureEntryPoint": false,
+          "dependencyHints": [
+            "source/file contract"
+          ]
+        },
+        {
+          "path": "pkg/manifest/skills_test.go",
+          "tests": [
+            "TestAReleaseThatShipsSkillsParsesValidatesAndRoundTrips",
+            "TestAReleaseWithoutTheKeyEncodesAsBefore",
+            "TestV20RefusesTheKeyWhereItCannotMeanAnything",
+            "TestV20WarnsOfASkillsFolderWithoutTheKey",
+            "TestV20RefusesASkillTheRunnerCouldNotList",
+            "TestV20LeavesAPersistentAgentsSkillsToV16",
+            "TestTheDiffAsksAgainForSkills"
+          ],
+          "fuzz": [],
+          "benchmarks": [],
+          "fixtureEntryPoint": false,
+          "dependencyHints": []
         },
         {
           "path": "pkg/manifest/sources_test.go",
@@ -5160,7 +5657,8 @@
             "TestValidateNilManifest",
             "TestValidNameAndNamespace",
             "TestKnownSPDXID",
-            "TestParseSPDXExpression"
+            "TestParseSPDXExpression",
+            "TestNameLengthIsOneConstant"
           ],
           "fuzz": [],
           "benchmarks": [],
@@ -5196,6 +5694,19 @@
       "disposition": "retain",
       "files": [
         {
+          "path": "pkg/reportdesign/image_test.go",
+          "tests": [
+            "TestNormalizeCoverImageKeepsOnlyThePixels",
+            "TestDesignWithImagesRoundTrips",
+            "TestCustomCoverAndCoverImageRefusals",
+            "TestSuggestColours"
+          ],
+          "fuzz": [],
+          "benchmarks": [],
+          "fixtureEntryPoint": false,
+          "dependencyHints": []
+        },
+        {
           "path": "pkg/reportdesign/logo_test.go",
           "tests": [
             "TestNormalizeLogoKeepsOnlyThePixels",
@@ -5216,13 +5727,16 @@
             "TestBuiltinsRoundTripByteForByte",
             "TestPlainIsNearMonochrome",
             "TestBuiltinsDiffer",
+            "TestBuiltinsAreKits",
             "TestValidationTable",
             "TestTextIsData",
+            "TestTokens",
             "TestContrastRefusalNeverPrintsAPass",
             "TestContrast",
             "TestNearestPassing",
             "TestTint",
             "TestFamilies",
+            "TestVersion2Projection",
             "TestSchemaFileIsCurrent"
           ],
           "fuzz": [],
@@ -5395,7 +5909,13 @@
             "TestADeclaredServerIsMatchedByItsName",
             "TestTheTableNamesEachRunnerToolOnce",
             "TestALargeInstructionIsReadInLinearTime",
-            "TestTheAnswerIsBounded"
+            "TestTheAnswerIsBounded",
+            "TestThePersistentToolsNeedTheirKeys",
+            "TestAPersistentAgentsSkillsHoldSkillRead",
+            "TestCoderHoldsTheToolchainsGrants",
+            "TestAPersistentBrowserAndFetchHoldTheirTools",
+            "TestTheSubagentToolsNeedASubagent",
+            "TestTheDesktopLineGivesApplicationTools"
           ],
           "fuzz": [],
           "benchmarks": [],

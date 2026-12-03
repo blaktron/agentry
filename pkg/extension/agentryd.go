@@ -388,6 +388,21 @@ func (g serverOrgGate) Writable(ctx context.Context, orgID uuid.UUID) (bool, err
 	return g.srv.OrgWritable(ctx, orgID)
 }
 
+// orgSSOOf adapts the server's single sign-on check to OrgSSO: nil without
+// a database, the way Deps.DB is.
+func orgSSOOf(srv *api.Server, pool *pgxpool.Pool) OrgSSO {
+	if pool == nil {
+		return nil
+	}
+	return serverOrgSSO{srv}
+}
+
+type serverOrgSSO struct{ srv *api.Server }
+
+func (s serverOrgSSO) Allows(ctx context.Context, p *Principal, orgID uuid.UUID) (bool, error) {
+	return s.srv.OrgSSOAllows(ctx, p, orgID)
+}
+
 // agentsOf adapts the server's agent read to Agents: nil without a
 // database, the way Deps.DB is.
 func agentsOf(srv *api.Server, pool *pgxpool.Pool) Agents {
@@ -398,6 +413,35 @@ func agentsOf(srv *api.Server, pool *pgxpool.Pool) Agents {
 }
 
 type serverAgents struct{ srv *api.Server }
+
+// versionsOf adapts the server's version read to Versions: nil without a
+// database, as agentsOf is.
+func versionsOf(srv *api.Server, pool *pgxpool.Pool) Versions {
+	if pool == nil {
+		return nil
+	}
+	return serverVersions{srv}
+}
+
+type serverVersions struct{ srv *api.Server }
+
+func (v serverVersions) Version(ctx context.Context, p *Principal, namespace, name, version string) (VersionRef, bool, error) {
+	st, ok, err := v.srv.AgentVersion(ctx, p, namespace, name, version)
+	if err != nil || !ok {
+		return VersionRef{}, false, err
+	}
+	ref := VersionRef{Agent: agentRefOf(st.Agent), Version: st.Version, Status: string(st.Status)}
+	if q := st.Agent.QuarantineState; q != "none" {
+		ref.AgentQuarantine = q
+	}
+	for _, a := range st.Advisories {
+		ref.Advisories = append(ref.Advisories, VersionAdvisory{
+			ID: a.ID, Severity: a.Severity, Summary: a.Summary, AffectedVersions: a.AffectedVersions,
+			PublishedAt: a.PublishedAt, FixedIn: a.FixedIn, RangeUnreadable: a.RangeUnreadable,
+		})
+	}
+	return ref, true, nil
+}
 
 // agentRefOf is what the seams say of a resolved agent, its origin
 // included when it is a fork.
@@ -529,27 +573,79 @@ func voiceOf(srv *api.Server, pool *pgxpool.Pool) Voice {
 	return serverVoice{srv.Voice()}
 }
 
-// reportSettingsOf adapts the server's report settings to ReportSettings:
-// nil without a database, the way Deps.DB is.
+// reportDesignsOf adapts the server's report design library to
+// ReportDesigns: nil without a database, the way Deps.DB is.
+func reportDesignsOf(srv *api.Server, pool *pgxpool.Pool) ReportDesigns {
+	if pool == nil {
+		return nil
+	}
+	return serverReportDesigns{srv}
+}
+
+type serverReportDesigns struct{ srv *api.Server }
+
+func (r serverReportDesigns) Default(ctx context.Context, user uuid.UUID) (*ReportDesign, error) {
+	rec, err := r.srv.ReportDesignDefault(ctx, user)
+	return reportDesignOf(rec), err
+}
+
+func (r serverReportDesigns) ByID(ctx context.Context, user, id uuid.UUID) (*ReportDesign, error) {
+	rec, err := r.srv.ReportDesignByID(ctx, user, id)
+	return reportDesignOf(rec), err
+}
+
+func (r serverReportDesigns) ForMember(ctx context.Context, user uuid.UUID, org, name string) (*ReportDesign, error) {
+	rec, err := r.srv.ReportDesignForMember(ctx, user, org, name)
+	return reportDesignOf(rec), err
+}
+
+func (r serverReportDesigns) Create(ctx context.Context, user uuid.UUID, document []byte) (*ReportDesign, error) {
+	rec, err := r.srv.CreateReportDesign(ctx, user, document)
+	return reportDesignOf(rec), err
+}
+
+// reportDesignOf is the server's record in each form a reader may take.
+func reportDesignOf(rec *api.ReportDesignEntry) *ReportDesign {
+	if rec == nil {
+		return nil
+	}
+	plain := rec.Design.WithoutAssets()
+	withLogo := plain
+	withLogo.Logo = rec.Design.Logo
+	return &ReportDesign{
+		ID: rec.ID, Default: rec.Default, Org: rec.Org, Name: rec.Design.Name,
+		Document:           plain.Canonical(),
+		DocumentWithAssets: rec.Design.Canonical(),
+		Version2:           plain.Version2(),
+		Version2WithLogo:   withLogo.Version2(),
+	}
+}
+
+// reportSettingsOf adapts the library's default design to ReportSettings,
+// the version-2 read: nil without a database.
 func reportSettingsOf(srv *api.Server, pool *pgxpool.Pool) ReportSettings {
 	if pool == nil {
 		return nil
 	}
-	return serverReportSettings{srv}
+	return serverReportSettings{serverReportDesigns{srv}}
 }
 
-type serverReportSettings struct{ srv *api.Server }
+type serverReportSettings struct{ designs serverReportDesigns }
 
 func (r serverReportSettings) Design(ctx context.Context, user uuid.UUID) ([]byte, error) {
-	return r.srv.ReportDesign(ctx, user)
+	d, err := r.designs.Default(ctx, user)
+	if err != nil || d == nil {
+		return nil, err
+	}
+	return d.Version2, nil
 }
 
 func (r serverReportSettings) DesignWithLogo(ctx context.Context, user uuid.UUID) ([]byte, error) {
-	return r.srv.ReportDesignWithLogo(ctx, user)
-}
-
-func (r serverReportSettings) Theme(ctx context.Context, user uuid.UUID) (string, error) {
-	return r.srv.ReportTheme(ctx, user)
+	d, err := r.designs.Default(ctx, user)
+	if err != nil || d == nil {
+		return nil, err
+	}
+	return d.Version2WithLogo, nil
 }
 
 // meterOf is the server's meter under the extension's scope, or a no-op
@@ -1060,16 +1156,19 @@ func applyExtensions(srv *api.Server, exts []Extension) {
 		if b, ok := e.(Binds); ok {
 			pool, log, write, writeIn := srv.ExtensionDeps()
 			b.Bind(Deps{DB: pool, Log: log.With("extension", e.Name()), Audit: auditWriter{write: write, writeIn: writeIn},
-				Entitlements: srv.CoreEntitlements(), Blobs: srv.Blobs(), Orgs: orgsOf(srv, pool), OrgGate: orgGateOf(srv, pool), Agents: agentsOf(srv, pool), Principals: principalsOf(srv, pool),
+				Entitlements: srv.CoreEntitlements(), Blobs: srv.Blobs(), Orgs: orgsOf(srv, pool), OrgGate: orgGateOf(srv, pool), OrgSSO: orgSSOOf(srv, pool), Agents: agentsOf(srv, pool), Versions: versionsOf(srv, pool), Principals: principalsOf(srv, pool),
 				ScheduleCredentials: scheduleCredentialsOf(srv, pool),
 				Notifier:            notifierOf(srv, pool), Webhooks: webhooksOf(srv, pool), Knowledge: knowledgeOf(srv, pool),
-				Voice: voiceOf(srv, pool), ReportSettings: reportSettingsOf(srv, pool), Meter: meterOf(srv, pool, e.Name()), BaseURL: srv.BaseURL(),
+				Voice: voiceOf(srv, pool), ReportDesigns: reportDesignsOf(srv, pool), ReportSettings: reportSettingsOf(srv, pool), Meter: meterOf(srv, pool, e.Name()), BaseURL: srv.BaseURL(),
 				Staff: staffOf(srv, pool), Members: membersOf(srv, pool, e.Name()), Accounts: accountsOf(srv, pool, e.Name()), RememberedBrowsers: rememberedBrowsersOf(srv, pool, e.Name()), Sealer: sealerOf(srv, e.Name()),
-				ErasedAddressKey: srv.ErasedAddressKey})
+				ErasedAddressKey: srv.ErasedAddressKey, ManagedSettings: srv.ManagedSettingsSigner()})
 		}
 		srv.RegisterExtension(e.Name(), e.Routes)
 		if u, ok := e.(Unthrottles); ok {
 			srv.SetExtensionUnthrottled(e.Name(), u.UnthrottledRoutes())
+		}
+		if c, ok := e.(ServesCreditsSessions); ok {
+			srv.SetExtensionCreditsSessions(e.Name(), c.CreditsSessionRoutes())
 		}
 		if t, ok := e.(TakesOwnTokens); ok {
 			own := t.OwnTokens()
@@ -1087,6 +1186,9 @@ func applyExtensions(srv *api.Server, exts []Extension) {
 		}
 		if k, ok := e.(WrapsKeys); ok {
 			srv.SetKeyWrapper(k.KeyWrapper())
+		}
+		if m, ok := e.(ManagesSettings); ok {
+			srv.SetManagedSettings(e.Name(), m.ManagedSettings)
 		}
 		if x, ok := e.(ErasesAccounts); ok {
 			srv.AddAccountEraser(e.Name(), x.EraseAccount)

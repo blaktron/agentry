@@ -7,8 +7,11 @@ import (
 	"log/slog"
 	"net/http"
 	"regexp"
+	"slices"
 	"strings"
+	"time"
 
+	"github.com/Masterminds/semver/v3"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
@@ -55,6 +58,9 @@ type extensionMount struct {
 	routes      func(*http.ServeMux)
 	unthrottled map[string]bool
 	tokens      *extensionTokens
+	// credits is the extension's credits-session routes, "METHOD /path"
+	// relative to the mount (SetExtensionCreditsSessions).
+	credits []string
 }
 
 // ExtensionTokenResolver says whose an extension's own bearer token is: the
@@ -79,6 +85,11 @@ var reExtensionTokenPrefix = regexp.MustCompile(`^agy[a-z]{1,4}_$`)
 var coreTokenPrefixes = []string{auth.PATPrefix, auth.SessionPrefix, auth.InvitePrefix, auth.VerificationPrefix, auth.TrustedDevicePrefix}
 
 var reUnthrottledRoute = regexp.MustCompile(`^(GET|POST|PUT|PATCH|DELETE) /[A-Za-z0-9_./-]*$`)
+
+// reCreditsRoute is the shape of a credits-session route: a method and a
+// path relative to the mount, whose segments may be a ServeMux wildcard
+// ("{id}") and nothing broader.
+var reCreditsRoute = regexp.MustCompile(`^(GET|POST|PUT|PATCH|DELETE) (/([A-Za-z0-9_.-]+|\{[a-z][A-Za-z0-9]*\}))+$`)
 
 // RegisterExtension mounts routes under /api/v1/x/<name>/ when the handler
 // is built (NewHandler); the mux the callback receives is rooted there, so
@@ -216,6 +227,59 @@ func (s *Server) SetExtensionUnthrottled(name string, routes []string) {
 		return
 	}
 	panic("api: extension not registered: " + name)
+}
+
+// SetExtensionCreditsSessions names the routes of the extension registered
+// as name that open, renew and end a credits session: the only paths on
+// which a token carrying auth.ScopeCreditsSession is let through to a
+// handler. Routes are "METHOD /path" relative to the mount, with "{name}"
+// wildcards allowed as whole segments. The handler still requires the
+// scope itself. A malformed route, an empty list, a second call or an
+// unknown extension panics at start-up, where it is found.
+func (s *Server) SetExtensionCreditsSessions(name string, routes []string) {
+	if len(routes) == 0 {
+		panic("api: extension " + name + ": no credits-session routes")
+	}
+	for _, rt := range routes {
+		if !reCreditsRoute.MatchString(rt) {
+			panic("api: extension " + name + ": credits-session route must be \"METHOD /path\", got " + rt)
+		}
+	}
+	for i := range s.extensions {
+		if s.extensions[i].name != name {
+			continue
+		}
+		if s.extensions[i].credits != nil {
+			panic("api: extension " + name + ": credits-session routes set twice")
+		}
+		s.extensions[i].credits = slices.Clone(routes)
+		return
+	}
+	panic("api: extension not registered: " + name)
+}
+
+// creditsRoutes matches a request against an extension's credits-session
+// routes, prefixed with its mount; nil matches nothing.
+type creditsRoutes struct{ mux *http.ServeMux }
+
+func newCreditsRoutes(prefix string, routes []string) *creditsRoutes {
+	if len(routes) == 0 {
+		return nil
+	}
+	mux := http.NewServeMux()
+	for _, rt := range routes {
+		method, path, _ := strings.Cut(rt, " ")
+		mux.Handle(method+" "+prefix+path, http.NotFoundHandler())
+	}
+	return &creditsRoutes{mux: mux}
+}
+
+func (c *creditsRoutes) match(r *http.Request) bool {
+	if c == nil {
+		return false
+	}
+	_, pattern := c.mux.Handler(r)
+	return pattern != ""
 }
 
 // SetExtensionTokens lets the extension registered as name accept bearer
@@ -410,6 +474,30 @@ func (s *Server) OrgReadable(ctx context.Context, orgID uuid.UUID) (bool, error)
 	return s.orgPermits(ctx, orgID, auth.ActOrgMembersRead)
 }
 
+// OrgSSOAllows is the core's single sign-on check for
+// pkg/extension.Deps.OrgSSO: whether p meets the organization's SSO
+// requirement, as the core's own organization routes decide it
+// (enforceSSO). An organization that does not require SSO allows every
+// caller; one that does admits a session within auth.ssoMaxAge of a
+// sign-in its SSO asserted, and a token bound to it. An organization that
+// does not exist allows, since the route answers it as absent; a fault
+// reading it is an error, never permission.
+func (s *Server) OrgSSOAllows(ctx context.Context, p *auth.Principal, orgID uuid.UUID) (bool, error) {
+	if s.st == nil {
+		return false, errors.New("api: no database to read the organization's single sign-on from")
+	}
+	org, err := s.q().GetOrgByID(ctx, orgID)
+	switch {
+	case errors.Is(err, pgx.ErrNoRows):
+		return true, nil
+	case err != nil:
+		return false, err
+	case !org.SsoRequired:
+		return true, nil
+	}
+	return p.SSOSatisfied(orgID, s.cfg.Auth.SSOMaxAge), nil
+}
+
 // OrgWritable is OrgReadable for an act that changes the organization or
 // spends what it holds: only an active organization permits it, so one in
 // its decommission hold is readable and not writable, and a suspended,
@@ -554,7 +642,9 @@ func (s *Server) mountExtensions(mux httpmux.Mux) {
 		// Not Mount: the names are the extensions', so no entry in
 		// authz_routes.go can list them. The prefix rule declares this mount
 		// point and the extension's own matrix declares what sits behind it.
-		mux.Handle(prefix+"/", s.principalMiddlewareOpts(http.StripPrefix(prefix, sub), principalOpts{unthrottled: unthrottled, tokens: m.tokens}))
+		mux.Handle(prefix+"/", s.principalMiddlewareOpts(http.StripPrefix(prefix, sub), principalOpts{
+			unthrottled: unthrottled, tokens: m.tokens, credits: newCreditsRoutes(prefix, m.credits),
+		}))
 	}
 }
 
@@ -562,7 +652,8 @@ func (s *Server) mountExtensions(mux httpmux.Mux) {
 // a message an
 // extension composed goes to the person only under the core's rule —
 // notify.AllowsEmail, which is the verified-address rule and
-// the person's switch for the kind — and only as a kind the core knows.
+// the person's switch for the kind — only while the account is active,
+// and only as a kind the core knows.
 // It reports whether the message went; a suppression is false with no
 // error, and the extension is not told why, because the address is the
 // person's business and the switch is their choice. An unknown kind is
@@ -585,6 +676,13 @@ func (s *Server) SendToUser(ctx context.Context, userID uuid.UUID, kind, subject
 	u, err := s.q().GetUserByID(ctx, userID)
 	if err != nil {
 		return false, fmt.Errorf("api: recipient: %w", err)
+	}
+	// Only an active account is written to, the rule OrgAdminIDs keeps: a
+	// suspended or not yet activated person cannot act on what an
+	// extension sends, and is not told the registry's business. Like a
+	// switch that is off, this is a suppression, not an error.
+	if u.State != "active" {
+		return false, nil
 	}
 	if err := s.notifier.Rendered(ctx, notify.RenderedNotice{ToEmail: u.Email, Subject: subject, Text: text, Kind: k}); err != nil {
 		return false, err
@@ -615,6 +713,14 @@ var extensionMailKinds = map[string]notify.Kind{
 	// the bug-reports extension's
 	// "Reported bug fixed" mail, under its own switch.
 	"bug_report": notify.KindBugReport,
+	// A hosted run that failed after it started or was refused by the
+	// queue (a run, a draft, a knowledge build, a scheduled fire): the
+	// runs extension's mail, under its own switch, off until the person
+	// turns it on.
+	"run_failure": notify.KindRunFailure,
+	// A hosted run that completed: the same extension's mail, under its
+	// own switch, off by default too.
+	"run_finished": notify.KindRunFinished,
 }
 
 // OrgAdminIDs is pkg/extension.Deps.Notifier.OrgAdmins: the active
@@ -693,4 +799,108 @@ func (s *Server) DeliverWebhook(ctx context.Context, orgID, endpointID uuid.UUID
 		return false, err
 	}
 	return true, nil
+}
+
+// VersionState is what AgentVersion answers of one version of an agent: the
+// agent as AgentReadable answers it, the version's lifecycle status, and the
+// advisories whose range names it.
+type VersionState struct {
+	Agent      registry.Agent
+	Version    string
+	Status     registry.Status
+	Advisories []VersionAdvisory
+}
+
+// VersionAdvisory is one advisory that names a version. FixedIn is the
+// lowest published version above it that the advisory's range leaves out,
+// on the version's own channel, or empty when none is published yet.
+// RangeUnreadable is true when the range does not parse as a semver
+// constraint: such an advisory is counted as naming every version, since
+// the core cannot say it does not, and it names no fix.
+type VersionAdvisory struct {
+	ID               uuid.UUID
+	Severity         string
+	Summary          string
+	AffectedVersions string
+	PublishedAt      time.Time
+	FixedIn          string
+	RangeUnreadable  bool
+}
+
+// AgentVersion is the core's read of one version for
+// pkg/extension.Deps.Versions: whether p may read the agent at ns/name
+// exactly as AgentReadable decides it, and then the version as the core's
+// own version route shows it to a reader, whatever its status, with the
+// published advisories whose range names it. An agent p may not read, an
+// agent that does not exist and a version that does not exist are the same
+// false with no error, as AgentReadable's are.
+func (s *Server) AgentVersion(ctx context.Context, p *auth.Principal, ns, name, version string) (VersionState, bool, error) {
+	a, ok, err := s.AgentReadable(ctx, p, ns, name)
+	if err != nil || !ok {
+		return VersionState{}, false, err
+	}
+	v, err := s.q().GetVersion(ctx, storegen.GetVersionParams{AgentID: a.ID, Version: version})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return VersionState{}, false, nil
+	}
+	if err != nil {
+		return VersionState{}, false, err
+	}
+	advisories, err := s.q().ListAdvisoriesForAgent(ctx, a.ID)
+	if err != nil {
+		return VersionState{}, false, err
+	}
+	state := VersionState{Agent: a, Version: v.Version, Status: registry.Status(v.Status)}
+	if len(advisories) == 0 {
+		return state, true, nil
+	}
+	versions, err := s.q().ListVersions(ctx, a.ID)
+	if err != nil {
+		return VersionState{}, false, err
+	}
+	state.Advisories = advisoriesNaming(v, versions, advisories)
+	return state, true, nil
+}
+
+// advisoriesNaming keeps the published advisories whose range names v, each
+// with the first published version past v that the range leaves out.
+func advisoriesNaming(v storegen.AgentVersion, versions []storegen.AgentVersion, advisories []storegen.Advisory) []VersionAdvisory {
+	at, err := semver.StrictNewVersion(v.Version)
+	if err != nil {
+		return nil
+	}
+	var out []VersionAdvisory
+	for _, adv := range advisories {
+		if adv.PublishedAt == nil {
+			continue
+		}
+		item := VersionAdvisory{ID: adv.ID, Severity: adv.Severity, Summary: adv.Summary, AffectedVersions: adv.AffectedVersions, PublishedAt: *adv.PublishedAt}
+		c, err := semver.NewConstraint(adv.AffectedVersions)
+		if err != nil {
+			item.RangeUnreadable = true
+			out = append(out, item)
+			continue
+		}
+		if !c.Check(at) {
+			continue
+		}
+		var fix *semver.Version
+		for _, other := range versions {
+			if registry.Status(other.Status) != registry.StatusPublished || other.Channel != v.Channel {
+				continue
+			}
+			ov, err := semver.StrictNewVersion(other.Version)
+			if err != nil || !ov.GreaterThan(at) || c.Check(ov) {
+				continue
+			}
+			if fix == nil || ov.LessThan(fix) {
+				fix = ov
+			}
+		}
+		if fix != nil {
+			item.FixedIn = fix.String()
+		}
+		out = append(out, item)
+	}
+	return out
 }

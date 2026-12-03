@@ -47,6 +47,22 @@ func findingToAPI(f storegen.Finding) ScanFinding {
 			out.Detail = &d
 		}
 	}
+	// What the rule says of itself, read after the decision and never by
+	// it: the gate and the scanners saw only the finding.
+	if rule, ok := bundleRuleOf(f.Scanner); ok {
+		if rule.Description != "" {
+			desc := rule.Description
+			out.Description = &desc
+		}
+		if len(rule.References) > 0 {
+			refs := append([]string(nil), rule.References...)
+			out.References = &refs
+		}
+		if rule.Remediation != "" {
+			rem := rule.Remediation
+			out.Remediation = &rem
+		}
+	}
 	// Dismissals stay on the public report with rationale. Without
 	// the rationale a dismissed finding reads as an unexplained disappearance,
 	// which is the opposite of the honesty the report is for.
@@ -102,6 +118,13 @@ func (s *Server) scanReportFrom(r *http.Request, run storegen.ScanRun, versionSt
 	if rs, err := q.GetRulesetByID(r.Context(), run.RulesetReleaseID); err == nil {
 		rep.RulesetVersion = &rs.Semver
 	}
+	subagents, err := subagentsOf(r.Context(), q, run.ID)
+	if err != nil {
+		return ScanReport{}, err
+	}
+	if len(subagents) > 0 {
+		rep.Subagents = &subagents
+	}
 	shipped, err := shippedKnowledgeOf(r.Context(), q, run.ID)
 	if err != nil {
 		return ScanReport{}, err
@@ -128,6 +151,27 @@ func shippedKnowledgeOf(ctx context.Context, q *storegen.Queries, runID uuid.UUI
 		var rec []ShippedKnowledgeScan
 		if err := scan.DecodeKnowledgeRecord(st.Detail, &rec); err != nil {
 			return nil, fmt.Errorf("scan report: the knowledge stage's record: %w", err)
+		}
+		return rec, nil
+	}
+	return nil, nil
+}
+
+// subagentsOf is a run's record of a persistent release's subagents, as S7
+// recorded it: none for a release that declares none, or a run whose S7 has
+// not finished.
+func subagentsOf(ctx context.Context, q *storegen.Queries, runID uuid.UUID) ([]SubagentScan, error) {
+	stages, err := q.ListStageResults(ctx, runID)
+	if err != nil {
+		return nil, err
+	}
+	for _, st := range stages {
+		if st.Scanner != "S7" {
+			continue
+		}
+		var rec []SubagentScan
+		if err := scan.DecodeSubagentRecord(st.Detail, &rec); err != nil {
+			return nil, fmt.Errorf("scan report: S7's record of the subagents: %w", err)
 		}
 		return rec, nil
 	}
@@ -427,6 +471,13 @@ func (s *Server) DecideReviewItem(w http.ResponseWriter, r *http.Request, id ope
 	if !readJSON(w, r, &req) {
 		return
 	}
+	// Only the two named decisions are accepted. Anything else is refused
+	// rather than read as approval, so a misspelled or empty decision can
+	// never publish a version.
+	if !req.Decision.Valid() {
+		problemValidation(w, r, "The decision is approve or reject.")
+		return
+	}
 	rationale := strings.TrimSpace(req.Rationale)
 	if rationale == "" {
 		problemValidation(w, r, "Give a rationale for the decision.")
@@ -454,7 +505,7 @@ func (s *Server) DecideReviewItem(w http.ResponseWriter, r *http.Request, id ope
 	quarantined := registry.Status(v.Status) == registry.StatusQuarantined
 	target := registry.StatusPublished
 	newState := "approved"
-	if req.Decision == "reject" {
+	if req.Decision == Reject {
 		newState = "rejected"
 		target = registry.StatusRejected
 		if quarantined {
@@ -565,6 +616,10 @@ func (s *Server) SetFindingVerdict(w http.ResponseWriter, r *http.Request, id op
 	}
 	var req SetFindingVerdictJSONRequestBody
 	if !readJSON(w, r, &req) {
+		return
+	}
+	if !req.Verdict.Valid() {
+		problemEnum(w, r, "verdict", "confirmed", "dismissed_false_positive", "dismissed_accepted_risk")
 		return
 	}
 	v, err := s.q().GetVersionByID(r.Context(), run.VersionID)

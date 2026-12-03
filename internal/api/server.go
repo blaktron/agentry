@@ -39,6 +39,7 @@ import (
 	"github.com/blaktron/agentry/internal/voice"
 	"github.com/blaktron/agentry/internal/webhook"
 	"github.com/blaktron/agentry/pkg/connector"
+	"github.com/blaktron/agentry/pkg/keyhandover"
 	"github.com/blaktron/agentry/pkg/ruleset"
 	"github.com/blaktron/agentry/pkg/websearch"
 )
@@ -117,6 +118,10 @@ type Server struct {
 	// mounted is every pattern the recorder was given, in registration
 	// order; empty until NewHandler builds the handler.
 	mounted []string
+
+	// managedSettings is the extension that answers members' managed
+	// settings (handlers_managed_settings.go); empty without one.
+	managedSettings managedSettingsState
 }
 
 // MountedRoutes returns what the public mux was actually given — the root
@@ -291,8 +296,20 @@ func New(cfg config.Config, st *store.Store, log *slog.Logger, opts ...Option) *
 			// nothing: retired keys stay advertised, and
 			// a key some attestation lacks triggers the re-attestation sweep
 			// once the pipeline below exists to run it.
+			// A new key is handed over to by the outgoing one, which the
+			// operator keeps for this start, so a client that pinned the
+			// outgoing key can trust the new one.
+			prev, perr := scan.NewPreviousSigner(context.Background(), cfg.Signing.PreviousKeyFile, cfg.Signing.PreviousKMSKeyARN, cfg.Signing.KMSRegion)
+			if perr != nil {
+				panic(perr)
+			}
 			var kerr error
-			keyReg, kerr = scan.RegisterSigningKey(context.Background(), st, signer)
+			keyReg, kerr = scan.RotateSigningKey(context.Background(), st, signer, scan.RotationOptions{
+				Registry:        cfg.BaseURL,
+				Previous:        prev,
+				WithoutHandover: cfg.Signing.RotateWithoutHandover,
+				DevInstance:     cfg.DevMode,
+			}, log)
 			if kerr != nil {
 				panic(kerr)
 			}
@@ -772,8 +789,45 @@ func (s *Server) wellKnownSigningKeys(w http.ResponseWriter, r *http.Request) {
 	out := struct {
 		Keys []signingKey `json:"keys"`
 	}{Keys: s.signingKeySet(r.Context())}
+	// Cacheable for five minutes, not no-store as writeJSON would set: the
+	// set changes only at a rotation, whose validity windows overlap by far
+	// more than that, so a client that reads a cached copy still finds the
+	// key every current signature names.
+	w.Header().Set("Content-Type", "application/json")
 	w.Header().Set("Cache-Control", "public, max-age=300")
-	writeJSON(w, http.StatusOK, out)
+	w.WriteHeader(http.StatusOK)
+	_ = json.NewEncoder(w).Encode(out)
+}
+
+// wellKnownSigningKeyHandovers serves
+// /.well-known/agentry/signing-key-handovers.json: every handover the
+// registry's outgoing signing keys made to their successors, oldest first.
+// A client that pinned an earlier key walks it to trust the key that signs
+// now; each link is verified with the key before it, so the document needs
+// no protection of its own. A registry with no handovers serves an empty
+// list.
+func (s *Server) wellKnownSigningKeyHandovers(w http.ResponseWriter, r *http.Request) {
+	out := keyhandover.Chain{Registry: s.cfg.BaseURL, Handovers: []keyhandover.Envelope{}}
+	if s.st != nil {
+		rows, err := s.q().ListSigningKeyHandovers(r.Context())
+		if err != nil {
+			s.log.ErrorContext(r.Context(), "signing key handovers: listing", "err", err)
+			writeProblem(w, r, http.StatusInternalServerError, "internal", "Internal error", "The signing key handovers could not be read.")
+			return
+		}
+		for _, row := range rows {
+			var env keyhandover.Envelope
+			if err := json.Unmarshal(row.DsseEnvelope, &env); err != nil {
+				s.log.ErrorContext(r.Context(), "signing key handovers: a stored envelope does not decode", "from", row.FromKeyID, "to", row.ToKeyID, "err", err)
+				continue
+			}
+			out.Handovers = append(out.Handovers, env)
+		}
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", "public, max-age=300")
+	w.WriteHeader(http.StatusOK)
+	_ = json.NewEncoder(w).Encode(out)
 }
 
 // signingKey is one entry in signing-keys.json. notBefore/notAfter are what
@@ -936,6 +990,7 @@ func NewHandlerWithGit(s *Server, mountGit func(httpmux.Mux)) http.Handler {
 	MountFunc(mux, "GET /readyz", s.readyz)
 	MountFunc(mux, "GET /.well-known/agentry/registry.json", s.wellKnownRegistry)
 	MountFunc(mux, "GET /.well-known/agentry/signing-keys.json", s.wellKnownSigningKeys)
+	MountFunc(mux, "GET /.well-known/agentry/signing-key-handovers.json", s.wellKnownSigningKeyHandovers)
 
 	// Prometheus exposition. Mounted outside /api/v1 alongside the
 	// health endpoints and, like them, unauthenticated: a scraper is
@@ -1068,7 +1123,13 @@ func writeJSON(w http.ResponseWriter, status int, v any) {
 
 // readJSON decodes a request body strictly (unknown fields rejected).
 func readJSON(w http.ResponseWriter, r *http.Request, dst any) bool {
-	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20))
+	return readJSONUpTo(w, r, dst, 1<<20)
+}
+
+// readJSONUpTo is readJSON with the body held to limit bytes, for a route
+// whose body carries images (a report design with its assets).
+func readJSONUpTo(w http.ResponseWriter, r *http.Request, dst any, limit int64) bool {
+	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, limit))
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(dst); err != nil {
 		problemBadRequest(w, r, "Could not decode the request body: "+err.Error())

@@ -740,6 +740,10 @@ paths:
       operationId: updateUserNotificationSettings
       tags: [users]
       summary: Replace the caller's notification settings.
+      description: >-
+        Every required switch is sent, on or off. A write that leaves one
+        out answers 422 naming it and changes nothing. An optional switch
+        that is left out keeps its stored value.
       requestBody:
         required: true
         content:
@@ -755,79 +759,208 @@ paths:
                 $ref: "#/components/schemas/NotificationSettings"
         default:
           $ref: "#/components/responses/Problem"
-  /user/report-settings:
+  /user/managed-settings:
     get:
-      operationId: getUserReportSettings
+      operationId: getUserManagedSettings
       tags: [users]
-      summary: The report design the caller's PDF reports take.
+      summary: The managed settings the caller's organization set for them, signed.
       description: >-
-        A profile setting: the whole
-        report design, a theme document version 2, that `export_pdf`
-        renders with in the caller's runs. The model never chooses it. An
-        account that never chose reads back with no `design`, which is not
-        the same as Plain: a signed-in client then falls to its own
-        configuration, else Plain.
-      parameters:
-        - $ref: "#/components/parameters/ReportSettingsInclude"
+        The values an organization's admins set for this member's Agentry
+        clients, as a DSSE envelope of payload type
+        `application/vnd.agentry.managed-settings+json` signed with the
+        registry's release-signing key (the keys at
+        `/.well-known/agentry/signing-keys.json`). The payload is described
+        by `schemas/managed-settings-1.schema.json`, or, for a document
+        bound to the members it is for, `schemas/managed-settings-2.schema.json`.
+        The registry sets its `registry` field and, in a bound document, its
+        `members`. A client accepts a document only from the registry it is
+        signed in to, and a bound one only when `members` names the
+        signed-in account; the registry never serves a bound document to an
+        account it does not name. A
+        locked setting is one the member cannot change; one that is not
+        locked is an organization default. The answer is 204 when no
+        settings apply to the caller, and 503 when the registry has no
+        signing key or no base URL, since an unsigned or unbound document
+        is never served.
       responses:
         "200":
-          description: The settings.
+          description: The signed managed settings.
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/ReportSettings"
+                $ref: "#/components/schemas/ManagedSettingsEnvelope"
+        "204":
+          description: No managed settings apply to the caller.
+        "503":
+          $ref: "#/components/responses/Problem"
         default:
           $ref: "#/components/responses/Problem"
-    put:
-      operationId: updateUserReportSettings
+  /user/report-designs:
+    get:
+      operationId: listUserReportDesigns
       tags: [users]
-      summary: Replace the caller's report settings.
+      summary: The caller's report design library.
       description: >-
-        A full replace: a body with no `design` clears the choice. The
-        design is validated by the core's pkg/reportdesign before it is
+        Up to ten named report designs, oldest first, and which one is the
+        default: the design `export_pdf` renders with in the caller's runs
+        when the run picks none. The model never chooses a design. An
+        account with no designs, or none as the default, reads back with no
+        `default`, which is not the same as Plain: a signed-in client then
+        falls to its own configuration, else Plain. The images are not
+        listed; each entry says which it has.
+      responses:
+        "200":
+          description: The library.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReportDesignList"
+        default:
+          $ref: "#/components/responses/Problem"
+    post:
+      operationId: createUserReportDesign
+      tags: [users]
+      summary: Add a report design to the caller's library.
+      description: >-
+        The design is validated by the core's pkg/reportdesign before it is
         stored: a document that breaks a rule (an unknown key, a name off a
         closed list, a font in a role it cannot take, a colour that is not
-        `#rrggbb` or whose contrast on white is too low, a text that is not
-        one line, over 16 KB) is refused 422 (`validation`), the field
-        named `design.<path>`. The answer carries the design in its
-        canonical form. A design that carries a `logo` replaces the stored
-        logo with the core's own re-encoding of it; one that carries none
-        leaves a stored logo as it is (remove it with DELETE
-        /user/report-settings/logo), so a client that does not know logos
-        never drops one by saving. A body with no design
-        clears the logo too.
+        `#rrggbb` or whose contrast on white is too low for where it goes, a
+        text that is not one line, a cover fact twice, an image or a custom
+        cover over its bounds, over 24 KB without them) is refused 422
+        (`validation`), the field named `design.<path>`. A version-2
+        document is refused the same way, with no mapping. The library holds
+        ten designs: an eleventh is 409 `conflict`. `default` makes the new
+        design the default, and the previous default an ordinary design of
+        the library; without it the default is unchanged. A document that
+        carries `logo`, `coverImage` or `customCover` stores each as the
+        core's own re-encoding of it. The answer carries the design in its
+        canonical form, its images only on `include=assets`.
       parameters:
-        - $ref: "#/components/parameters/ReportSettingsInclude"
+        - $ref: "#/components/parameters/ReportDesignInclude"
       requestBody:
         required: true
         content:
           application/json:
             schema:
-              $ref: "#/components/schemas/ReportSettings"
+              $ref: "#/components/schemas/ReportDesignCreate"
       responses:
-        "200":
-          description: The saved settings.
+        "201":
+          description: The design, as stored.
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/ReportSettings"
+                $ref: "#/components/schemas/ReportDesignRecord"
         default:
           $ref: "#/components/responses/Problem"
-  /user/report-settings/logo:
+  /user/report-designs/default:
     put:
-      operationId: putUserReportLogo
+      operationId: setUserReportDesignDefault
       tags: [users]
-      summary: Set the logo of the caller's report design.
+      summary: Set which of the caller's designs their runs take by default.
       description: >-
-        Multipart, one part named `file`: PNG or JPEG, at most 512 KB. The core decodes it, scales it down to fit
-        1024 pixels each way and encodes it again as PNG from the pixels, so
-        nothing of the upload but its pixels is kept; the runner draws it
-        only in the title block, and it never comes from the model or a URL.
-        Anything but a PNG or a JPEG (SVG and GIF included) is 415
-        `unsupported-image`; over 512 KB, over 16 million pixels, or over
-        512 KB as a PNG is 413 `upload-too-large`. A logo travels with a
-        design, so with none saved this is 409 `conflict`. Replaces any logo
-        the design had. The answer carries the design with its logo.
+        An id of one of the caller's designs makes it the default; another
+        account's id, or none the caller has, is 404. No id, or null, makes
+        no design the default, so a run falls to the client's own choice.
+        The answer is the library as it now is.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ReportDesignDefault"
+      responses:
+        "200":
+          description: The library.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReportDesignList"
+        default:
+          $ref: "#/components/responses/Problem"
+  /user/report-designs/{designId}:
+    parameters:
+      - $ref: "#/components/parameters/ReportDesignId"
+    get:
+      operationId: getUserReportDesign
+      tags: [users]
+      summary: One of the caller's report designs.
+      description: >-
+        The design in its canonical form. Its images (`logo`, `coverImage`,
+        `customCover`) come only with `include=assets`: a client that does
+        not draw them reads the document without them. Another account's
+        design is 404.
+      parameters:
+        - $ref: "#/components/parameters/ReportDesignInclude"
+      responses:
+        "200":
+          description: The design.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReportDesignRecord"
+        default:
+          $ref: "#/components/responses/Problem"
+    put:
+      operationId: updateUserReportDesign
+      tags: [users]
+      summary: Replace one of the caller's report designs.
+      description: >-
+        A full replace of the document, validated as a create is, the field
+        named `design.<path>` on a refusal, and the stored design standing.
+        The images stay as they are unless the document carries them: a
+        `logo`, `coverImage` or `customCover` in the document replaces the
+        stored one with the core's own re-encoding of it, and a document
+        without them leaves them, so a client that does not know an image
+        never drops one by saving (remove one with its DELETE route).
+        Whether the design is the default is not changed here.
+      parameters:
+        - $ref: "#/components/parameters/ReportDesignInclude"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ReportDesignUpdate"
+      responses:
+        "200":
+          description: The design, as stored.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReportDesignRecord"
+        default:
+          $ref: "#/components/responses/Problem"
+    delete:
+      operationId: deleteUserReportDesign
+      tags: [users]
+      summary: Remove one of the caller's report designs, images included.
+      description: >-
+        Removing the default leaves the account with no default. Another
+        account's design, or one already gone, is 404.
+      responses:
+        "204":
+          description: Removed.
+        default:
+          $ref: "#/components/responses/Problem"
+  /user/report-designs/{designId}/logo:
+    parameters:
+      - $ref: "#/components/parameters/ReportDesignId"
+    put:
+      operationId: putUserReportDesignLogo
+      tags: [users]
+      summary: Set the logo of one of the caller's report designs.
+      description: >-
+        Multipart, one part named `file`: PNG or JPEG, at most 512 KB. The
+        core decodes it, scales it down to fit 1024 pixels each way and
+        encodes it again as PNG from the pixels, so nothing of the upload
+        but its pixels is kept; the runner draws it in the title block, on
+        a cover whose facts include it and in a logoLeft header, and it
+        never comes from the model or a URL. Anything but a PNG or a JPEG
+        (SVG and GIF included) is 415 `unsupported-image`; over 512 KB,
+        over 16 million pixels, or over 512 KB as a PNG is 413
+        `upload-too-large`. Replaces any logo the design had. The answer
+        carries the design with its images.
       requestBody:
         required: true
         content:
@@ -845,22 +978,130 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/ReportSettings"
+                $ref: "#/components/schemas/ReportDesignRecord"
         default:
           $ref: "#/components/responses/Problem"
     delete:
-      operationId: deleteUserReportLogo
+      operationId: deleteUserReportDesignLogo
       tags: [users]
-      summary: Remove the logo from the caller's report design.
+      summary: Remove the logo from one of the caller's report designs.
       description: >-
         The design stays. Removing a logo that is not there is not an error.
+        The answer carries the design with its images.
       responses:
         "200":
-          description: The settings, now without a logo.
+          description: The design, now without a logo.
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/ReportSettings"
+                $ref: "#/components/schemas/ReportDesignRecord"
+        default:
+          $ref: "#/components/responses/Problem"
+  /user/report-designs/{designId}/cover-image:
+    parameters:
+      - $ref: "#/components/parameters/ReportDesignId"
+    put:
+      operationId: putUserReportDesignCoverImage
+      tags: [users]
+      summary: Set the cover image of one of the caller's report designs.
+      description: >-
+        Multipart, one part named `file`: PNG or JPEG, at most 2 MB. The
+        core decodes it, scales it down to fit 2048 pixels each way and
+        encodes it again from the pixels in the format it came in (a
+        photograph stays a JPEG), so nothing of the upload but its pixels is
+        kept; the runner draws it across the top of a plate cover and offers
+        it to a custom cover, and it never comes from the model or a URL.
+        Anything but a PNG or a JPEG is 415 `unsupported-image`; over 2 MB,
+        over 16 million pixels, or over 2 MB encoded again is 413
+        `upload-too-large`. Replaces any cover image the design had. The
+        answer carries the design with its images.
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file:
+                  type: string
+                  format: binary
+      responses:
+        "200":
+          description: The cover image is set.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReportDesignRecord"
+        default:
+          $ref: "#/components/responses/Problem"
+    delete:
+      operationId: deleteUserReportDesignCoverImage
+      tags: [users]
+      summary: Remove the cover image from one of the caller's report designs.
+      description: >-
+        The design stays. Removing a cover image that is not there is not an
+        error. The answer carries the design with its images.
+      responses:
+        "200":
+          description: The design, now without a cover image.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReportDesignRecord"
+        default:
+          $ref: "#/components/responses/Problem"
+  /user/report-designs/{designId}/custom-cover:
+    parameters:
+      - $ref: "#/components/parameters/ReportDesignId"
+    put:
+      operationId: putUserReportDesignCustomCover
+      tags: [users]
+      summary: Set the custom cover of one of the caller's report designs.
+      description: >-
+        The custom cover whole: its Typst source (at most 32 KiB of text),
+        its images (at most six, each a PNG or a JPEG in base64 that the
+        core decodes, pixel-caps and encodes again in its format, 2 MB in
+        all as stored) and, optionally, a PNG thumbnail of its last render
+        (at most 300 KB). The source is code the runner compiles only under
+        the confinement every export runs in, with the render root as its
+        whole world; it is held to its bounds here, not read. A cover over a
+        bound is 422 (`validation`) naming `customCover.<path>`; an image in
+        no format the core reads is 415 `unsupported-image`. Replaces any
+        custom cover the design had. The design draws it only while its
+        cover style is `custom`. The answer carries the design with its
+        images.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ReportDesignCustomCover"
+      responses:
+        "200":
+          description: The custom cover is set.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReportDesignRecord"
+        default:
+          $ref: "#/components/responses/Problem"
+    delete:
+      operationId: deleteUserReportDesignCustomCover
+      tags: [users]
+      summary: Remove the custom cover from one of the caller's report designs.
+      description: >-
+        The design stays, its cover style included: a `custom` style with no
+        custom cover draws the band style. Removing a custom cover that is
+        not there is not an error. The answer carries the design with its
+        images.
+      responses:
+        "200":
+          description: The design, now without a custom cover.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReportDesignRecord"
         default:
           $ref: "#/components/responses/Problem"
   /user/activity:
@@ -892,6 +1133,44 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ActivityPage"
+        default:
+          $ref: "#/components/responses/Problem"
+  /user/submissions:
+    get:
+      operationId: listUserSubmissions
+      tags: [users]
+      summary: The versions the caller submitted, with where each stands.
+      description: >-
+        Every version the caller submitted, newest first, in any state:
+        scanning, held for review (with when its review opened), published,
+        rejected, withdrawn, quarantined, yanked or blocked. A version of a
+        QuickAgent the caller can no longer read is left out. The report of
+        each is `GET /agents/{ns}/{name}/versions/{version}/report`.
+        Keyset-paged like the activity feed; `status` narrows the list to one
+        state.
+      parameters:
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 30
+        - name: cursor
+          in: query
+          schema:
+            type: string
+        - name: status
+          in: query
+          schema:
+            $ref: "#/components/schemas/VersionStatus"
+      responses:
+        "200":
+          description: The page.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SubmissionPage"
         default:
           $ref: "#/components/responses/Problem"
   /user/dependency-alerts:
@@ -930,6 +1209,9 @@ paths:
         exchanges the code at `POST /auth/desktop/exchange` from its own
         process, so the PAT never travels in a URL. The grant's scopes are fixed to the desktop set
         (agent:read, agent:publish, repo:read, repo:write, user:profile, run:read, run:write).
+        With `runhost`, the grant is for a remote runhost instead: its token
+        carries `credits:session` alone and is named
+        `Runhost <name> (credits only)`.
       requestBody:
         required: true
         content:
@@ -951,6 +1233,9 @@ paths:
       operationId: revokeToken
       tags: [users]
       summary: Revoke a PAT immediately.
+      description: >-
+        Session-only, except that a PAT may revoke itself, whatever its
+        scopes, `credits:session` included.
       parameters:
         - name: tokenId
           in: path
@@ -1911,8 +2196,8 @@ paths:
                     agent-retired`): Restore is how a retired agent comes
                     back. It is refused on a fork for good (`409
                     fork-stays-private`). Making a QuickAgent public
-                    while one of its versions, other than a yanked or
-                    rejected one, ships a knowledge pack needs
+                    while one of its versions, other than a yanked,
+                    rejected or withdrawn one, ships a knowledge pack needs
                     `acknowledgeShippedKnowledge: true`, or the answer is
                     `409 shipped-knowledge-unacknowledged`, which names the
                     packs and the versions that ship them.
@@ -2470,6 +2755,47 @@ paths:
       responses:
         "204":
           description: Yanked.
+        default:
+          $ref: "#/components/responses/Problem"
+
+  /agents/{ns}/{name}/versions/{version}/withdraw:
+    post:
+      operationId: withdrawVersion
+      tags: [versions]
+      summary: Withdraw a version waiting in human review (publish permission).
+      description: >-
+        Takes back a version whose scan held it for a person's review
+        (`needs_review`). Its review item closes as `withdrawn`, the
+        version moves to the terminal `withdrawn` state, and the audit log
+        records who withdrew it and why. A withdrawn version is never
+        installable, and its version number stays used: publish a fix as a
+        new version. `409` when the version is not waiting in review: still
+        scanning, already published, rejected or withdrawn, or already
+        decided by a reviewer.
+      parameters:
+        - $ref: "#/components/parameters/Namespace"
+        - $ref: "#/components/parameters/AgentName"
+        - $ref: "#/components/parameters/VersionString"
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                reason:
+                  type: string
+                  maxLength: 500
+                  description: Why the version is withdrawn; kept in the audit log.
+      responses:
+        "204":
+          description: Withdrawn.
+        "409":
+          description: The version is not waiting in review.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
         default:
           $ref: "#/components/responses/Problem"
 
@@ -3448,6 +3774,277 @@ paths:
         default:
           $ref: "#/components/responses/Problem"
 
+  /orgs/{org}/report-designs:
+    parameters:
+      - $ref: "#/components/parameters/OrgHandle"
+    get:
+      operationId: listOrgReportDesigns
+      tags: [orgs]
+      summary: The organization's house report designs, for any active member.
+      description: >-
+        Up to ten named report designs the organization's admins keep, oldest
+        first, which a member picks for a run by the organization's handle
+        and the design's name. There is no default: a run that picks none
+        takes the person's own default. Membership is read at every call,
+        and a signed-in caller who is not an active member of the
+        organization is answered 404, so the route says nothing of what an
+        organization keeps to anyone outside it. The images are not listed;
+        each entry says which it has.
+      responses:
+        "200":
+          description: The organization's library.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OrgReportDesignList"
+        default:
+          $ref: "#/components/responses/Problem"
+    post:
+      operationId: createOrgReportDesign
+      tags: [orgs]
+      summary: Add a house report design to the organization's library (admins).
+      description: >-
+        As `POST /user/report-designs`, validated by the core's
+        pkg/reportdesign the same way and refused 422 the same way, with two
+        rules of the organization's own: the library holds ten designs, an
+        eleventh is 409 `conflict`; and a design's name is unique within the
+        organization, compared without regard to case, since a run names
+        one, so a second of a name is 409 `conflict`. A document that
+        carries `logo`, `coverImage` or `customCover` stores each as the
+        core's own re-encoding of it. Recorded in the organization's audit
+        log (`org.report_design_create`). The answer carries the design in
+        its canonical form, its images only on `include=assets`.
+      parameters:
+        - $ref: "#/components/parameters/ReportDesignInclude"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/OrgReportDesignCreate"
+      responses:
+        "201":
+          description: The design, as stored.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OrgReportDesignRecord"
+        default:
+          $ref: "#/components/responses/Problem"
+  /orgs/{org}/report-designs/{designId}:
+    parameters:
+      - $ref: "#/components/parameters/OrgHandle"
+      - $ref: "#/components/parameters/ReportDesignId"
+    get:
+      operationId: getOrgReportDesign
+      tags: [orgs]
+      summary: One of the organization's house report designs, for any active member.
+      description: >-
+        The design in its canonical form. Its images (`logo`, `coverImage`,
+        `customCover`) come only with `include=assets`: a run that draws
+        them asks for them, a console that lists them does not. Another
+        organization's design is 404.
+      parameters:
+        - $ref: "#/components/parameters/ReportDesignInclude"
+      responses:
+        "200":
+          description: The design.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OrgReportDesignRecord"
+        default:
+          $ref: "#/components/responses/Problem"
+    put:
+      operationId: updateOrgReportDesign
+      tags: [orgs]
+      summary: Replace one of the organization's house report designs (admins).
+      description: >-
+        A full replace of the document, validated as a create is, the field
+        named `design.<path>` on a refusal, and the stored design standing.
+        A name another of the organization's designs holds is 409
+        `conflict`. The images stay as they are unless the document carries
+        them, as for a person's own design. An admin's change reaches a
+        member's next run. Recorded in the organization's audit log
+        (`org.report_design_update`).
+      parameters:
+        - $ref: "#/components/parameters/ReportDesignInclude"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ReportDesignUpdate"
+      responses:
+        "200":
+          description: The design, as stored.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OrgReportDesignRecord"
+        default:
+          $ref: "#/components/responses/Problem"
+    delete:
+      operationId: deleteOrgReportDesign
+      tags: [orgs]
+      summary: Remove one of the organization's house report designs, images included (admins).
+      description: >-
+        Another organization's design, or one already gone, is 404.
+        Recorded in the organization's audit log
+        (`org.report_design_delete`).
+      responses:
+        "204":
+          description: Removed.
+        default:
+          $ref: "#/components/responses/Problem"
+  /orgs/{org}/report-designs/{designId}/logo:
+    parameters:
+      - $ref: "#/components/parameters/OrgHandle"
+      - $ref: "#/components/parameters/ReportDesignId"
+    put:
+      operationId: putOrgReportDesignLogo
+      tags: [orgs]
+      summary: Set the logo of one of the organization's house report designs (admins).
+      description: >-
+        As `PUT /user/report-designs/{designId}/logo`: multipart, one part
+        named `file`, a PNG or a JPEG of at most 512 KB, kept only as the
+        core's own re-encoding of its pixels. Recorded in the organization's
+        audit log (`org.report_design_update`). The answer carries the
+        design with its images.
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file:
+                  type: string
+                  format: binary
+      responses:
+        "200":
+          description: The logo is set.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OrgReportDesignRecord"
+        default:
+          $ref: "#/components/responses/Problem"
+    delete:
+      operationId: deleteOrgReportDesignLogo
+      tags: [orgs]
+      summary: Remove the logo from one of the organization's house report designs (admins).
+      description: >-
+        The design stays. Removing a logo that is not there is not an error.
+        The answer carries the design with its images.
+      responses:
+        "200":
+          description: The design, now without a logo.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OrgReportDesignRecord"
+        default:
+          $ref: "#/components/responses/Problem"
+  /orgs/{org}/report-designs/{designId}/cover-image:
+    parameters:
+      - $ref: "#/components/parameters/OrgHandle"
+      - $ref: "#/components/parameters/ReportDesignId"
+    put:
+      operationId: putOrgReportDesignCoverImage
+      tags: [orgs]
+      summary: Set the cover image of one of the organization's house report designs (admins).
+      description: >-
+        As `PUT /user/report-designs/{designId}/cover-image`: multipart, one
+        part named `file`, a PNG or a JPEG of at most 2 MB, kept only as the
+        core's own re-encoding of its pixels in the format it came in.
+        Recorded in the organization's audit log
+        (`org.report_design_update`). The answer carries the design with its
+        images.
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file:
+                  type: string
+                  format: binary
+      responses:
+        "200":
+          description: The cover image is set.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OrgReportDesignRecord"
+        default:
+          $ref: "#/components/responses/Problem"
+    delete:
+      operationId: deleteOrgReportDesignCoverImage
+      tags: [orgs]
+      summary: Remove the cover image from one of the organization's house report designs (admins).
+      description: >-
+        The design stays. Removing a cover image that is not there is not an
+        error. The answer carries the design with its images.
+      responses:
+        "200":
+          description: The design, now without a cover image.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OrgReportDesignRecord"
+        default:
+          $ref: "#/components/responses/Problem"
+  /orgs/{org}/report-designs/{designId}/custom-cover:
+    parameters:
+      - $ref: "#/components/parameters/OrgHandle"
+      - $ref: "#/components/parameters/ReportDesignId"
+    put:
+      operationId: putOrgReportDesignCustomCover
+      tags: [orgs]
+      summary: Set the custom cover of one of the organization's house report designs (admins).
+      description: >-
+        As `PUT /user/report-designs/{designId}/custom-cover`: the custom
+        cover whole, its source held to its bounds and never read, each
+        image and the thumbnail encoded again by the core. Recorded in the
+        organization's audit log (`org.report_design_update`). The answer
+        carries the design with its images.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ReportDesignCustomCover"
+      responses:
+        "200":
+          description: The custom cover is set.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OrgReportDesignRecord"
+        default:
+          $ref: "#/components/responses/Problem"
+    delete:
+      operationId: deleteOrgReportDesignCustomCover
+      tags: [orgs]
+      summary: Remove the custom cover from one of the organization's house report designs (admins).
+      description: >-
+        The design stays, its cover style included. Removing a custom cover
+        that is not there is not an error. The answer carries the design
+        with its images.
+      responses:
+        "200":
+          description: The design, now without a custom cover.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OrgReportDesignRecord"
+        default:
+          $ref: "#/components/responses/Problem"
+
   /platform/knowledge:
     get:
       operationId: listKnowledgePackSizes
@@ -4336,7 +4933,10 @@ paths:
             Capability the latest published version actually asks for, e.g.
             `network`, `filesystem`, `exec`, `secrets`, `dataAccess`, or
             `targetHosts` (a machine the person names when the run starts),
-            or `browser` (a headless browser for the sites the person names).
+            or `browser` (a headless browser for the sites the person names),
+            or `desktop` (applications on the person's own computer, through
+            Agentry Desktop), or `skills` (skills the release ships for the
+            agent to follow).
             A capability declared as `none`, null, or empty does not match:
             `network: {egress: none}` is not a network agent.
           schema:
@@ -4439,14 +5039,24 @@ paths:
 
 components:
   parameters:
-    ReportSettingsInclude:
+    ReportDesignInclude:
       name: include
       in: query
       description: >-
-        `logo` answers the design with its logo, if the person has one. Without it the design comes without a `logo` key, so
-        a client built before logos still reads it.
+        `assets` answers the design with its images (`logo`, `coverImage`,
+        `customCover`), if it has them. Without it the document comes
+        without those keys, so a client that does not draw them reads it
+        whole and small.
       schema:
-        $ref: "#/components/schemas/ReportSettingsInclude"
+        $ref: "#/components/schemas/ReportDesignInclude"
+    ReportDesignId:
+      name: designId
+      in: path
+      required: true
+      description: The design's id, one of the caller's.
+      schema:
+        type: string
+        format: uuid
     VersionString:
       name: version
       in: path
@@ -4842,6 +5452,13 @@ components:
           type: string
           pattern: "^[A-Za-z0-9_-]{8,128}$"
           description: The desktop app's nonce; the exchange must present the same value.
+        runhost:
+          type: string
+          pattern: "^[a-z0-9]([a-z0-9-]{0,30}[a-z0-9])?$"
+          description: >-
+            A remote runhost's name. The grant then mints a token that can
+            only open a credits session, for that runhost to pay for its
+            runs' models, in place of the sign-in set.
 
     DesktopGrant:
       type: object
@@ -4881,6 +5498,16 @@ components:
         never lists or reads one; it is consumed only by a registry that
         mounts the vault extension. `voice:read` reads the account's Writing
         Voice and `voice:write` puts, restores, sets and deletes it.
+        `credits:session` opens, renews and ends a credits session, which
+        pays for a run's model with the account's credits, and does nothing
+        else: it is minted with no other scope, and every other route
+        refuses a token carrying it, but for revoking itself. It is consumed only by a registry that
+        mounts the credits extension. `connection:broker` starts a sign-in
+        that the registry completes with the deployment's client secret, for
+        a vendor whose token endpoint needs one, collects its result, and
+        refreshes and revokes that connection, which stays on the person's
+        machine; nothing else. It is consumed only by a registry that mounts
+        the vault extension.
       enum:
         - repo:read
         - repo:write
@@ -4898,6 +5525,8 @@ components:
         - secret:write
         - voice:read
         - voice:write
+        - credits:session
+        - connection:broker
 
     Voice:
       type: object
@@ -5321,6 +5950,10 @@ components:
         - knowledge:read
         - knowledge:write
         - secret:write
+        - voice:read
+        - voice:write
+        - credits:session
+        - connection:broker
 
     OrgRole:
       type: string
@@ -5704,6 +6337,37 @@ components:
           type: string
           description: Opaque; absent on the last page.
 
+    SubmissionPage:
+      type: object
+      required: [submissions]
+      properties:
+        submissions:
+          type: array
+          items:
+            $ref: "#/components/schemas/Submission"
+        nextCursor:
+          type: string
+          description: Opaque; absent on the last page.
+
+    Submission:
+      type: object
+      description: One version the caller submitted, and the QuickAgent it belongs to.
+      required: [namespace, name, version]
+      properties:
+        namespace:
+          type: string
+        name:
+          type: string
+        version:
+          $ref: "#/components/schemas/AgentVersion"
+        inReviewSince:
+          type: string
+          format: date-time
+          description: >-
+            When the version's review item opened; present only while it
+            waits for a reviewer (`needs_review`, or a quarantined version
+            under review). A version in `needs_review` can be withdrawn.
+
     AgentStats:
       type: object
       required: [stars, installsTotal, installs30d]
@@ -5960,6 +6624,23 @@ components:
             and a registry without bug reports sends none). Not required
             on a write: a client that predates the switch leaves it as it
             was rather than turning it off by omission.
+        runFailures:
+          type: boolean
+          description: >
+            A run of a QuickAgent In Agentry failed after it started or was
+            refused by the queue: a run, a draft, a knowledge build or a
+            scheduled fire (the hosted product's mail; a registry that runs
+            no QuickAgents sends none). Off until the person turns it on.
+            Not required on a write: a client that predates the switch
+            leaves it as it was rather than changing it by omission.
+        runFinished:
+          type: boolean
+          description: >
+            A run of a QuickAgent In Agentry completed (the hosted
+            product's mail; a registry that runs no QuickAgents sends
+            none). Off until the person turns it on. Not required on a
+            write: a client that predates the switch leaves it as it was
+            rather than changing it by omission.
     WebNotificationSettings:
       type: object
       description: In-app alerts.
@@ -5976,40 +6657,19 @@ components:
           $ref: "#/components/schemas/EmailNotificationSettings"
         web:
           $ref: "#/components/schemas/WebNotificationSettings"
-    ReportSettings:
-      type: object
-      description: >-
-        The caller's report settings, a profile setting. No
-        `design` means the person never chose one.
-      properties:
-        design:
-          $ref: "#/components/schemas/ReportDesign"
-    ReportSettingsInclude:
-      type: string
-      description: What a report settings answer carries beyond the design.
-      enum: [logo]
-      x-enum-varnames: [ReportSettingsIncludeLogo]
     ReportDesign:
       type: object
       description: >-
-        A report design, the theme document version 2. Defined by
-        the core's pkg/reportdesign, whose JSON Schema this mirrors (a core
-        test holds them equal). Beyond what the schema says, the accent must
-        reach 4.5:1 contrast on white when it touches text (titleBlock
-        `band`, headings `smallcaps` or `numbered`) and 3:1 otherwise, and
-        `name` and `footer.text` are one line with no control, line-break,
-        bidirectional formatting or other invisible format characters. The tint is derived: 12% of the
-        accent over white. The five built-in themes are each a value of it.
-        `logo` is optional and not counted in the 16 KB; `"logo": null` is
-        read as no logo.
+        A report design, the theme document version 3: a whole brand. Defined by the core's pkg/reportdesign, whose JSON Schema this mirrors (a core test holds them equal). Beyond what the schema says: the accent must reach 4.5:1 contrast on white where it carries text (titleBlock `band`, headings `smallcaps` or `numbered`, or a cover that is drawn in the `band`, `largeType` or `plate` style, or `split` with no secondary) and 3:1 otherwise; the secondary 4.5:1 where a drawn `split` cover puts the brand on it and 3:1 otherwise; every text (`name`, the brand's lines, each header and footer slot) is one line with no control, line-break, bidirectional formatting or other invisible format characters; `brand.website` is a host name or an https address, drawn as text; a cover fact is named once; the custom cover's source is at most 32 KiB of text, its images at most six and 2 MB in all as stored, its thumbnail a PNG of at most 300 KB; each image's base64 holds a PNG or a JPEG within its bounds. Each
+        colour's tint is derived: 12% of it over white. The ten built-in themes are each a value of it. `logo`, `coverImage` and `customCover` are optional, not counted in the 24 KB, answered only on `include=assets`, and null reads as none.
       additionalProperties: false
-      required: [agentryTheme, name, basedOn, version, paper, fonts, accent, titleBlock, headings, tables, quotes, footer]
+      required: [agentryTheme, name, basedOn, version, paper, fonts, accent, secondary, titleBlock, headings, headingScale, margins, tables, quotes, brand, header, footer, cover]
       properties:
         agentryTheme:
           type: integer
-          description: The document version, always 2.
-          enum: [2]
-          x-enum-varnames: [ReportDesignVersion2]
+          description: The document version, always 3.
+          enum: [3]
+          x-enum-varnames: [ReportDesignVersion3]
         name:
           type: string
           description: The design's label, a built-in's own name or the person's.
@@ -6018,7 +6678,7 @@ components:
         basedOn:
           type: string
           description: The built-in theme the design started from.
-          enum: [plain, classic, modern, editorial, technical]
+          enum: [plain, classic, modern, editorial, technical, boardroom, studio, field, civic, lumen]
         version:
           type: integer
           description: The design's revision.
@@ -6035,23 +6695,35 @@ components:
           properties:
             headings:
               type: string
-              enum: [Inter, IBM Plex Sans, Source Sans 3, Work Sans, Montserrat, Source Serif 4, Lora, Merriweather, IBM Plex Serif, EB Garamond, Playfair Display, IBM Plex Mono, JetBrains Mono, Source Code Pro]
+              enum: [Inter, IBM Plex Sans, Source Sans 3, Work Sans, DM Sans, Nunito Sans, Raleway, Space Grotesk, Montserrat, Source Serif 4, Lora, Merriweather, IBM Plex Serif, EB Garamond, Libre Baskerville, Crimson Pro, Playfair Display, Fraunces, IBM Plex Mono, JetBrains Mono, Source Code Pro, Fira Code]
             body:
               type: string
-              enum: [Inter, IBM Plex Sans, Source Sans 3, Work Sans, Source Serif 4, Lora, Merriweather, IBM Plex Serif, EB Garamond]
+              enum: [Inter, IBM Plex Sans, Source Sans 3, Work Sans, DM Sans, Nunito Sans, Raleway, Space Grotesk, Source Serif 4, Lora, Merriweather, IBM Plex Serif, EB Garamond, Libre Baskerville, Crimson Pro]
             code:
               type: string
-              enum: [IBM Plex Mono, JetBrains Mono, Source Code Pro]
+              enum: [IBM Plex Mono, JetBrains Mono, Source Code Pro, Fira Code]
         accent:
           type: string
-          description: The one colour, lower-case hex.
-          pattern: "^#[0-9a-f]{6}$"
+          description: The first colour, lower-case hex.
+          pattern: ^#[0-9a-f]{6}$
+        secondary:
+          type: string
+          description: The second colour, lower-case hex, or empty for none.
+          pattern: ^(#[0-9a-f]{6})?$
         titleBlock:
           type: string
           enum: [band, bar, ruled, none]
         headings:
           type: string
           enum: [rule, bar, smallcaps, numbered, plain]
+        headingScale:
+          type: string
+          description: How much larger than the body each heading level is set.
+          enum: [compact, regular, generous]
+        margins:
+          type: string
+          description: The page's margins.
+          enum: [narrow, regular, wide]
         tables:
           type: object
           additionalProperties: false
@@ -6064,33 +6736,413 @@ components:
         quotes:
           type: string
           enum: [callout, plain]
+        brand:
+          type: object
+          description: >-
+            Who the report is from; every line optional and drawn as text where a header, a footer or a cover asks for it.
+          additionalProperties: false
+          required: [name, strapline, contact, website, confidentiality]
+          properties:
+            name:
+              type: string
+              description: The {brand} token.
+              maxLength: 60
+            strapline:
+              type: string
+              maxLength: 120
+            contact:
+              type: array
+              maxItems: 4
+              items:
+                type: string
+                minLength: 1
+                maxLength: 120
+            website:
+              type: string
+              description: A host name or an https address, drawn as text, never a link.
+              maxLength: 120
+            confidentiality:
+              type: string
+              description: The {confidentiality} token.
+              maxLength: 120
+        header:
+          type: object
+          description: 'The running header: from page 2 on a report, every page of a memo, never on a letter.'
+          additionalProperties: false
+          required: [style, slots]
+          properties:
+            style:
+              type: string
+              enum: [none, rule, brandLine, titleAndPage, logoLeft]
+            slots:
+              type: array
+              description: >-
+                Left, centre and right: literal text and tokens from the closed set {title}, {author}, {date}, {page}, {pages}, {brand}, {section}, {confidentiality}, which the template substitutes before it sets the text; anything else between braces is literal.
+              minItems: 3
+              maxItems: 3
+              items:
+                type: string
+                maxLength: 120
         footer:
           type: object
           additionalProperties: false
-          required: [pageNumbers, text]
+          required: [pageNumbers, slots]
           properties:
             pageNumbers:
               type: string
               enum: [none, n, nOfN]
-            text:
+            slots:
+              type: array
+              description: As the header's.
+              minItems: 3
+              maxItems: 3
+              items:
+                type: string
+                maxLength: 120
+        cover:
+          type: object
+          description: The cover page.
+          additionalProperties: false
+          required: [style, shows, when]
+          properties:
+            style:
               type: string
-              description: One line, set as text, never evaluated; empty for none.
-              maxLength: 120
+              description: >-
+                A built-in layout, or custom for the design's custom cover, which falls back to band when it cannot be drawn.
+              enum: [band, split, geometric, largeType, framed, plate, custom]
+            shows:
+              type: array
+              description: The facts the cover carries, each once.
+              maxItems: 7
+              uniqueItems: true
+              items:
+                type: string
+                enum: [title, subtitle, author, date, brand, logo, confidentiality]
+            when:
+              type: string
+              description: >-
+                long draws the cover for a titled report past the template's length threshold, always for every titled report, never for none.
+              enum: [long, always, never]
         logo:
           type: object
           description: >-
-            The person's logo, drawn only in the title block; absent for
-            none. Answered only when asked for (`include=logo`).
+            The person's logo, a PNG the core encoded from their upload, at most 512 KB and 1024 pixels each way; absent for none.
           additionalProperties: false
           required: [png]
           properties:
             png:
               type: string
-              description: >-
-                A PNG in standard base64, at most 512 KB and 1024 pixels each
-                way, as the core encoded it from the person's upload.
               minLength: 1
               maxLength: 699052
+        coverImage:
+          type: object
+          description: >-
+            The design's cover image, drawn by the plate style and offered to a custom cover: a PNG or a JPEG the core encoded from the upload, at most 2 MB and 2048 pixels each way, under the key that names its format.
+          minProperties: 1
+          maxProperties: 1
+          additionalProperties: false
+          properties:
+            jpeg:
+              type: string
+              minLength: 1
+              maxLength: 2796204
+            png:
+              type: string
+              minLength: 1
+              maxLength: 2796204
+        customCover:
+          type: object
+          description: >-
+            The design's custom cover, drawn when the cover style is custom: its Typst source, the images it may draw (each a PNG or a JPEG the core encoded, named by the renderer in this order) and a PNG thumbnail of its last render.
+          additionalProperties: false
+          required: [source, images]
+          properties:
+            source:
+              type: string
+              minLength: 1
+              maxLength: 32768
+            images:
+              type: array
+              maxItems: 6
+              items:
+                type: object
+                minProperties: 1
+                maxProperties: 1
+                additionalProperties: false
+                properties:
+                  jpeg:
+                    type: string
+                    minLength: 1
+                    maxLength: 2796204
+                  png:
+                    type: string
+                    minLength: 1
+                    maxLength: 2796204
+            thumbnail:
+              type: object
+              additionalProperties: false
+              required: [png]
+              properties:
+                png:
+                  type: string
+                  minLength: 1
+                  maxLength: 409600
+    ReportDesignImage:
+      type: object
+      description: >-
+        An image in one of the two formats, standard base64 under the key that names it: exactly one of png and jpeg.
+      minProperties: 1
+      maxProperties: 1
+      additionalProperties: false
+      properties:
+        png:
+          type: string
+          minLength: 1
+          maxLength: 2796204
+        jpeg:
+          type: string
+          minLength: 1
+          maxLength: 2796204
+    ReportDesignCustomCover:
+      type: object
+      description: >-
+        A design's custom cover: its Typst source (at most 32 KiB of text), up to six images (each a PNG or a JPEG, 2 MB in all as stored; the core encodes each again) and a PNG thumbnail of its last render (at most 300 KB).
+      additionalProperties: false
+      required: [source, images]
+      properties:
+        source:
+          type: string
+          minLength: 1
+          maxLength: 32768
+        images:
+          type: array
+          maxItems: 6
+          items:
+            type: object
+            minProperties: 1
+            maxProperties: 1
+            additionalProperties: false
+            properties:
+              jpeg:
+                type: string
+                minLength: 1
+                maxLength: 2796204
+              png:
+                type: string
+                minLength: 1
+                maxLength: 2796204
+        thumbnail:
+          type: object
+          additionalProperties: false
+          required: [png]
+          properties:
+            png:
+              type: string
+              minLength: 1
+              maxLength: 409600
+    ReportDesignInclude:
+      type: string
+      description: What a report design answer carries beyond the document.
+      enum: [assets]
+      x-enum-varnames: [ReportDesignIncludeAssets]
+    ReportDesignSummary:
+      type: object
+      description: One design of the library, without its document's body or images.
+      required: [id, name, basedOn, version, default, hasLogo, hasCoverImage, hasCustomCover, createdAt, updatedAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        basedOn:
+          type: string
+          description: The built-in theme it started from.
+        version:
+          type: integer
+        default:
+          type: boolean
+          description: Whether a run takes this design when the person picks none.
+        hasLogo:
+          type: boolean
+        hasCoverImage:
+          type: boolean
+        hasCustomCover:
+          type: boolean
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    ManagedSettingsEnvelope:
+      type: object
+      description: >-
+        A DSSE envelope over a managed settings document. Verify the
+        signature over the DSSE pre-authentication encoding of
+        `payloadType` and the decoded `payload` with a key the client
+        already trusts for this registry, and refuse any other payload
+        type.
+      required: [payloadType, payload, signatures]
+      properties:
+        payloadType:
+          type: string
+          enum: [application/vnd.agentry.managed-settings+json]
+        payload:
+          type: string
+          format: byte
+          description: The document, base64.
+        signatures:
+          type: array
+          minItems: 1
+          items:
+            type: object
+            required: [keyid, sig]
+            properties:
+              keyid:
+                type: string
+                description: A label the signer attached. Never choose the verifying key by it.
+              sig:
+                type: string
+                format: byte
+                description: ECDSA P-256 over SHA-256 of the pre-authentication encoding, ASN.1, base64.
+    ReportDesignList:
+      type: object
+      description: >-
+        The caller's library: the designs, oldest first, and which is the default. No `default` means no design is: a run then falls to the client's own choice, never Plain at the API.
+      required: [designs]
+      properties:
+        designs:
+          type: array
+          items:
+            $ref: '#/components/schemas/ReportDesignSummary'
+        default:
+          type: string
+          description: The default design's id; absent when none is.
+          format: uuid
+    ReportDesignRecord:
+      type: object
+      description: >-
+        One design with its document in canonical form. The images are in the document only on `include=assets`; the three flags say which it has.
+      required: [id, default, hasLogo, hasCoverImage, hasCustomCover, createdAt, updatedAt, design]
+      properties:
+        id:
+          type: string
+          format: uuid
+        default:
+          type: boolean
+        hasLogo:
+          type: boolean
+        hasCoverImage:
+          type: boolean
+        hasCustomCover:
+          type: boolean
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+        design:
+          $ref: '#/components/schemas/ReportDesign'
+    ReportDesignCreate:
+      type: object
+      required: [design]
+      properties:
+        design:
+          $ref: '#/components/schemas/ReportDesign'
+        default:
+          type: boolean
+          description: >-
+            Make the new design the default. Off, the default is unchanged, so an account whose first design is added without it still has no default.
+    ReportDesignUpdate:
+      type: object
+      required: [design]
+      properties:
+        design:
+          $ref: '#/components/schemas/ReportDesign'
+    ReportDesignDefault:
+      type: object
+      description: 'Which design is the default: an id of the caller''s, or none.'
+      properties:
+        id:
+          type: string
+          description: The design to make the default; absent or null for none.
+          format: uuid
+          nullable: true
+    OrgReportDesignSummary:
+      type: object
+      description: One house design of an organization's library, without its document's body or images.
+      required: [id, name, basedOn, version, hasLogo, hasCoverImage, hasCustomCover, createdAt, updatedAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+          description: The design's name, unique within the organization; what a run names it by.
+        basedOn:
+          type: string
+          description: The built-in theme it started from.
+        version:
+          type: integer
+        hasLogo:
+          type: boolean
+        hasCoverImage:
+          type: boolean
+        hasCustomCover:
+          type: boolean
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    OrgReportDesignList:
+      type: object
+      description: >-
+        An organization's house designs, oldest first. There is no default: a member picks one per run, and a run that picks none takes the person's own default.
+      required: [org, designs]
+      properties:
+        org:
+          type: string
+          description: The organization's handle, which a run names a house design under.
+        designs:
+          type: array
+          items:
+            $ref: '#/components/schemas/OrgReportDesignSummary'
+    OrgReportDesignRecord:
+      type: object
+      description: >-
+        One house design with its document in canonical form. The images are in the document only on `include=assets`; the three flags say which it has.
+      required: [id, org, hasLogo, hasCoverImage, hasCustomCover, createdAt, updatedAt, design]
+      properties:
+        id:
+          type: string
+          format: uuid
+        org:
+          type: string
+          description: The organization's handle.
+        hasLogo:
+          type: boolean
+        hasCoverImage:
+          type: boolean
+        hasCustomCover:
+          type: boolean
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+        design:
+          $ref: '#/components/schemas/ReportDesign'
+    OrgReportDesignCreate:
+      type: object
+      required: [design]
+      properties:
+        design:
+          $ref: '#/components/schemas/ReportDesign'
     DependencyAlert:
       type: object
       description: >-
@@ -6444,10 +7496,11 @@ components:
           description: >-
             The tool as the instruction names it (`browser_click`,
             `run_command`, `fetch`), `browser_*` or `host_*` for a whole
-            family, or `<server>__<tool>` for a declared server's tool.
+            family, or `<server>__<tool>` for a declared server's tool or
+            an application server's on the person's computer.
         grant:
           type: string
-          enum: [browser, exec, egress, targetHosts, filesystem.read, filesystem.write, mcpServers]
+          enum: [browser, exec, egress, targetHosts, filesystem.read, filesystem.write, mcpServers, desktop, computerUse, skills, persistent.clock, persistent.memory, persistent.selfConfigure, persistent.meetings, persistent.helper, persistent.web, persistent.review, subagents]
           description: The line of the capability contract the tool needs.
         path:
           type: string
@@ -6662,6 +7715,13 @@ components:
             When the agent was retired: it is private, takes no
             submission, and `POST …/restore` returns the visibility it had.
             Absent on an agent that is not retired.
+        retiredVisibility:
+          type: string
+          enum: [public, private]
+          description: >-
+            The visibility the agent had when it was retired, which
+            `POST …/restore` gives back: `public` means Restore makes it
+            public again. Present only while the agent is retired.
         installs30d:
           type: integer
           description: Installs over the last 30 days. Present on `GET /agents?namespace=`.
@@ -6731,7 +7791,9 @@ components:
         never produced: a reviewer's approval publishes directly
         (needs_review → published), so clients will not observe it; it is
         kept because removing an enum value is a breaking change.
-      enum: [submitted, scanning, needs_review, approved, published, rejected, yanked, quarantined, blocked]
+        `withdrawn`: the publisher took the version back while it waited in
+        review; terminal, never installable.
+      enum: [submitted, scanning, needs_review, approved, published, rejected, yanked, quarantined, blocked, withdrawn]
 
     AgentVersion:
       type: object
@@ -6958,6 +8020,25 @@ components:
             Why a reviewer dismissed or confirmed this finding. Dismissed
             findings stay on the public report WITH their rationale. A finding that vanishes without explanation is exactly
             what the report exists to prevent.
+        description:
+          type: string
+          description: >-
+            What the finding's rule detects and why it matters, from the rule bundle this
+            registry runs. Absent for a finding no bundle rule raised (a stage's own check, AI
+            Review), or whose rule that bundle no longer holds.
+        references:
+          type: array
+          items:
+            type: string
+          description: >-
+            The rule's external references (OWASP ids, advisories, documentation), from the same
+            bundle. Absent when the rule names none or no bundle rule raised the finding.
+        remediation:
+          type: string
+          nullable: true
+          description: >-
+            What a publisher can change so the rule no longer fires, where the rule says. Null
+            when the rule gives none.
 
     ScanReport:
       type: object
@@ -7015,8 +8096,76 @@ components:
             tree. Absent for a release that ships no pack.
           items:
             $ref: "#/components/schemas/ShippedKnowledgeScan"
+        subagents:
+          type: array
+          description: >-
+            A persistent release's subagents (the manifest's
+            `dependencies.agents`) as the scan resolved them against the
+            registry, in the order the release declares them: the newest
+            stable, published version each constraint admits that runs on
+            its own and is not itself persistent, with what that version
+            declares, or the reason none does. A subagent must be public, or,
+            for a private release, private in the release's own
+            organization; a private release the release may not use reads as
+            one that is not in the registry. One that does not
+            resolve is also a finding, `S7/subagent-unresolved`, which holds
+            the version for a person. Absent for a release that declares
+            none.
+          items:
+            $ref: "#/components/schemas/SubagentScan"
         rescanInFlight:
           $ref: "#/components/schemas/RescanInFlight"
+
+    SubagentScan:
+      type: object
+      required: [ref, constraint]
+      properties:
+        ref:
+          type: string
+          description: The subagent's `namespace/name`.
+        constraint:
+          type: string
+          description: The semver constraint the release declares.
+        why:
+          type: string
+          description: The release's reason for it, shown when a person agrees.
+        version:
+          type: string
+          description: The version it resolved to; absent when none did.
+        problem:
+          type: string
+          description: Why it does not resolve; absent when it does.
+        reach:
+          $ref: "#/components/schemas/SubagentReach"
+
+    SubagentReach:
+      type: object
+      description: What a subagent's resolved version declares.
+      properties:
+        egress:
+          type: array
+          description: The hosts it may reach, its own and its servers' (`*` for any).
+          items: { type: string }
+        servers:
+          type: array
+          description: Its declared MCP servers, by source id.
+          items: { type: string }
+        exec:
+          type: array
+          description: The commands it may run.
+          items: { type: string }
+        secrets:
+          type: array
+          description: The secrets it asks for, its own and its servers'.
+          items: { type: string }
+        browser:
+          type: string
+          enum: [site, public]
+          description: Its browser's scope; absent for none.
+        targetHosts:
+          type: integer
+          minimum: 0
+          description: How many target hosts it asks for.
 
     ShippedKnowledgeScan:
       type: object
@@ -7083,11 +8232,12 @@ components:
           description: >-
             Where the item stands. `superseded`: no person decided; the
             version was published by the gate when a new ruleset judged the
-            review queue again and it passed. The set grows by
+            review queue again and it passed. `withdrawn`: the version's
+            publisher took it back before anyone decided. The set grows by
             addition, so it is declared extensible: a client keeps a state it
             does not know as the string it is rather than failing on it.
           type: string
-          x-extensible-enum: [pending, approved, rejected, superseded]
+          x-extensible-enum: [pending, approved, rejected, superseded, withdrawn]
         version:
           type: string
         # The version's own status when the item was read, so a client
@@ -7400,6 +8550,18 @@ components:
           description: An absolute https:// URL with a host, and a port from 1 to 65535 if it names one.
         events:
           type: array
+          description: >
+            The events the endpoint subscribes to, by name, from the
+            closed catalogue: agent.created, version.submitted,
+            version.published, version.rejected, version.needs_review,
+            version.yanked, agent.quarantined, agent.reinstated,
+            advisory.published, agent.dependency_alert, scan.completed,
+            member.added, member.removed, policy.updated, run.ended (a
+            run of one of the organization's QuickAgents In Agentry ended;
+            delivered only where the registry runs QuickAgents) and
+            managed.updated (the organization's admins changed its managed
+            settings; delivered only where the registry keeps them). A name
+            outside the catalogue is refused with 422.
           items:
             type: string
 

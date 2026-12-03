@@ -54,6 +54,13 @@ func (env *testEnv) allSigningKeys(t *testing.T) []publishedKey {
 	if res.StatusCode != http.StatusOK {
 		t.Fatalf("signing-keys.json: status %d", res.StatusCode)
 	}
+	// The key set is public and may be cached for five minutes.
+	if got := res.Header.Get("Cache-Control"); got != "public, max-age=300" {
+		t.Fatalf("signing-keys.json: Cache-Control %q, want public, max-age=300", got)
+	}
+	if got := res.Header.Get("Content-Type"); got != "application/json" {
+		t.Fatalf("signing-keys.json: Content-Type %q, want application/json", got)
+	}
 	var out struct {
 		Keys []publishedKey `json:"keys"`
 	}
@@ -194,6 +201,8 @@ func TestSigningKeysSkipAnUnreadableAdditionalKey(t *testing.T) {
 	env := newTestEnvCfg(t, func(c *config.Config) {
 		c.Signing.AdditionalKeys = []config.VerificationKey{
 			{KeyID: "missing", PublicKeyFile: filepath.Join(t.TempDir(), "nope.pem")},
+			// A key that names neither a PEM nor a file has nothing to publish.
+			{KeyID: "empty"},
 		}
 	})
 	keys := env.signingKeys(t)
@@ -202,5 +211,10 @@ func TestSigningKeysSkipAnUnreadableAdditionalKey(t *testing.T) {
 	}
 	if keys[0].KeyID == "missing" {
 		t.Error("the unreadable key was published anyway")
+	}
+	for _, k := range keys {
+		if k.KeyID == "empty" {
+			t.Error("a key with no PEM was published anyway")
+		}
 	}
 }

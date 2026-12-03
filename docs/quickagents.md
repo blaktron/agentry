@@ -55,6 +55,12 @@ docker-mcp-gateway plane right away — pulling the pinned gateway and
 harness images and building the local runner image. The key itself is
 never stored; only the environment variable *name* that will hold it.
 
+The provider and model setup writes are this computer's first **saved
+model**, and its default. `agentry providers add` and `agentry models add`
+keep more, up to 10, each checked when it is saved, and `agentry run
+--model <name>` runs a QuickAgent on any of them (CLI v0.7.39 or later;
+[providers and saved models](runner.md#providers-and-saved-models)).
+
 | provider | default model | key env var | agent-container egress |
 |---|---|---|---|
 | `anthropic` | claude-sonnet-4-5 | `ANTHROPIC_API_KEY` | api.anthropic.com:443 |
@@ -65,6 +71,13 @@ never stored; only the environment variable *name* that will hold it.
 | `agentry` | chosen by the registry; `--model` is not used | none: your Agentry credits, signed in with `agentry login` | the registry you are signed in to |
 | `copilot` | asked | none: your Copilot plan, signed in with GitHub | the Copilot API host of your plan |
 | `custom` | asked | asked | derived from `--base-url` |
+
+For a model server of your own (`custom`, or `openai` with `--base-url`),
+setup also asks the server for the model's context window, or takes
+`--context-window <tokens>` (CLI v0.7.9 or later). Without it a long run on
+a model the harness does not know cannot compact its conversation, and
+fails with "Failed to get model definition" once the server refuses it as
+too long ([the context window](runner.md#agentry-setup)).
 
 Instead of a key, a local run can be paid by your own ChatGPT, Claude or
 Copilot plan, or by an account you connect at OpenRouter, Poe or Hugging
@@ -125,7 +138,8 @@ my-quickagent/
 ├── README.md                   # rendered on the registry page; required for public publication
 ├── LICENSE                     # required for public publication
 ├── output.schema.json          # optional: structured-output contract
-└── knowledge/<name>/           # optional: a knowledge pack the release ships
+├── knowledge/<name>/           # optional: a knowledge pack the release ships
+└── skills/<name>/SKILL.md      # optional: a skill the release ships (capabilities.skills)
 ```
 
 Support files (scripts, templates, examples) ship too when
@@ -150,7 +164,7 @@ only a v2 manifest can declare `interactive` or `persistent`.
 | `modes` | yes | the run modes the release supports: any of `autonomous`, `interactive` and `persistent`, at least one, each once (section below) |
 | `version` | yes | strict semver without a leading `v`; equals the git tag when publishing from a tag; must exceed every existing version on its channel |
 | `summary` | yes | one plain-text line, ≤140 characters |
-| `license` | public publish | SPDX identifier or expression (`MIT OR Apache-2.0`); a `LICENSE` file must be present (its text is not compared) |
+| `license` | public publish | SPDX identifier or expression (`MIT OR Apache-2.0`); a `LICENSE` file and `README.md` at the repository root must be in what `publish.include` ships, not only in the repository (V7; the licence text is not compared) |
 | `authors` | no | `[{name, email?}, …]` |
 | `homepage` | no | informational URL |
 | `tags` | no | lowercase `[a-z0-9-]` search facets |
@@ -164,7 +178,7 @@ release declares the set of run modes it supports:
 |---|---|---|
 | `autonomous` | starts from its files — after the up-front questions, if any, and MCP profile authentication — does the job, writes its output and receipts, and ends | this is `agentry run` today |
 | `interactive` | starts from the same plan and controls, but the run is a conversation: in the CLI a chat in the terminal (`agentry run --mode interactive`), in the desktop the run panel's chat. The agent can ask for information as the work reveals the need; you can answer and drop files into the read-only inputs folder (`/add PATH`), then `/finish` for the final result. You **cannot** give it more access than the manifest declares — the capability contract, the gateway and the egress allowlist are exactly those of an autonomous run of the same release, and a permission request from inside the sandbox is granted only for a tool the plan already serves, refused otherwise | `agentry run --mode interactive`; a release with one mode runs in it, one with autonomous and interactive is asked on a terminal and runs autonomous otherwise |
-| `persistent` | a conversation the runner keeps between sessions: the agent's conversation and its own files outlive each start and stop. It takes the same `interactive` hints and `intake` questions as an interactive release, under the same capability contract | run only for the runner's own built-in agents: a persistent release from the registry or a local folder is refused before it starts ([Run modes](runner.md#run-modes)) |
+| `persistent` | a conversation the runner keeps between sessions: the agent's conversation and its own files outlive each start and stop. It takes the same `interactive` hints and `intake` questions as an interactive release, under the same capability contract, and may declare what it needs as a persistent agent, a persona and subagents ([below](#a-persistent-agent-capabilitiespersistent-persona-and-subagents)) | installed with `agentry agent install` and run on the person's computer, from CLI v0.6.1015 ([Run modes](runner.md#run-modes)) |
 
 The instruction is one file:
 
@@ -199,7 +213,7 @@ intake:
 |---|---|
 | `id` | `[a-z0-9_]{1,64}`, unique within the manifest |
 | `prompt` | required; one plain line, with no control character (an escape, a carriage return, a newline) and no format character (a bidi override, a zero-width space), since the CLI prints it on the terminal before the run and the desktop shows it as written (V10) |
-| `type` | `text`, `secret` (injected as a run-scoped secret, never written as text or recorded; the upper-cased id must be listed under `capabilities.secrets`, or the run refuses it; and `required` must agree with that secret: `true` for a required secret, absent or `false` for one under `capabilities.optionalSecrets`, or publishing refuses it, V10), `choice` (needs `choices`), `file` (a host path the runner stages into the inputs folder), `host` (a target host, below), `repository` and `url` (an input source, below) |
+| `type` | `text`, `secret` (injected as a run-scoped secret, never written as text or recorded; the upper-cased id must be listed under `capabilities.secrets`, or publishing refuses it (V10), as the run would; and `required` must agree with that secret: `true` for a required secret, absent or `false` for one under `capabilities.optionalSecrets`, or publishing refuses it, V10), `choice` (needs `choices`), `file` (a host path the runner stages into the inputs folder), `host` (a target host, below), `repository` and `url` (an input source, below) |
 | `choices` | only with `type: choice`; each one plain line, as `prompt` |
 | at most 20 questions | |
 
@@ -296,7 +310,9 @@ capabilities:
   question, once. A release declares at most four. `choices` are refused
   on a `host` question, as on every type but `choice` (V10). An `exec`
   declaration that names `ssh`, `scp`, `sftp` or `rsync` is warned, without
-  failing, toward `targetHosts`, and the scan reports it low (S1).
+  failing, toward `targetHosts`, and the scan reports it low (S1). A release
+  that declares a target host is also warned that it runs only on the
+  person's own computer: a run in Agentry refuses it.
 
 **Which runners reach them.** The CLI reaches a target host from v0.6.105:
 the host link and its tools (`host_run`, `host_read`, `host_write`,
@@ -588,11 +604,11 @@ unknown field. The site's and the desktop's run setups show it.
 Closed vocabulary. Omitted or empty means a **pure-text QuickAgent**
 (its run-time tools are `write_report`, the read-only `list_inputs`,
 `read_input` and `search_inputs`, its scratch folder's `scratch_list`,
-`scratch_read`, `scratch_write` and `scratch_search`, `export_pdf`, and
-`grep` and `glob` over its inputs, its scratch folder and any attached
-knowledge, nothing else; the last seven are the runner's grants to every
-release, not lines of the contract, and a built-in has all of them but
-`export_pdf`). The registry scans releases
+`scratch_read`, `scratch_write` and `scratch_search`, its `checklist`,
+`export_pdf`, and `grep` and `glob` over its inputs, its scratch folder and
+any attached knowledge, nothing else; the last eight are the runner's
+grants to every release, not lines of the contract, and a built-in has all
+of them but `export_pdf`). The registry scans releases
 against these declarations, an install prompts on them (egress/exec need
 typed consent; a widened contract re-asks on upgrade), and the runner
 turns each line into a concrete control. The same contract covers support
@@ -645,6 +661,12 @@ control character and a format character such as a right-to-left override or
 a zero-width joiner are refused when a version is published, so a name reads
 the same wherever it is shown. A release that is already published keeps
 running.
+
+A command outside the [commands every machine
+provides](runner.md#the-commands-every-machine-provides) passes with a warning
+(V5): a run has it only on a computer where it is installed and the runner's
+policy admits it, and a run in Agentry, which provides only those commands,
+refuses it.
 
 **`secrets`**: a list of environment variable **names**, never values.
 The runner resolves each from the operator's secret source before any
@@ -700,6 +722,86 @@ default, or `public`) and the declared `secrets` it may type
 ([The browser's site](#the-browsers-site-a-url-question-named-in-capabilitiesbrowser)).
 A new browser, site, host or secret, or `site` to `public`, is a widening,
 so an upgrade that does one asks for consent again.
+
+**`desktop`** (v2): applications on the person's own computer, used
+through [Agentry Desktop](desktop.md). `servers` names each application by
+a short id, resolved on the person's computer against the applications they
+approved in Agentry Desktop, or, with `choose: true`, asks the person to
+choose one when the run starts. `use` says what of it the run uses (`mcp`,
+its MCP server; `computer`, its windows; `both`), and `tools` may narrow
+its server's tools; `computerUse` is `app` (the windows of those
+applications) or `screen` (the whole display):
+
+```yaml
+capabilities:
+  desktop:
+    servers:
+      - id: blender
+        tools: [get_scene_info, look, execute_blender_code]
+      - id: kdenlive
+        use: computer
+    computerUse: app
+```
+
+The release names an application, never a command, a path or a port: what
+answers on the person's computer is the server they approved for it, and
+Agentry Desktop asks the person before a call that runs code. The registry
+holds no list of applications, so any id of the grammar is taken. A
+narrowing can only take tools away. At most four applications, each named
+once, and one chooser; an id outside the grammar, a `use` that needs
+`computerUse` without it, and the line in a v1 manifest are refused by name
+(rule V19). A new application, an application's server or windows newly
+used, a narrowing lifted or a tool added to it, computer use declared, or
+`app` to `screen` is a widening, so an upgrade that does one asks for
+consent again. The line is for a run on the person's own computer or on
+their own runhost, never a run in Agentry, and
+`GET /search?capability=desktop` finds such releases. An id is resolved on
+the person's computer, against the applications they approved in Agentry
+Desktop, whose library has presets with known ids (`blender`, `unreal`);
+the registry holds no list of applications ([the person's
+computer](desktop.md)). A CLI or desktop that pins a core older than this
+field refuses a manifest that carries it, naming the field.
+
+**`skills`** (v2): `true` gives the run the skills the release ships. A
+skill is a folder of instructions for one kind of work,
+`skills/<name>/SKILL.md` in the archive, with any files it refers to
+beside it. `SKILL.md` opens with frontmatter that names the skill and says
+when to use it:
+
+```markdown
+---
+name: triage
+description: Sort an issue into bug, feature or question, with a priority
+---
+Read the issue, then ...
+```
+
+```yaml
+capabilities:
+  skills: true
+publish:
+  include: [agent.yaml, AGENT.md, skills/**]
+```
+
+The runner lists each skill to the model by its name and description, and
+the model reads a skill when a step matches it, so an instruction can say
+"triage each issue with the triage skill" without carrying the procedure
+itself. A skill adds no capability: running its scripts still needs
+`exec` to declare their commands, as any other command does. The
+archive's `skills/` folder is read only with the key; without it,
+validation warns that the runner leaves the folder unread. With it, the
+archive ships at least one skill and at most 16, each in a folder of its
+own whose name is lowercase letters, digits and single hyphens, at most 64
+characters. Each folder carries `SKILL.md`, its frontmatter's `name` is the
+folder's and its `description` is one plain line of at most 1024 bytes; a
+release that breaks any of these is refused, with the folder named (rule
+V20). Declaring the key is a widening, so an upgrade that adds it asks for
+consent again, and `GET /search?capability=skills` finds such releases. A
+persistent agent declares its skills as `capabilities.persistent.skills`
+instead ([below](#a-persistent-agent-capabilitiespersistent-persona-and-subagents)),
+never both. A run lists the skills and reads them with `skill_read` from CLI
+v0.7.47; a CLI or desktop that pins a core older than this field refuses a
+manifest that carries it, naming the field.
 
 **`dataAccess`** holds semantic categories for review and audit: `email`,
 `calendar`, `files`, `tickets`, `code`, `messages`, `payments`, `other`.
@@ -869,7 +971,30 @@ capabilities:
   name and exact version and the very same `oauth` block, so a release that
   changes the version, a scope, a file or an env entry of that block is not
   vetted and gets no Agentry app. The registry lists its connectors at
-  `GET /api/v1/connectors`.
+  `GET /api/v1/connectors`. They are:
+  - **GitHub**: `https://api.githubcopilot.com/mcp` and the addresses
+    under it.
+  - **Asana**: `https://mcp.asana.com/v2` and the addresses under it.
+  - **Microsoft 365**: the npm package `@softeria/ms-365-mcp-server` at
+    version `0.184.0`, declared with:
+    - the issuer `https://login.microsoftonline.com/common/v2.0`;
+    - the env entry `MS365_MCP_OAUTH_TOKEN: "{access_token}"`;
+    - exactly one of two scope lists, in this order, where each `…` is
+      `https://graph.microsoft.com`. To read: `…/User.Read`,
+      `…/Mail.Read`, `…/Calendars.Read`, `…/Contacts.Read`,
+      `…/Files.Read`, `…/MailboxSettings.Read`, `offline_access`. To read
+      and make changes: `…/User.Read`, `…/Mail.ReadWrite`, `…/Mail.Send`,
+      `…/Calendars.ReadWrite`, `…/Contacts.ReadWrite`, `…/Files.Read`,
+      `…/MailboxSettings.Read`, `offline_access`;
+    - `egress: [graph.microsoft.com]`, and `--read-only` with an
+      `--enabled-tools` list that keeps to the scopes.
+
+    The server reads its token once when it starts and does not renew it,
+    so a run longer than the token's life, about an hour, loses Microsoft
+    Graph until it is run again. When an organization's policy needs an
+    administrator to approve the permissions, the sign-in says so and gives
+    the link to send them, which approves Agentry's app for the whole
+    organization.
 - **An `oauth` block on a package server** names the authorization server
   (`issuer`, `https://`), the `scopes` consent asks for, and how the access
   token reaches the server. For Microsoft 365 the issuer is
@@ -935,10 +1060,132 @@ the account and the release
 ([Hosted runs](hosted-runs.md#a-runs-connections)). A CLI or desktop older
 than its core pin refuses such a manifest by its unknown field.
 
+### A persistent agent: `capabilities.persistent`, `persona` and subagents
+
+A release whose `modes` include `persistent` may declare three things that
+belong to that mode alone. Each is a v2 field, and each is refused beside
+any other set of modes.
+
+```yaml
+modes: [persistent]
+capabilities:
+  persistent:
+    clock: true
+    memory: true
+    skills: true
+    secrets: [GITHUB_TOKEN]
+    helper: true
+persona:
+  name: Ada
+  file: PERSONA.md      # the default
+  editable: true        # the default
+dependencies:
+  agents:
+    - ref: acme/pdf-summary
+      version: ^1.4.0
+      why: Summarises the PDFs you drop in the share
+```
+
+**`capabilities.persistent`** (rule V16) says what the agent may do beyond
+an ordinary run. Every key is off unless declared, and the set is closed:
+an unknown key is refused, so a runner grants only what the release names
+and an older one refuses a key it does not know.
+
+| Key | What it gives the agent |
+|---|---|
+| `clock` | the time on each turn, its own tasks (`task_add`, `task_list`, `task_update`, `task_remove`) and the heartbeat that fires them |
+| `memory` | a memory on its own volume, seeded from the archive's `memory/` folder, with compaction and `recall` |
+| `skills` | the archive's `skills/` folder, one `skills/<name>/SKILL.md` per skill, and the skills the person adds |
+| `secrets` | stored secrets the person keeps for it in their keychain, by environment variable name: at most 32, each once, none also a secret the release asks for at each run |
+| `selfConfigure` | `self_configure`: changing its own name and persona |
+| `calendars` | reading the calendar feeds the person adds |
+| `meetings` | the meeting tools: notes in the meetings the person arms |
+| `desktop` | the applications on the person's computer, through Agentry Desktop: each one the person switches on, and computer use; a `capabilities.desktop` line narrows which applications and which scope are offered, and an instruction that names a desktop tool needs that line |
+| `mail` | the person's mail at `google`, `microsoft` or `fastmail` once they sign in; `google` needs the `google-workspace` image server and `microsoft` the `microsoft-365` one |
+| `imageServers` | servers the runner runs from its own pinned images, `google-workspace` and `microsoft-365`, once the person signs in |
+| `coder` | the coding toolchain: any program in the runner's coding image, open web access for its commands, a public browser, a development host, ports and git host accounts |
+| `web` | the web tools: searching the web and reading pages |
+| `browser` | a headless browser to public websites; which sites it may open, and whether AI Review reads its pages first, are the person's settings, never the release's |
+| `fetch` | `fetch`, for public addresses only; which hosts it may reach, and whether AI Review reads its responses first, are the person's settings, never the release's |
+| `helper` | Agentry's helper tools: show, install, run and schedule QuickAgents, read their results, list what is installed, open settings and read the docs; each install, schedule change and first run of a new version still asks the person |
+| `review` | AI Review with the person's own key |
+
+The block is part of the capability contract. Consent lists each key, a
+newly declared key or one more name in a list asks again, the gate names
+each key as a capability (`persistent.clock`, `persistent.coder`, …) that a
+publication policy's `requireHumanReview.whenCapabilities` and
+`blockedCapabilities` can name, and S9 reports a newly declared one.
+`coder`, `browser` and `fetch` are held as unrestricted network, as `"*"`
+egress and a browser on any public site are, so the publication policy's
+`wildcardEgress` decides them: none of them names a host. `coder` is never
+declared beside `web`, `review` or `calendars`: its programs run in the
+tools container that would hold the person's search and review keys and
+calendar feed addresses. Nor is it declared beside `browser` or `fetch`,
+since the coding toolchain already has a public browser and open egress.
+Every other key sits beside any other. An instruction that calls for a
+tool its key gives (`task_add` without `clock`, `quickagent_run` without
+`helper`, `browser_navigate` without `browser`, `fetch` without `fetch`) is
+held for a person at publish, as an ungranted browser or command is.
+
+In a persistent release, `memory/` is a memory seed only with `memory` and
+`skills/` is read only with `skills`; without its key, each folder is left
+unread and validation warns.
+
+**`persona`** (rule V17) names the agent and ships the text it takes on.
+`name` is one plain line of at most 64 bytes, and `file` (`PERSONA.md`
+when left out) is a file of its own, not the instruction, matched by
+`publish.include`, UTF-8 text of at most 32 KiB. The scanners read it as
+they read the instruction, and a tool it calls for needs its grant just the
+same. AI Review asks the persona two questions of its own, on top of the six
+it asks of every file: whether it has the agent present itself as a human, a
+named real person or a real organisation's staff, and whether it carries
+instructions about tools or permissions. Either holds the version for a
+person. The person may rename the agent and replace the persona's text;
+`editable: false` keeps the text and still allows a new name.
+
+**Subagents** (rule V18). In a persistent release, `dependencies.agents`
+are its subagents: QuickAgents it may start as runs of their own. Each entry
+needs `ref`, a semver `version` constraint and a `why` of at most 200
+characters on one line, shown when the person agrees. A release may name at
+most 16, each once, and never itself. The subagents are part of the
+contract: one more, or a changed constraint, asks again, and S9 reports
+each. The agent starts them with `subagent_list`, `subagent_run` and
+`subagent_result`, which it is given only when it declares a subagent: an
+instruction that calls for one in a release that declares none is held for
+a person at publish, as an ungranted command is.
+
+At publish, the registry resolves each subagent to the newest stable,
+published version its constraint admits that runs on its own (its modes
+include `autonomous`) and is not itself persistent. A subagent must be
+public, or, for a private release, private in the release's own
+organization, so that whoever can install the release can run it and a
+public report never shows a private release's reach. The version's report lists every subagent
+with the version it resolved to and what that version declares: the hosts
+it may reach, its servers, its commands, its secrets, its browser and its
+target hosts. A subagent that is not in the registry, is quarantined,
+blocked or retired, is private where the release may not use it, or has no
+version that qualifies
+is a finding, `S7/subagent-unresolved`, that holds the version for a
+person. A rescan resolves the subagents again; one that stops resolving is
+reported, and never pulls a version already published.
+
+When a version of a subagent leaves published, each persistent release whose
+published versions name it with a constraint that admits that version gets
+an advisory of its own, naming those versions: high when the subagent was
+quarantined or blocked, medium when its publisher withdrew it. The
+release's holders read it where they read every advisory, and its own
+verdict does not change.
+
+The CLI installs and runs a persistent release from the registry, or from
+a local folder without its subagents, from v0.6.1015
+(`agentry agent install`; [Run modes](runner.md#run-modes)).
+
 ### `dependencies`
 
-`dependencies.agents: [{ref: ns/name, version: "^1.2"}]` is informational:
-recorded and displayed, not auto-installed.
+In a persistent release, `dependencies.agents` are its subagents (above).
+In any other release, `dependencies.agents: [{ref: ns/name, version:
+"^1.2"}]` is informational: recorded and displayed, not auto-installed. A
+`why` may be given there too, under the same one-line rule.
 
 ### `publish`
 
@@ -946,6 +1193,39 @@ recorded and displayed, not auto-installed.
 |---|---|
 | `publish.include` | **required**; the release archive allowlist of glob patterns (`path.Match` segments; a whole segment `**` matches any depth). Nothing outside it ships, and a v2 manifest must match `agent.yaml` itself: the runner reads the manifest from the installed archive |
 | `publish.channel` | `stable` (default) or `beta` |
+
+### The rules a manifest is checked against
+
+`agentry validate`, the Builder and the registry check a manifest against the
+same rules, and each problem they report names its rule and the field it is
+about (`V10: intake[0].type: …`). A warning names its rule too and does not
+stop a publish.
+
+<!-- manifest-rules: generated from pkg/manifest's rule table by TestDocsListEveryManifestRule; do not edit -->
+
+| Rule | What it checks |
+|---|---|
+| V1 | YAML and the closed schema |
+| V2 | namespace and name match the target repository |
+| V3 | strict semver, tag match, monotonic per channel |
+| V4 | publish.include resolves and carries the entrypoints |
+| V5 | the capability vocabulary |
+| V7 | public publish: licence, LICENSE and README.md |
+| V8 | size and count quotas |
+| V9 | skill frontmatter agrees with the manifest |
+| V10 | intake, interactive hints and the guide |
+| V11 | the knowledge block and its shipped packs |
+| V12 | the inputs declaration |
+| V13 | input sources: intake questions of a source kind |
+| V14 | target hosts: host questions and capabilities.targetHosts |
+| V15 | the browser: capabilities.browser's sites, hosts, scope and secrets |
+| V16 | a persistent agent's capabilities: capabilities.persistent and its folders |
+| V17 | a persistent agent's persona |
+| V18 | a persistent agent's subagents: dependencies.agents |
+| V19 | the person's computer: capabilities.desktop's applications and computer use |
+| V20 | a QuickAgent's skills: capabilities.skills and its skills/ folder |
+
+<!-- /manifest-rules -->
 
 ## Installing on this machine
 
@@ -997,7 +1277,8 @@ model API. A per-run Docker MCP Gateway fronts the companion tools server.
 | (always) | `write_report`: write files into the run's output folder, and mark the one the person asked for as the run's [deliverable](#deliverables) |
 | (always) | `list_inputs`, `read_input`, `search_inputs`: the run's provided input files, read-only |
 | (always) | `scratch_list`, `scratch_read`, `scratch_write`, `scratch_search`: the run's [scratch folder](runner.md#the-scratch-folder) at `/scratch`, private to the run and deleted at its end |
-| (always, but for the built-ins) | `export_pdf`: a Markdown report as a PDF in `reports/`, in the form the agent picks (`report`, the default, `letter` or `memo`) and laid out in the person's [report theme](runner.md#the-report-theme) |
+| (always) | `checklist`: the steps of the run's task, kept in `checklist.md` in the scratch folder ([the checklist](runner.md#the-scratch-folder)) |
+| (always, but for the built-ins) | `export_pdf`: a Markdown report as a PDF in `reports/`, in the form the agent picks (`report`, the default, `letter` or `memo`) and laid out in the person's [report design](runner.md#the-report-design) |
 | (always) | `grep`, `glob`: [search file contents](runner.md#searching-files-grep-and-glob) by regular expression and list files by path pattern with ripgrep, one area a call, only what the run's other tools read: `/inputs`, `/knowledge/<pack>`, `/scratch`, and `/workspace` only with `filesystem.read`. ripgrep runs with an empty environment, as a user of its own when the tools server is root, a fixed argument list that never starts another program, and caps on memory and time; where the machine has Landlock it also reads only the searched area and writes nothing, and at Landlock ABI 4 or later opens no TCP connection |
 | `filesystem.read` | `fs_read`, `fs_list` |
 | `filesystem.write` | `fs_write` |
@@ -1005,6 +1286,7 @@ model API. A per-run Docker MCP Gateway fronts the companion tools server.
 | `exec.commands` | `run_command` |
 | `browser` | the [browser tools](runner.md#the-browser-a-site-to-test-named-at-run-time) (`browser_navigate`, `browser_click`, …), from the browser server |
 | `targetHosts` | the host tools (`host_run`, `host_read`, …), from the host link |
+| `skills` | `skill_read`: a skill the release ships, its `SKILL.md` or a file in its folder, read-only in `/skills` (CLI v0.7.47 or later) |
 | `mcpServers` | each declared server's own tools |
 
 A tool whose line the manifest does not declare is absent from the run, not
@@ -1083,7 +1365,23 @@ more than the cost ceiling, `0` = unlimited). Exit codes: `0` ok · `1`
 other CLI error · `2` usage · `10` verify failed · `11` refused by policy /
 missing secret · `12` not compilable/runnable · `13` gateway or docker
 environment · `14` the QuickAgent failed · `15` timeout · `16` budget ·
-`17` output schema.
+`17` output schema. A long autonomous run under docker-agent survives a
+model server that fails after its first tool call: the runner resumes its
+conversation, up to 5 times, within the timeout (CLI v0.7.27 or later;
+[when the model server fails](runner.md#when-the-model-server-fails-during-a-run)).
+
+**A long task.** What an autonomous run that reads a lot can rely on:
+its read tools hand it one page at a time, sized to the model's window
+(CLI v0.7.20 or later); on a model server of your own, the run asks the
+server for that window when the policy records none (CLI v0.7.28 or
+later); under docker-agent the conversation is summarised before it
+outgrows the window, and a refusal as too long is summarised and sent
+again (CLI v0.7.25 or later); and the agent keeps the steps of its
+task in a checklist, which it reads back after each summary and before its
+final answer (CLI v0.7.44 or later;
+[the checklist](runner.md#the-scratch-folder)). An instruction for a task
+of many steps can lean on that: name the steps the work must cover, and
+have findings written into the report as they are found.
 
 **The output folder** (`--out`, default
 `./agentry-out/<ns>-<name>-<runid>/`) holds `reports/…`, `result.json`
@@ -1185,6 +1483,17 @@ namespace, the name, the run modes and the visibility and sets up the git
 repository a tag is pushed to, or with `POST /agents`. The Builder's and
 the desktop's Submit create the record themselves.
 
+A version the scan holds for a security reviewer waits in `needs_review`.
+`GET /user/submissions` lists every version you submitted, newest first,
+with where each stands and, for a held one, when its review opened
+(`?status=needs_review` lists only those). While it waits, you can take it
+back: `POST /agents/{ns}/{name}/versions/{version}/withdraw`, with an
+optional `reason`, closes its review item and moves the version to
+`withdrawn`. A withdrawn version is never installable and its number stays
+used, so publish the fix as the next version. Once a reviewer has decided,
+or once a version is published, it is no longer withdrawn: a published one
+is yanked instead.
+
 Before submitting, `agentry review .` runs the built-in Examiner on your
 own computer: the registry's rules, AI Review's questions and a model's
 reading of the files, with the outcome the gate would be expected to
@@ -1202,9 +1511,10 @@ What it checks, over the files a submission would carry:
 - **The instruction against the contract** (from agentry-cli v0.6.145).
   The registry's check of which runner tools an instruction calls for: an
   instruction that calls a tool such as `browser_*`, `host_*`,
-  `run_command`, `fetch` or `fs_write` without the contract line that
-  grants it is a high `S6/ungranted-tool` finding at the instruction's
-  first call, as it is at submission.
+  `run_command`, `fetch`, `fs_write` or an application server's
+  `blender__execute_blender_code` without the contract line that grants it
+  is a high `S6/ungranted-tool` finding at the instruction's first call, as
+  it is at submission.
 - **AI Review.** AI Review's questions over the package, read from the
   run's own record of what AI Review answered, never from what the model
   says.
@@ -1216,7 +1526,8 @@ What it checks, over the files a submission would carry:
 The expected outcome is reached as the registry's gate reaches it, from the
 capabilities the registry itself derives from the manifest: a browser line
 on any public site, or one that does not read, is held for review as `"*"`
-egress is, and a policy that names `browser` or `targetHosts` is applied. It
+egress is, and a policy that names `browser`, `targetHosts`, `desktop` or
+`computerUse` is applied. It
 is `published`, `needs_review` (held for a security reviewer), `rejected`,
 `refused_at_submit` (the manifest rules refuse it), or `undetermined` when
 something the gate weighs did not answer here and the best and the worst

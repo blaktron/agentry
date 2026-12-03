@@ -91,7 +91,7 @@ func (s *Server) voiceProblem(w http.ResponseWriter, r *http.Request, err error,
 		writeProblem(w, r, http.StatusRequestEntityTooLarge, "voice-too-large", "Voice too large",
 			fmt.Sprintf("A Writing Voice is at most %d KiB.", voice.MaxBytes>>10))
 	case errors.As(err, &invalid):
-		writeProblem(w, r, http.StatusUnprocessableEntity, "voice-invalid", "Not a Writing Voice", sentence(invalid.Reason)+".")
+		writeProblem(w, r, http.StatusUnprocessableEntity, "voice-invalid", "Not a Writing Voice", sentence(invalid.Reason))
 	case errors.Is(err, voice.ErrNoPrevious):
 		writeProblem(w, r, http.StatusConflict, "voice-no-previous", "No previous version",
 			"There is no previous version of this voice to restore.")
@@ -254,14 +254,17 @@ func (s *Server) RestoreVoice(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	st, err := s.voice.RestoreAdmitted(r.Context(), user, review, ticket)
-	release(err == nil)
+	st, reviewed, err := s.voice.RestoreAdmitted(r.Context(), user, review, ticket)
+	// An admission stands only for a review that was queued: a restore
+	// admitted for review that swapped at once instead (the question set
+	// moved back between the look and the restore) voids it.
+	release(err == nil && reviewed)
 	if err != nil {
 		s.voiceProblem(w, r, err, "restore voice")
 		return
 	}
 	status := http.StatusOK
-	if review {
+	if reviewed {
 		status = http.StatusAccepted
 	}
 	s.writeVoice(w, r, status, st)

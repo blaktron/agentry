@@ -379,6 +379,18 @@ type OrgInvitation struct {
 	AcceptedBy  *uuid.UUID `json:"accepted_by"`
 }
 
+type OrgReportDesign struct {
+	ID               uuid.UUID `json:"id"`
+	OrgID            uuid.UUID `json:"org_id"`
+	Document         []byte    `json:"document"`
+	Logo             []byte    `json:"logo"`
+	CoverImage       []byte    `json:"cover_image"`
+	CoverImageFormat *string   `json:"cover_image_format"`
+	CustomCover      []byte    `json:"custom_cover"`
+	CreatedAt        time.Time `json:"created_at"`
+	UpdatedAt        time.Time `json:"updated_at"`
+}
+
 type Pat struct {
 	ID          uuid.UUID  `json:"id"`
 	UserID      uuid.UUID  `json:"user_id"`
@@ -503,6 +515,13 @@ type SigningKey struct {
 	RetiredAt    *time.Time `json:"retired_at"`
 }
 
+type SigningKeyHandover struct {
+	FromKeyID    string    `json:"from_key_id"`
+	ToKeyID      string    `json:"to_key_id"`
+	DsseEnvelope []byte    `json:"dsse_envelope"`
+	CreatedAt    time.Time `json:"created_at"`
+}
+
 type Star struct {
 	UserID    uuid.UUID `json:"user_id"`
 	AgentID   uuid.UUID `json:"agent_id"`
@@ -560,13 +579,21 @@ type UserNotificationSetting struct {
 	EmailBilling          bool      `json:"email_billing"`
 	EmailSchedules        bool      `json:"email_schedules"`
 	EmailBugReports       bool      `json:"email_bug_reports"`
+	EmailRunFailures      bool      `json:"email_run_failures"`
+	EmailRunFinished      bool      `json:"email_run_finished"`
 }
 
-type UserReportSetting struct {
-	UserID    uuid.UUID `json:"user_id"`
-	UpdatedAt time.Time `json:"updated_at"`
-	Design    []byte    `json:"design"`
-	Logo      []byte    `json:"logo"`
+type UserReportDesign struct {
+	ID               uuid.UUID `json:"id"`
+	UserID           uuid.UUID `json:"user_id"`
+	Document         []byte    `json:"document"`
+	Logo             []byte    `json:"logo"`
+	CoverImage       []byte    `json:"cover_image"`
+	CoverImageFormat *string   `json:"cover_image_format"`
+	CustomCover      []byte    `json:"custom_cover"`
+	IsDefault        bool      `json:"is_default"`
+	CreatedAt        time.Time `json:"created_at"`
+	UpdatedAt        time.Time `json:"updated_at"`
 }
 
 type UserSshKey struct {

@@ -4,7 +4,9 @@ The complete operator reference for running QuickAgents: every command,
 flag, file, and enforcement mechanism. The [QuickAgents](quickagents.md)
 page explains the package format; this page is the runtime side, and
 [Hosted runs](hosted-runs.md) is the same runner driven on a deployment's
-own machine, with caps and credits, instead of yours.
+own machine, with caps and credits, instead of yours, and
+[Remote runhosts](remote-runhosts.md) the same runner on a server of your own,
+driven from this computer over SSH.
 
 ## Commands
 
@@ -31,6 +33,9 @@ Prepares a machine for QuickAgent runs — re-runnable, idempotent:
    and name the key `OPENAI_API_KEY`: the provider name and the variable
    name are passed to the harness as given (see the
    [provider table](quickagents.md#machine-setup-agentry-setup)).
+   Setup makes one provider and one saved model, and that model is the
+   default; `agentry providers` and `agentry models` add more, up to 10
+   ([providers and saved models](#providers-and-saved-models)).
    **A model server on this computer** (Ollama, LM Studio, llama.cpp,
    vLLM) is named as you reach it, `http://localhost:<port>/v1` or the
    computer's own name (CLI v0.6.206 or later). The run's egress proxy
@@ -46,6 +51,39 @@ Prepares a machine for QuickAgent runs — re-runnable, idempotent:
    endpoint's host … does not resolve: check the endpoint's address in
    the model settings". A Tailscale name has no `.local` form, so use the
    short name or the full tailnet name.
+   **The model's context window** (CLI v0.7.9 or later): for a model
+   server of your own (`custom`, or `openai` with `--base-url`), setup asks
+   the server how large the chosen model's context window is, reading vLLM's
+   `/v1/models` (`max_model_len`), LM Studio's `/api/v0/models/<id>` (the
+   loaded window, else the largest), llama.cpp's `/props` (`n_ctx`), and
+   Ollama's `/api/ps` (the running model's window) or the `num_ctx` of
+   `/api/show`. A terminal setup offers what it found as the answer's
+   default; under `--yes` it is taken as it is; `--context-window <tokens>`
+   sets it outright. It is written as `model.contextWindow` (a saved
+   model's `contextWindow` in a version 2 policy). The harness
+   compacts a run's conversation as it nears that window; without it, a
+   model the harness cannot look up is never compacted, and a long run
+   fails with `Error: Failed to get model definition` once the server
+   refuses the conversation as too long. Give the window the server runs
+   the model with, not the model's largest: Ollama and llama.cpp load a
+   model with a smaller window than it was trained for unless you set one
+   (`num_ctx`, `--ctx-size`), and setup never reads the trained window.
+   When setup cannot find it, it says so; `agentry doctor` repeats the
+   warning (`model:context`) until the window is set. The window also
+   sizes the pages a run reads (CLI v0.7.20 or later;
+   [pages](#one-tool-result-at-a-time-pages)).
+   **A run asks too** (CLI v0.7.28 or later): `agentry run`, and a
+   runhost's job, on a model server of your own whose policy records no
+   window asks the server the same questions before it compiles the run,
+   within 30 seconds, sending the key only as a bearer and only when the
+   run has one. It prints the window and the address that reported it (or
+   that it found none), uses it for that run only, and leaves
+   `policy.yaml` as it is. The run plan, and so the run's
+   `receipts/run-plan.json`, records it as `harness.contextWindow`
+   (`tokens`, and `source`: that address, or `policy` for a window the
+   policy records). A server that reports another window next time gets a
+   plan compiled for it. Recording the window with setup saves the question
+   and covers a server that does not answer it.
    A provider can also be paid by **your own plan or account** instead of a
    key: `--api-key-kind chatgpt-plan` (provider `openai`),
    `--api-key-kind claude-signin` (`anthropic`), `--provider copilot` with
@@ -58,7 +96,14 @@ Prepares a machine for QuickAgent runs — re-runnable, idempotent:
 2. Stands up the **docker-mcp-gateway plane**: verifies the
    [container engine](#container-engines), pulls the pinned gateway and harness images, and builds the
    local runner image from the CLI's embedded, stdlib-only build context
-   (`--skip-images` configures policy only).
+   (`--skip-images` configures policy only). The harness image is the one
+   runs on this model use: docker-agent's, a model sign-in's, or none when
+   the policy chooses [the Agentry harness](#the-agentry-harness), which is part
+   of the runner image.
+
+Setup's summary ends with the harness runs use (`harness: docker-agent`, and
+`harness` in `--json`; CLI v0.7.57 or later), and re-running it keeps the
+[container harness](#choosing-the-container-harness) the policy chose.
 
 `agentry run` performs the same steps lazily on first use, so setup is a
 convenience, not a gate. Note: setup rewrites `policy.yaml` as generated
@@ -73,7 +118,11 @@ source, the [container engine](#container-engines) (its `docker` line is the
 receipt's `engine` line, or why a run on that engine would be refused), the
 pinned gateway/harness/runner images (and the
 node/python runtime images when the agent declares MCP servers of that
-ecosystem), and the registry's `/healthz`. With a ref or `--local DIR` it
+ecosystem), and the registry's `/healthz`. Its `harness` line (CLI v0.7.57
+or later) names the harness a run takes when it names none: the [container
+harness](#choosing-the-container-harness) the policy chooses, or the vendor's for a model
+paid by a model sign-in. With the Agentry harness chosen it asks for no
+harness image, and it fails a model that harness does not reach. With a ref or `--local DIR` it
 also checks that QuickAgent: resolution, the verified install (a warning
 until the first `run --prepare`), the declared MCP servers' store, the
 compiled plan, the MCP profile, the registry's vulnerability verdict on each
@@ -86,6 +135,11 @@ checks a host-run harness needs: that its executable resolves (on `PATH`
 or at `harness.<name>.path`), which release is installed and whether that
 is the one the adapter was written against, and whether the endpoint
 `harness.<name>.baseUrl` names is one `model.proxyAllow` permits.
+For a model server of your own with no `model.contextWindow`, the
+`model:context` line warns that a long run cannot compact (CLI v0.7.9 or
+later; [`agentry setup`](#agentry-setup)). From CLI v0.7.28 a run asks
+the server for the window itself; the warning stays, because a server
+that does not report it leaves the run without one.
 
 ### `agentry run <ns/name[@range]>`
 
@@ -99,7 +153,7 @@ One QuickAgent, one job, one container tree, then gone.
 | `--file PATH` | provide a file or directory to the run, read-only under `/inputs` (repeatable; basename-rooted; duplicate basenames refused); it is checked for malware and turned into text before the agent starts ([running with files](#running-with-files)) |
 | `--knowledge DIR` | attach a knowledge pack read-only at `/knowledge/<name>`, searched with the knowledge tools (repeatable; [below](#knowledge-packs)) |
 | `--voice` / `--no-voice` | attach the [Writing Voice](#a-writing-voice) kept on this computer to this run, or leave it off; with neither, the voice's own flag decides (`agentry voice attach on\|off`) |
-| `--report-theme NAME` | the [report theme](#the-report-theme) this run's PDFs take, for this run alone: `plain`, `formal`, `brief`, `technical` or `letter` (default: the signed-in account's, else `report.theme` in the CLI's config, else `plain`); any other name refuses the run (exit 2) |
+| `--report-theme NAME` | the [report design](#the-report-design) this run's PDFs take, for this run alone: `plain`, `formal`, `brief`, `technical` or `letter` (default: the signed-in account's, else `report.theme` in the CLI's config, else `plain`); any other name refuses the run (exit 2) |
 | `--voice-file FILE` | attach the `VOICE.md` in FILE instead of the one kept here: a regular file, never through a link, at most 32 KiB (for a driver such as a sandbox host) |
 | `--out DIR` | output folder (default `./agentry-out/<ns>-<name>-<runid>/`) |
 | `--deliver-to DIR` | copy the run's [deliverables](#deliverables), the files it was for, to `DIR/<QuickAgent>/<date time> <title>/` once it succeeds (default: `deliver.folder` in the CLI's config, else nowhere; needs agentry-cli v0.6.138 or later) |
@@ -109,10 +163,12 @@ One QuickAgent, one job, one container tree, then gone.
 | `--keep-profile true\|false` | this run's MCP-profile completion choice (default: the profile's own setting, else policy) |
 | `--reconfigure-profile` | re-run guided profile setup over an existing profile |
 | `--timeout N` / `--max-turns N` / `--max-cost USD` | override the policy budgets (exit 15 / 16 on breach; cost is the harness's running total, `0` = unlimited; `--max-cost` is refused, exit 2, for a run paid by a [model sign-in](#tokens-not-dollars), which records tokens and no dollars) |
-| `--adapter NAME` / `--list-adapters` | harness adapter (default `docker-agent`, or the image adapter a [model sign-in](#model-sign-ins) names: `codex-image`, `claude-image` or `copilot-image`; `claude` and `codex` drive your own installation of those CLIs, see below) |
+| `--model NAME` | run on this [saved model](#providers-and-saved-models), by its name or id (default: the default saved model); its provider's credential pays, and the harness follows that credential unless `--adapter` names one; a name this computer does not have, or one whose key or sign-in is not here, is refused (exit 11), never run on the default. With `--on`, its credential alone travels with the run (CLI v0.7.39 or later) |
+| `--adapter NAME` / `--list-adapters` | harness adapter for this run (default: the [container harness](#choosing-the-container-harness) the policy chooses, `docker-agent` unless you chose `agentry-harness`, or the image adapter a [model sign-in](#model-sign-ins) names: `codex-image`, `claude-image` or `copilot-image`; `claude` and `codex` drive your own installation of those CLIs, see below) |
 | `--local DIR` | run an unpublished QuickAgent tree (unsigned by definition: requires `--allow-unsigned`) |
 | `--allow-unsigned` | run a release the registry has no attestation for; a *mismatched* attestation always refuses |
 | `--allow-vulnerable-mcp` | run even though the registry's gate rates an advisory of a declared MCP server version high or critical (the receipt records the override) |
+| `--allow-screen` | let a QuickAgent whose computer use asks for the whole screen (`capabilities.desktop.computerUse: screen`) see and use it for this run, where the policy's `desktop.allowScreen` does not; the receipt records what allowed it ([the person's computer](#the-persons-computer-capabilitiesdesktop); CLI v0.7.30 or later) |
 | `--pin sha256:…` | require the resolved archive digest to equal this value |
 | `--prepare` | verify, compile, install images, run guided profile setup — then stop |
 | `--dry-run` | print the compiled run plan; touches no docker, never prompts |
@@ -162,7 +218,9 @@ and the CLI opens a chat in the terminal. Type to talk, `/add PATH` to
 drop a file or directory into the read-only inputs folder, `/caps` to
 print the enforced contract, `/finish` to end the session with the
 agent's final result (validated against `output.schema.json` like an
-autonomous result), `/quit` to abandon it, `/help`. The release's
+autonomous result), `/quit` to abandon it, `/help`. A message you send
+while the agent is still answering is handled as
+[a message during a turn](#a-message-during-a-turn). The release's
 `interactive.opening` line starts the conversation when no task text was
 given. A permission request from inside the sandbox is granted only for
 a tool the plan's gateway already serves, and refused for anything else
@@ -180,13 +238,41 @@ through the session protocol below.
 A **persistent** release (`modes: [persistent]`) is a conversation the
 runner keeps between sessions rather than one that ends: the agent's
 conversation and its own files outlive each start and stop. The runner
-runs this mode only for its own built-in agents, so a persistent release
-from the registry or a local folder is refused before anything starts: a
-CLI that knows the mode says "a persistent release runs only as a
-built-in in this version", and an earlier one refuses the manifest as
-declaring an unknown mode. A CLI that knows the mode runs a release that
-declares `persistent` beside another mode in that other mode, as
-`--mode` chooses.
+runs this mode as a persistent agent, started with `agentry agent start`
+([`agentry agent`](#agentry-agent)): for the agents built into Agentry,
+and, from CLI v0.6.1015, for a persistent release installed from the
+registry or from a folder with `agentry agent install`. `agentry run`
+refuses a persistent release that has no other mode and says to install it
+as an agent, and a CLI before v0.6.1015 refuses the manifest as declaring
+an unknown mode. A release that declares `persistent` beside another mode
+runs in that other mode under `agentry run`, as `--mode` chooses.
+
+#### A message during a turn
+
+CLI v0.7.56 or later. A turn runs from your message to the agent's answer,
+and the agent may make many tool calls in between. What happens to a message
+you send before the answer depends on the harness the session runs on:
+
+- **A harness that takes a message during a turn** (today
+  [`agentry-harness`](#the-agentry-harness)) adds it to the conversation after the results
+  of the tool calls it is running, or at the point where the model would
+  otherwise have ended its answer, and the turn goes on with it. The chat shows the line as "You, during the turn". The
+  session records a `steer` event with your text and a `steered` event where
+  the message joined the conversation, in `events.ndjson`, and the transcript
+  shows the message under "User, during the turn".
+- **Any other harness**, the default `docker-agent` and the model sign-in
+  adapters included, takes a message only between turns. The chat keeps what
+  you typed in the input line and says the agent is still answering; send it
+  when the turn ends. Before v0.7.56 the line was dropped.
+
+A persistent agent's chat (`agentry agent chat`) takes a message only
+between turns on every harness.
+
+A message sent this way counts as one of the session's user messages, so the
+policy's cap on them holds: one over the cap is refused and the turn in
+flight goes on. A file added during a turn (`/add`) is announced to the agent
+in that turn on a harness that takes a message, and ahead of the next turn on
+any other.
 
 #### Driving a session from a program
 
@@ -200,14 +286,25 @@ agentry run ns/name --mode interactive --session-protocol \
 ```
 
 - **Commands** arrive on stdin, one JSON object a line:
-  `{"send":{"text":"…"}}` sends a message, `{"add":{"path":"…"}}` adds a
-  file, and `{"end":{"finish":true}}` asks the agent for its final result
-  and ends (`false` ends without one). End of input is an end without a
-  result. The task comes only from `--input`, since stdin is the command
-  stream.
+  `{"send":{"text":"…"}}` sends a message, `{"steer":{"text":"…"}}` sends
+  one into the turn in flight (CLI v0.7.56 or later),
+  `{"add":{"path":"…"}}` adds a file, and `{"end":{"finish":true}}` asks the
+  agent for its final result and ends (`false` ends without one). End of
+  input is an end without a result. The task comes only from `--input`,
+  since stdin is the command stream.
 - **One turn at a time.** A `send` is refused from a `user_turn` event to
   the event that closes the turn, the task's own turn included when there
   is one.
+- **A message during a turn.** A `steer` is taken only while a turn is in
+  flight, on a harness that takes
+  [a message during a turn](#a-message-during-a-turn). The session answers
+  it with a `steer` event carrying the text, and a `steered` event follows
+  where the message joined the conversation; the turn still ends in its one
+  `assistant_turn`. With no turn in flight the steer is refused `no_turn`,
+  and the driver sends the text as a turn. On a harness that takes a message
+  only between turns it is refused `cannot_steer`, and for any other reason,
+  the cap on user messages for one, `steer_refused`. A CLI older than
+  v0.7.56 refuses it `unknown_command`.
 - **Files.** An `add` must name a regular file directly in
   `--session-inputs DIR`, where the driver stages it; a relative path is
   taken there, and a path that resolves into a subdirectory or out of the
@@ -221,7 +318,8 @@ agentry run ns/name --mode interactive --session-protocol \
   so no process the CLI starts can write to it.
 - **Refusals.** A command the protocol will not take is answered on
   descriptor 3 by an `error` event carrying `refused`: `malformed`,
-  `unknown_command`, `busy` or `input_refused`. A refusal never ends the
+  `unknown_command`, `busy`, `input_refused`, or for a steer `no_turn`,
+  `cannot_steer` or `steer_refused`. A refusal never ends the
   session and is not a session event, so the receipts do not hold it.
 - **stdout and stderr** are what they are for any run: the envelope under
   `--output-format json`, and the usage narration.
@@ -379,10 +477,13 @@ entry: `add <ref>` with `--once "YYYY-MM-DD HH:MM"`, `--daily HH:MM`,
 HH:MM`, in `--zone` (an IANA name; the machine's by default), ending
 `--until DATE` or after `--times N` runs, with the run's own flags (`--deliver-to DIR` and `--destination NAME`
 among them, kept with the schedule and passed to each run, with no destination
-meaning none) and a
+meaning none, and `--model NAME`, the [saved
+model](#providers-and-saved-models) every run of the schedule is on, kept by
+its id; without it each run takes the default as it is then) and a
 required `--out DIR` (`--local DIR`, with `--allow-unsigned`, schedules a
 folder held to its digest). `list`, `show`, `edit` (the name, a whole new
-repeat, `--out`, the limits, `--deliver-to`, `--destination`), `pause`, `resume`, `run` (Run now), `remove`
+repeat, `--out`, the limits, `--deliver-to`, `--destination`, `--model`, where
+`--model ""` goes back to the default), `pause`, `resume`, `run` (Run now), `remove`
 and `sync` (every entry rewritten from the store, any without a schedule
 removed) manage them. A schedule pins the exact
 version and digest it was made for, takes that version's consent when it is
@@ -391,14 +492,24 @@ could not reach what it needs from the system's own scheduler (the model
 key in the keychain, each declared secret in the MCP profile or the
 policy's `envFile`, Docker and the keychain answering a probe run there),
 and `add --check` reports the same gaps and keeps nothing (a version not
-yet installed is checked when `add` installs it). Each schedule is
+yet installed is checked when `add` installs it). A schedule whose saved
+model is gone, or whose key or sign-in is not here, is refused at each run by
+the model's name, and `show` says why (`modelRefusal` in `--json`). Each schedule is
 kept under `~/.agentry/runner/schedules/<id>/`, with one entry in the
 system's scheduler (a systemd user timer, a LaunchAgent, a Task Scheduler
 task) that runs `agentry schedule fire <id>`; no file and no entry holds a
 credential. On Linux with Docker Engine, `--signed-out` also runs a
 schedule while you are signed out, its keys sealed in an encrypted systemd
-credential (`check-signed-out` says whether this machine can, and whether
-your model setup's key would be refused then; `reseal` seals them again).
+credential: only the key of the schedule's own saved model is sealed
+(`check-signed-out` says whether this machine can, and whether that key
+would be refused then; `reseal` seals them again, and `edit --model` reseals
+them for the new model).
+`--in-unsafe-mode` records that the schedule's consents were given in Agentry
+Desktop's Unsafe Mode (it sets nothing by itself): while an organization's
+managed settings forbid Unsafe Mode on this computer, `add` with it is
+refused, its fires and `run` are refused (exit 11) and recorded, `edit` is
+refused, and `list` and `show` say it is held; it runs again once they stop
+(see [Managed settings](managed-settings.md)).
 A release that asks for a server is given it at `add`: `--intake
 id=[user@]host[:port]` and the `--host-*` flags, its host key accepted then
 and its sign-in kept in the keychain
@@ -419,6 +530,27 @@ newer version — can ever reference it. The version's
 [connections](#connections) go with the profile, each revoked at its vendor
 where the vendor offers that; `--keep-mcp` keeps them too. Embedded installs
 (claude-skill / mcp / agents-md exports) are separate state and untouched.
+
+### `agentry harness`
+
+CLI v0.7.57 or later. Shows the container harness runs use, and
+`agentry harness use docker-agent|agentry-harness` chooses it:
+
+```text
+$ agentry harness
+harness: docker-agent (Docker Agent), the default
+$ agentry harness use agentry-harness
+harness: agentry-harness (the harness built into the runner) (was docker-agent)
+```
+
+The choice is the policy's `containerHarness`, so it stays through an
+upgrade of the CLI and a re-run of `agentry setup`. `use docker-agent`
+removes the key, which is the default. Any other name is refused (exit 2)
+with the two names. `--json` prints `harness`, `default`, `choices`,
+`runsOn` (the harness a run on the default model takes, which is its
+vendor's when a model sign-in pays for it), `policyPath`, and after a change
+`previous`. [Choosing the container harness](#choosing-the-container-harness) says what
+follows the choice and how the two differ.
 
 ### `agentry profiles`
 
@@ -450,35 +582,45 @@ echo or from stdin; `client list` and `client remove <issuer>` manage them.
 
 ### `agentry agent`
 
-Starts, talks to and stops the **persistent agents**: built-in agents the
-runner keeps between conversations. Using them is explained in
+Installs, starts, talks to and stops the **persistent agents**: agents the
+runner keeps between conversations. Three are built into Agentry; a
+persistent release from the registry or from a folder on this computer
+installs beside them. Using them is explained in
 [Persistent agents](https://docs.secureagentry.net/agentry/persistent-agents/);
 the files, sockets and grants behind the commands are under
-[Persistent agents](#persistent-agents) below. An agent is named by its
-built-in's name: `main` (Agentry Helper, which runs only in Agentry Desktop),
-`assistant` and `coder`.
+[Persistent agents](#persistent-agents) below. Every `agentry agent` command
+takes a built-in's short name (`main`, Agentry Helper, which runs only in
+Agentry Desktop; `assistant`; `coder`) or a published agent's reference,
+`ns/name`. The name alone also works for a published agent when no other agent
+has it. Installing a published agent needs CLI v0.6.1015 or later.
 
 | Command | Does | `--json` |
 |---|---|---|
-| `list` | the agents with `running`, `stopped`, `disabled` or `desktop only`, who runs a running one, since when, and its segment | yes |
-| `show <name> [--transcript N]` | state, segment, usage, share folder, [roster](#the-roster), volumes and folder; `--transcript N` adds the last N transcript lines | yes |
-| `enable <name>`, `disable <name>` | allows or stops allowing a start; `disable` needs the agent stopped and keeps its conversation and files | no |
+| `install <ns/name[@version]>`, `install --local DIR` | installs a persistent release as an agent, or updates it ([below](#installing-updating-and-uninstalling-an-agent)) | yes |
+| `uninstall <ref> [--remove-data --confirm REF]` | removes an installed agent, keeping its conversation and files unless `--remove-data` | yes |
+| `list` | the agents with `running`, `stopped`, `disabled` or `desktop only`, who runs a running one, since when, its segment, and the saved model it runs on (MODEL) | yes |
+| `show <name> [--transcript N]` | state, segment, its saved model (`model:`: the one it names, the default it follows, or why its next turn would be refused), usage, share folder, [roster](#the-roster), volumes and folder; for a published agent also its version, source, persona, packs and subagents; `--transcript N` adds the last N transcript lines | yes |
+| `enable <name>`, `disable <name>` | allows or stops allowing a start; `disable` stops a running agent first, in whichever client runs it, and keeps its conversation and files (before CLI v0.7.19 it needed the agent stopped) | no |
 | `start <name> [--yes] [--policy FILE]` | agrees to what is given for the first time (`--yes`, else asked at a terminal), then starts the agent in the background and prints `supervisor.log` until its socket answers (at most 20 minutes) | yes: the status |
 | `stop <name>` | ends the segment and prints its envelope file | yes: `status`, `resultFile`, `error` |
 | `chat <name>` | the terminal chat, after the last 500 transcript lines; leaving it leaves the agent running | no |
 | `attach <name> --json` | `chat` for a program ([below](#attach-for-a-program)); refused without `--json` and on Windows | required |
 | `grant <name> <entry> on\|off [--yes]` | switches a roster entry; a running agent takes it at its next turn | yes: the roster |
-| `configure <name> …` | name, personality, share folder, servers, packs, ports, dev server; flags below | yes: the roster |
-| `reset <name> [--confirm NAME]` | puts a stopped agent back to its defaults; asks for the agent's name, or takes `--confirm` with no terminal | no |
+| `configure <name> …` | name, personality, saved model, share folder, servers, packs, ports, dev server; flags below | yes: the roster |
+| `connect <name> [address] [--again\|--remove]` | signs in to the agent's remote servers that sign in by OAuth, with your own connection, on a terminal; `--again` makes a working one again, `--remove` removes them ([a persistent agent's connections](#a-persistent-agents-connections); CLI v0.7.53 or later) | no |
+| `reset <name> [--confirm NAME]` | puts the agent back to its defaults, stopping a running one first; asks for the agent's name, or takes `--confirm` with no terminal | no |
 
 `start` needs the agent enabled, the container engine available and the
-operator policy resolved (`--policy` names another file, as for `run`).
+operator policy resolved (`--policy` names another file, as for `run`). An
+installed agent is enabled and left stopped by `install`.
 `--json` on `list` prints one object per agent (`agent`, `displayName`,
-`state`, and `holder` and `status` while it runs); on `show` it adds `config`,
+`state`, `model`, and `holder` and `status` while it runs); on `show` it adds `config`,
 `usage`, `volumes`, `stateDir`, `share`, `roster` and `transcript`.
 
 `reset` removes the agent's two volumes, its transcript, usage totals, share
-verdicts and installed servers, and every choice in `config.yaml` but whether
+verdicts and installed servers, the connections its servers signed in with
+(revoked at the vendor where the vendor offers it; CLI v0.7.53 or later), and
+every choice in `config.yaml` but whether
 the agent is enabled (its name, personality, servers, packs, switches,
 agreements, share folder, ports, dev server and run-on-start). It keeps the
 segments' receipts, every file in the share folder, model sign-ins and a dev
@@ -494,14 +636,16 @@ At least one flag. Several change together.
 |---|---|
 | `--name TEXT` | the name the agent goes by; empty clears it; at most 64 bytes, one printable line |
 | `--personality-file FILE` | the personality, UTF-8 text of at most 32 KiB |
+| `--model NAME` | the [saved model](#providers-and-saved-models) it runs on, by name or id, kept as its id; `default` follows the default. A running agent takes it at its next turn, with nothing new to agree to; with `--on`, one the runhost holds (CLI v0.7.39 or later) |
 | `--share DIR` | the share folder (made absolute, `~` expanded); empty returns to `~/agentry/<agent>share`; refused folders are listed under [the share folder](#the-share-folder-and-the-data-volume) |
 | `--run-on-start true\|false` | start the agent when Agentry Desktop starts |
 | `--add-server FILE` | one MCP server in a QuickAgent manifest's [server shape](#declared-mcp-servers), YAML of at most 64 KiB, unknown fields refused |
 | `--remove-server server:ID` | removes a server and its switch and agreement |
 | `--knowledge PACK`, `--no-knowledge PACK` | adds or removes a [knowledge pack](#knowledge-packs) kept on this computer |
 | `--allow-vulnerable-mcp` | adds a package server whose version the registry rates high or critical |
-| `--port NAME=NUMBER`, `--no-port NAME` | `coder` only: publishes or closes a [port](#published-ports) |
-| `--dev-host user@host[:port]` | `coder` only: saves the [dev server](#the-dev-server), readied at the terminal |
+| `--subagent ns/name`, `--no-subagent ns/name` | adds or takes away a [subagent](#subagents) of a published agent; the QuickAgent must be installed on this computer and run autonomously, and it runs at the version installed when it is added |
+| `--port NAME=NUMBER`, `--no-port NAME` | agents that declare `coder`: publishes or closes a [port](#published-ports) |
+| `--dev-host user@host[:port]` | agents that declare `coder`: saves the [dev server](#the-dev-server), readied at the terminal |
 | `--dev-key FILE` | with `--dev-host`: sign in with this private key (its path is kept in the keychain) |
 | `--dev-passphrase ENV`, `--dev-password ENV` | with `--dev-host`: the name of an environment variable that holds the value; a flag never takes the secret, and with none the CLI asks at a terminal |
 | `--no-dev-host` | removes the dev server and its agreement, and leaves its sign-in in the keychain |
@@ -516,8 +660,8 @@ terminal first.
 
 | Exit | Meaning |
 |---|---|
-| `2` usage | an unknown agent; any command but `list` and `show` on `main`; `start` on a disabled agent or one another process runs (the message names the holder); `stop`, `chat` or `attach` on an agent that is not running; `disable` or `reset` on a running one; `reset` with a name that does not match, or with no terminal and no `--confirm`; `configure` with no flag or with `--dev-host` beside `--no-dev-host`; a change the roster refuses (an unknown entry, a share folder on the refused list, a repeated port) |
-| `11` policy | the change or start needs agreement and none was given: `--json` without `--yes`, no terminal without `--yes`, or the answer was no; a dev server outside the policy's host lists; a package server version the registry rates high or critical |
+| `2` usage | an unknown agent; any command but `list` and `show` on `main`; `install` of a release that is not persistent, of a built-in's reference, or of an agent that is running; `uninstall` of a running agent or a built-in; `--remove-data` with a reference that does not match, or with no terminal and no `--confirm`; `--allow-unsigned` without `--local`; `start` on a disabled agent or one another process runs (the message names the holder); `stop`, `chat` or `attach` on an agent that is not running; `disable` or `reset` on a running one; `reset` with a name that does not match, or with no terminal and no `--confirm`; `configure` with no flag or with `--dev-host` beside `--no-dev-host`; a change the roster refuses (an unknown entry, a share folder on the refused list, a repeated port) |
+| `11` policy | a policy with `allowPersistentReleases: false` and an `install` of anything but a built-in; a release that declares filesystem access or a target host, which a persistent agent is never given; the change or start needs agreement and none was given: `--json` without `--yes`, no terminal without `--yes`, or the answer was no; a dev server outside the policy's host lists; a package server version the registry rates high or critical; a start, or `configure --model`, naming a saved model this computer (or, with `--on`, the runhost) does not have; a start on a saved model whose key or sign-in is not here |
 | `1` | the container engine is not available; the supervisor did not start |
 | `15` | the agent did not answer within 20 minutes of `start` |
 
@@ -541,8 +685,15 @@ commands a line on stdin (`send`, `end`) and the agent's events as JSON lines
 on descriptor 3, which the driver opens. A `send` while another chat's turn is
 in flight is refused as `busy`. `end`, or the end of input, detaches and leaves
 the agent running. It takes no files (`add` is refused; put them in the share
-folder). A reader on descriptor 3 that stops taking events is let go; the
-events are in the transcript. Needs CLI v0.6.157 or later.
+folder). From CLI v0.7.58 a `steer` joins a chat's turn in flight when the
+agent runs on the Agentry harness, as in a session: the agent answers it with
+a `steer` event, then `steered` where the message joined the conversation.
+It is refused `no_turn` when no chat's turn is in flight (send it as a turn),
+and `cannot_steer` when the turn in flight is the agent's own (a scheduled or
+messenger turn) or the harness takes a message only between turns, as Docker
+Agent does. An older CLI refuses every `steer` `cannot_steer`. A reader on
+descriptor 3 that stops taking events is let go; the events are in the
+transcript. Needs CLI v0.6.157 or later.
 
 ### `agentry install <ref>`
 
@@ -728,8 +879,9 @@ The CLI checks every draft in four steps:
       the package registries your runs install from (the policy's
       `mcpRegistries`). A version the registry does not publish, one with no
       program to start, or one whose `engines.node` or `requires_python`
-      excludes the runtime the runner uses (Node 24.21.0, Python 3.12.14) is
-      refused by the rules. A registry that does not answer is this
+      excludes every runtime the runner can use (Node 26.13.0; Python
+      3.15.2, or 3.14.10 for a server that does not accept 3.15) is refused
+      by the rules. A registry that does not answer is this
       machine's problem, not the draft's: the server is listed under "MCP
       servers not checked". The names and versions go to the package
       registry, from this machine, and nothing else does.
@@ -791,18 +943,156 @@ The CLI checks every draft in four steps:
 
 ## Persistent agents
 
-A persistent agent is a built-in agent whose release declares the run mode
-`persistent` ([Run modes](#run-modes)). Its conversation and its files outlive
-each start and stop; each start-to-stop is a **segment**, an interactive
-session with its own receipts and no idle, time, turn or cost cap. It always
-runs its harness in a container, on the model the operator policy names. The
-commands are under [`agentry agent`](#agentry-agent); the user's view is
+A persistent agent is an agent whose release declares the run mode
+`persistent` ([Run modes](#run-modes)): one of the three built into Agentry
+or a published release installed with `agentry agent install`. Its
+conversation and its files outlive each start and stop; each start-to-stop is
+a **segment**, an interactive session with its own receipts and no idle, time,
+turn or cost cap. It always runs its harness in a container, on the model the
+operator policy names. The commands are under [`agentry agent`](#agentry-agent);
+the user's view is
 [Persistent agents](https://docs.secureagentry.net/agentry/persistent-agents/).
+
+Every agent is held to the same plan. What it may do comes from its release's
+`capabilities.persistent` block alone, the built-ins' releases declaring theirs
+like any other ([What an agent may do](#what-an-agent-may-do)), and it runs
+under the runner policy and the consent the person gave.
+
+### Installing, updating and uninstalling an agent
+
+`agentry agent install <ns/name[@version]>` installs a persistent release from
+the registry, verified as `agentry install` verifies a release: its digest and
+its signature. Before anything is downloaded or asked, the CLI refuses a
+release that does not declare `persistent`, a built-in's reference (those are
+enabled, not installed), a release that declares filesystem access or a target
+host (a persistent agent's files are its share folder and its data volume, and
+a target host is named in a run's intake), and a release that names a server or
+a mail provider this CLI does not carry. It then shows the release's
+capability contract, which the person agrees to, with what is specific to a
+persistent agent: the persona it takes on, whether the person may rename it and
+replace its personality, the knowledge packs it ships and each subagent with
+the version it is pinned to. `--yes` agrees without asking. The agent is
+enabled and left stopped; `agentry agent start <ref>` starts it.
+
+`agentry agent install --local DIR --allow-unsigned` installs a folder on this
+computer. The folder is unsigned, so `--allow-unsigned` is required, and a
+folder installed this way runs none of the subagents it declares.
+
+**Previewing.** `agentry agent install <ns/name[@version]> --plan` resolves,
+downloads and verifies the release as an install does, then shows what the
+person would agree to and writes nothing: the contract and what it widens
+against the installed version, the persona of that version and whether its
+text is locked, the knowledge packs it ships, and each subagent with the
+version it would be pinned to, what that version reaches and its digest, or
+why it resolves to none. It previews an update too, naming the installed
+version and its pins. With `--json` it is the shape of `agentry install --plan --json` with an
+`agent` block. `--plan` needs CLI v0.7.8 or later.
+
+**Updating.** Installing a reference again moves the agent to the newest version,
+or to `@version`, asking again when the new version declares more than the one
+agreed to. Its conversation, its files and its share folder carry across. A
+running agent takes the new version at its next turn: it is laid down beside
+the version that runs, the install sends the supervisor a `change` with
+`release`, and the supervisor removes the other versions once a segment has
+started on the new one. Before CLI v0.7.19 the agent had to be stopped, and the
+plan refused a running agent. A plain `agentry install` of an installed agent's
+reference is refused and names this command.
+
+**Uninstalling.** `agentry agent uninstall <ref>` stops listing and starting the
+agent and removes its release, its installed servers and the agreement to it.
+Its conversation, its files and everything chosen for it stay, and installing
+it again takes them up. With `--remove-data` its volumes and its folder under
+the runner home go too: the command asks for the agent's reference, or takes
+`--confirm <ref>` where there is no terminal. The files in the share folder
+belong to the person and always stay. The agent must be stopped. A built-in is
+disabled, never uninstalled.
+
+**The policy.** The runner policy's `allowPersistentReleases: false` refuses
+`install` with [exit 11](#exit-codes-stage-and-reason) and refuses to start
+any published agent already installed, and leaves the built-ins running
+([The operator policy](#the-operator-policy-agentryrunnerpolicyyaml)).
+
+### What an agent may do
+
+An agent has only what its release's `capabilities.persistent` block declares.
+Every key is off unless declared, and the set is closed: a runner grants only
+the keys it knows, and an unknown key is refused. The keys and the rules that
+govern them are in the
+[manifest reference](quickagents.md#a-persistent-agent-capabilitiespersistent-persona-and-subagents).
+What the runner builds from them:
+
+| Key | The runner gives the agent |
+|---|---|
+| `clock` | the time at each turn, the task tools (`task_add`, `task_list`, `task_update`, `task_remove`) and the heartbeat that fires its tasks |
+| `memory` | `recall`, a search of its own earlier conversations, and a memory volume seeded from the release's `memory/` folder |
+| `skills` | the release's `skills/` folder and the skills the person adds |
+| `selfConfigure` | `self_configure`, which changes its name and personality and nothing else |
+| `helper` | the helper tools of [the app link](#the-app-link) |
+| `meetings` | the meeting tools of the app link |
+| `desktop` | the roster's entries for the applications on the person's computer and for computer use, each off until the person switches it on; a switched-on entry's [desktop link](#the-persons-computer-capabilitiesdesktop) is compiled into the agent's next segment |
+| `coder` | [the Coding agent's grant](#the-coding-agents-grant): programs, open egress, a browser, ports and a dev server |
+| `web`, `review`, `calendars`, `mail`, `imageServers`, `secrets` | the web tools, AI Review with the person's own key, the calendar feeds the person adds, the person's mail once they sign in, the runner's pinned image servers and the secrets the person keeps for it in their keychain |
+
+A key that is not declared gives the agent no tool for it, and the app link
+lists only the tools of the keys declared. An instruction that calls for a tool
+its key would give is held for a person when the release is published.
+
+**The persona.** A release with a `persona` names the agent and ships the text
+it takes on, in a file of its own. The person sees the name and whether the
+text is editable when installing. They may rename the agent, and replace the
+personality unless the release sets `editable: false`; both reach the agent,
+quoted, at its next turn ([The roster](#the-roster)).
+
+### Subagents
+
+A published agent whose release declares `dependencies.agents` has those
+QuickAgents as subagents. The tools are `subagent_list`, `subagent_run` and
+`subagent_result`; the agent is given them only when its roster names a
+subagent, and the app link lists nothing else for it.
+
+- **Pinned at install.** The CLI resolves each constraint to the newest
+  published version that runs on its own (its modes include `autonomous`) and
+  is not persistent. The agent keeps that version until it is updated. A
+  subagent that resolves to none is listed as unresolved and never runs.
+  Before each run the registry the agent came from is asked whether the
+  version may still run, so one quarantined or withdrawn since is refused.
+- **A run of its own.** `subagent_run` starts an ordinary autonomous run on
+  this computer, in a sandbox of its own, under that QuickAgent's contract and
+  the runner policy. It is never persistent, has no app link and starts no
+  subagents. The call returns a run id; `subagent_result` waits for the answer
+  (60 seconds by default, 10 minutes at most) and the agent can ask again.
+- **What it receives.** Only the task text (at most 32 KiB), the answers to the
+  subagent's intake questions and copies of the files the agent names from its
+  share and its own files, at most 256 MiB. It never receives the agent's
+  memory, secrets, skills or conversation.
+- **What returns.** The answer reaches the agent as another agent's words,
+  framed and cut at 64 KiB, so it cannot pass for the person or the runner.
+  The files the run made (at most 50 and 256 MiB) are copied into the agent's
+  data volume under `subagents/<run id>/`. Each run is a line of the segment's
+  `receipts/subagents.ndjson`, and its own receipts stay in its own folder.
+  `agentry agent show <ref>` lists the newest runs, and `--json` up to 50 as
+  `subagentRuns`, newest first: the subagent's exact version, who granted it,
+  when the run started and ended, how it ended and the run's own id (CLI v0.7.8
+  or later).
+- **Added by the person.** `agentry agent configure <ref> --subagent ns/name`
+  adds a QuickAgent installed on this computer that runs autonomously, at the
+  version installed then; `--no-subagent` takes it away. A release's own
+  subagents are removed by switching their entry off.
+- **Switches.** Each subagent is a roster entry (`subagent:<ns>/<name>`), on
+  from the start, with a second entry (`subagent:<ns>/<name>:ask`), off by
+  default, that asks the person before each run. The question names the task
+  and the files, and goes to the window attached to the agent (`chat` takes
+  `/yes` and `/no`). With none attached nothing is run. A subagent installed
+  from a local folder is never run.
+
+Subagents need CLI v0.7.1 or later.
 
 ### The agent folder
 
 `<runner home>/persistent/<name>/` (the runner home is `~/.agentry/runner`
-unless relocated):
+unless relocated). `<name>` is a built-in's name, and `ns.name` for a published
+agent, so two publishers' agents of one name never share a folder, a volume or
+a socket:
 
 | Path | Holds |
 |---|---|
@@ -813,6 +1103,7 @@ unless relocated):
 | `owner.lock`, `owner.json` | the owner lock and who holds it |
 | `share-verdicts.json` | the share's malware verdicts, kept between segments |
 | `profile/servers/` | the installed copies of the MCP servers the person added |
+| `release.yaml` | a published agent's install record: its reference, version, digest, source (`registry` or `local`), the registry it came from and its subagents as pinned |
 | `segments/<run>/` | one segment: its `receipts/` and its result envelope, which `agentry agent stop` names |
 
 `config.yaml` keeps `enabled`, `runOnStart`, `displayName`, `personality`,
@@ -828,14 +1119,36 @@ at a higher `version` than it knows, rather than drop what it does not.
 | `4` | a port | `ports` |
 
 The sockets are in `<runner home>/s/`, beside the runs': `agent-<name>.sock`
-and `agent-<name>-app.sock`, mode 0600 in a 0700 folder.
+and `agent-<name>-app.sock`, mode 0600 in a 0700 folder. A published agent's
+share folder defaults to `~/agentry/<ns.name>-share`.
 
 ### Segments
 
-A segment ends when the agent is stopped, when a change to its roster reaches
-its next turn (the next segment starts at once), when its owner quits, and
-when its harness ends by itself (the agent then stops). If the next segment
-after a change cannot start, the agent stops and the chat says why. A stopped
+A segment ends when the agent is stopped, when a change reaches its next turn
+(the next segment starts at once), when a client holds it for a set-up, when
+its owner quits, and when its harness ends by itself (the agent then stops).
+
+**What starts the next segment.** At each turn the supervisor compares what the
+running segment started with against what it would start now: the roster and
+each entry's signature (an image server's grants, the dev server's saved
+sign-in, a knowledge pack's or voice's digest), the installed release, and the
+digest of the parts of the runner's policy that shape a segment (the model,
+the harness, the malware check, the limits, the registries, the web search and
+AI Review keys), and the [saved model](#providers-and-saved-models) the agent
+names. Any difference starts the next segment before the turn. A saved model
+that cannot be used (gone, or its key or sign-in not here) fails that turn
+with one error naming it, and the running segment goes on as it was. A
+policy that cannot be read keeps the last one read. A harness change starts a
+new conversation that carries the last exchange, and a model change reopens
+the credits session.
+
+**A next segment that cannot start.** When the change only added (entries
+switched on, a new release taken), the supervisor switches the additions off
+again, records them in `config.yaml`'s `notApplied` with when and why, starts
+the agent again without them and tells the chat; the envelope's roster marks
+them `not-applied`, and switching one on again tries again. When the change
+took something away, nothing is put back: the agent stops, and the chat says
+why. Before CLI v0.7.19 any such failure stopped the agent. A stopped
 agent's volumes are kept; only [`reset`](#agentry-agent) removes them. Each
 segment's usage is added to `usage.json` when it ends.
 
@@ -894,7 +1207,7 @@ The harness's store is the volume `agentry-persistent-<name>-session`. Both
 volumes carry `agentry.persistent=<name>` and no run label, so neither a
 segment's teardown nor the sweep of a dead run removes them.
 
-**The checks.** For Agentry Helper and the Assistant, before each turn the
+**The checks.** For Agentry Helper, the Assistant and every published agent, before each turn the
 runner copies what is new or changed in the share (at most 2,000 files and
 512 MiB a check), runs the decode step's ClamAV check over the copies
 ([ClamAV, on every file](#clamav-on-every-file)) and records a verdict per
@@ -917,21 +1230,26 @@ A default share is made at the first start; a chosen one must exist.
 
 What an agent has is its roster: one value that the agreement, `show`, the
 desktop and the envelope all render. Entries, in order: folders, the Coding
-agent's grant, packs, servers.
+agent's grant, packs, servers, subagents.
 
 | Id | Kind | Default | Granted by |
 |---|---|---|---|
 | `share` | `files` | on, switchable | built-in |
 | `data` | `files` | on, `fixed` | built-in |
-| `commands`, `egress`, `browser` | `tools` | on (`coder` only) | built-in |
+| `commands`, `egress`, `browser` | `tools` | on (agents that declare `coder`) | built-in |
 | `devhost` | `host` | on when saved | you |
 | `port:<name>` | `port` | on when added | you |
 | `knowledge:<pack>` | `knowledge` | on when added | you |
 | `server:<id>` | `server` | on when added | you |
+| `subagent:<ns>/<name>` | `subagent` | on | the release, or you |
+| `subagent:<ns>/<name>:ask` | `subagent` | off | you |
 
 An entry's state is `on`, `off`, `pending` (switched since the running segment
-started; the next turn applies it) or `needs-sign-in` (an OAuth server, which
-cannot be switched on). Its **sentence** says what it gives the agent.
+started; the next turn applies it), `needs-sign-in` (a remote server that
+signs in by OAuth and has no working connection, whose reason names
+`agentry agent connect`; or a package server that signs in by OAuth, which
+a persistent agent is not given and which cannot be switched on), or, in a segment's envelope, `not-applied` (switched on,
+then off again because the next segment could not start with it). Its **sentence** says what it gives the agent.
 
 **Agreement.** Turning an entry on records its sentence in `consented`; an
 entry that is on and whose current sentence differs from the recorded one (a
@@ -941,7 +1259,13 @@ does every next segment. Turning an entry off and on again under the same
 sentence asks nothing. The agent has no tool that changes its roster.
 
 **A change** to a running agent goes through the owner socket's `change`, the
-supervisor alone writing `config.yaml`. Name and personality are not grants:
+supervisor alone writing `config.yaml`, and reaches the agent at its next
+turn. Every change the CLI and the desktop make can be made while the agent
+runs (CLI v0.7.19 or later): the roster, the servers, packs, skills, secrets,
+accounts, ports and dev server, the mail providers (`mailProvider`),
+Microsoft 365's client and signoff (`microsoftClient`, `microsoftSignoff`), a
+mail server's recorded sign-in (`signIn`, from the client holding the agent),
+calendar feeds, and a new release (`release`). Name and personality are not grants:
 they reach the agent, quoted, at its next turn. A package server is installed
 when a segment starts, so that start waits for the install, and its container
 sees its own store and never the share. Packs and servers are added with
@@ -962,16 +1286,20 @@ of:
 |---|---|
 | `{"attach":{}}` | every event of the segment from now on, as `{"event":…}`; a watcher that stops reading is let go |
 | `{"send":{"text":"…"}}` | one turn; the events carry the answer |
-| `{"status":{}}` | `{"status":…}`: `segment`, `run`, `adapter`, `model`, `resumed`, `busy`, `usage`, `pending` |
+| `{"status":{}}` | `{"status":…}`: `segment`, `run`, `adapter`, `model`, `resumed`, `busy`, `usage`, `pending`, and `held` and `notApplied` when they apply |
 | `{"roster":{}}` | `{"roster":[…]}`, with `pending` entries |
 | `{"change":{…}}` | the roster after the change, or a refusal |
 | `{"stop":{}}` | `{"stopped":{"status","resultFile","error"}}` |
 | `{"interrupt":{}}` | stops the turn in flight, the person's or one the agent runs on its own, and answers `{"interrupted":{"stopped":true}}` once it has ended, or `"stopped":false` when no turn was in flight (CLI v0.6.1004 or later) |
+| `{"hold":{"what":"…"}}` | ends the segment once no turn is in flight and answers `{"held":{}}`: the agent waits between turns while the client writes what a running server holds (Google Workspace's and Microsoft 365's sign-ins); `status` names `what` as `held`, and a `send` meanwhile waits (CLI v0.7.19 or later) |
+| `{"resume":{"done":true\|false}}` | ends the hold and answers `{"resumed":{}}`; the next segment starts from the config as it is, and the chats are told whether the set-up finished. The holding connection closing, the supervisor stopping, or 20 minutes passing also end it |
 
 A refusal is an `error` event with `refused` set to `malformed` (not exactly
 one command, or an empty `send`), `busy` (a turn is in flight), `ended` (the
 segment has ended), `change` (the change is invalid), `interrupt` (the harness did not stop
-the turn) or `consent` (the change
+the turn), `hold` (another client holds the agent, this connection holds it
+already or holds nothing to resume, or a `signIn` came from a connection that
+does not hold it) or `consent` (the change
 widens the roster; the reply also lists the sentences to agree to, and the
 command is sent again with `consent` set).
 
@@ -980,10 +1308,21 @@ reaches an agent whichever client owns it; ending a chat closes the connection
 and leaves the agent running. `stop` ends the segment without a final result,
 writes its envelope, closes both sockets and releases the lock.
 
+**An older supervisor.** A supervisor refuses a command or a change field it
+does not know as `malformed`, so a client newer than the detached supervisor
+that runs the agent hands it over: it asks the person, waits for the turn in
+flight to end (at most 10 minutes), stops the agent and starts it again on its
+own binary, which continues the conversation, then sends the change again. An
+agent that another client runs is left to that client, and the refusal names
+it (CLI v0.7.19 or later).
+
 ### The app link
 
-The app link is how an agent reaches the application that runs it. The
-Assistant and Agentry Helper have one; the Coding agent has none. It is the
+The app link is how an agent reaches the application that runs it. An agent
+has one when it declares a key that gives it a tool (`selfConfigure`, `clock`,
+`memory`, `helper` or `meetings`) or has a subagent, and its tool list holds
+the tools of those keys and no others. The Assistant and Agentry Helper have
+one; the Coding agent has none. It is the
 runner image's `agentry-applink` MCP server, started by the gateway with no
 network, the person's ids and one mount. It reaches a socket of the
 supervisor's own, apart from the owner socket, that takes one tool call per
@@ -991,19 +1330,60 @@ connection and nothing that changes the roster, sends a turn or stops the
 agent. At most four calls are answered at once; each call and answer is a line
 of `receipts/applink.log`, cut at 4 KiB.
 
-| Agent | Tools | Answered by |
+| Key | Tools | Answered by |
 |---|---|---|
-| Assistant | `self_configure` (`name`, `personality`) | the supervisor: saves the name and personality and nothing else; an unknown argument refuses the call |
-| Assistant | `task_add`, `task_list`, `task_update`, `task_remove` | the supervisor: keeps the agent's own tasks, which its heartbeat fires |
-| Assistant and Agentry Helper | `registry_search`, `quickagent_show`, `quickagent_install`, `quickagent_run`, `run_result`, `installed_list`, `schedule_add`, `schedule_list`, `schedule_pause`, `schedule_remove`, `settings_open`, `docs_read` | Agentry Desktop, each through the application's own operation and consent |
+| `selfConfigure` | `self_configure` (`name`, `personality`) | the supervisor: saves the name and personality and nothing else; an unknown argument refuses the call |
+| `clock` | `task_add`, `task_list`, `task_update`, `task_remove` | the supervisor: keeps the agent's own tasks, which its heartbeat fires |
+| `memory` | `recall` | the supervisor: searches the agent's own earlier conversations |
+| `helper` | `registry_search`, `quickagent_show`, `quickagent_install`, `quickagent_run`, `run_result`, `installed_list`, `schedule_add`, `schedule_list`, `schedule_pause`, `schedule_remove`, `settings_open`, `docs_read` | the client that runs the agent, each through its own operation and consent |
+| a subagent on the roster | `subagent_list`, `subagent_run`, `subagent_result` | the supervisor ([Subagents](#subagents)) |
+| the Assistant's own publisher part (no key) | `quickagent_mine`, `quickagent_versions`, `quickagent_fetch`, `quickagent_revise`, `quickagent_fork`, `quickagent_submit`, `quickagent_manage` | Agentry Desktop, with the person's own sign-in, asking before every write |
+
+The Assistant declares `selfConfigure`, `clock`, `memory` and `helper`; Agentry
+Helper declares `helper`.
+
+**The publisher tools** are the Assistant's alone (CLI v0.7.41 or later). No
+key gives them, so no published agent can declare them. With them the
+Assistant looks after the QuickAgents the person publishes, in their own
+namespace and each organization they publish for. Agentry Desktop answers
+them (0.7.33 or later); the CLI answers each as needing Agentry Desktop.
+
+- `quickagent_mine` and `quickagent_versions` list the person's QuickAgents,
+  private ones included, and where each version stands.
+- `quickagent_fetch` copies a version's files into the share folder, at
+  `share/quickagents/<namespace>/<name>/`, replacing what was there.
+- `quickagent_revise` has the Drafter revise that folder by the agent's
+  instructions: In Agentry (it revises the version that was fetched, and
+  spends credits as a draft does) or on this computer (the folder itself,
+  with the person's own model and AI Review key). Its manifest, instruction
+  and persona replace the folder's.
+- `quickagent_fork` forks a public QuickAgent into one of those namespaces.
+- `quickagent_submit` submits the folder as a new version, or as a new
+  QuickAgent, which is created private. The manifest's version must be newer
+  than the latest.
+- `quickagent_manage` makes a QuickAgent private, retires it, restores one
+  that was private when it was retired, yanks a published version or
+  withdraws one held for review.
+
+Every fork, revision, submission and owner action asks the person in a
+dialog that names the Assistant, every time; no earlier answer and no "runs
+without asking" setting stands for it. A submission's dialog lists the files
+added, changed and removed since the fetched version, and every capability
+added or widened. The Assistant cannot make a QuickAgent public, delete one,
+or restore one that was public when it was retired: the person does those in
+the Publisher section. Files `quickagent_fetch` and `quickagent_revise` write
+into the share are checked as any file added there is, before the tool
+answers, so the agent reads them in the same turn.
 
 The Assistant lists every tool Agentry Helper does, so it can do whatever the
 Helper can (CLI v0.6.183 and Agentry Desktop 0.6.160 or later). Agentry
 Desktop answers those tools for each agent in its own name: a dialog names
 the Assistant by its title, then the name it goes by. A run takes files from
 that agent's own share folder, and a run the person agreed to for one agent
-is asked again for another. Run from the CLI alone, with no Agentry Desktop,
-these tools answer that only Agentry Desktop answers them.
+is asked again for another. When the CLI runs the agent (CLI v0.7.1 or later),
+the supervisor answers them with the CLI's own commands and asks the person
+first in the window attached to the agent (`chat` takes `/yes` and `/no`);
+with no window attached, nothing is done.
 
 **Where the engine's daemon runs in a virtual machine** (Docker Desktop,
 Colima, a podman machine), a socket on this computer cannot be bound into a
@@ -1019,10 +1399,12 @@ the relay's errors are in `receipts/applink-relay.log`.
 
 ### The Coding agent's grant
 
-The Coding agent builds and runs software. Its grant is four roster entries
-(and the ports below), on by default and agreed to at its first start, which
-the compiler accepts for this built-in alone, never beside the web tools, the
-review grant or a manifest's own egress, exec, target host or browser.
+The Coding agent builds and runs software, and any agent whose release declares
+`capabilities.persistent.coder` is given the same grant. It is four roster
+entries (and the ports below), on by default and agreed to at the first start,
+which the compiler accepts only through the `coder` key, never beside the web
+tools, the review grant or a manifest's own egress, exec, target host or
+browser.
 
 **Programs (`commands`).** `run_command` runs any program, with no allowlist, in
 the Coding agent's exec image: built on this machine from `images.coder`, the
@@ -1312,6 +1694,40 @@ its own; the same version's later runs reuse it without asking.
 What the vendor's server does with the access it is granted is not something
 the run checks: the consent screen and the scopes are where you decide it.
 
+#### A persistent agent's connections
+
+A remote server on a persistent agent that signs in by OAuth (`auth:
+oauth`), whether you added it or your organization's managed settings put it
+on the agent, signs in with a connection of yours too (CLI v0.7.53 or
+later). It is kept for **the agent**, not for a release: its key names the
+agent (`agent:<name>` in `agentry connections list`), so it outlives the
+agent's updates.
+
+- **Making it.** `agentry agent connect <name>` on a terminal, for each of
+  the agent's servers that signs in, or the one at the address you name. The
+  consent is the one above: the issuer, the client and the scopes, then the
+  vendor's screen. A server already connected is left alone; `--again` makes
+  its connection again.
+- **What a segment gets.** The server's access token alone, refreshed by the
+  runner before the segment starts and renewed before it expires while the
+  segment runs. The refresh token and any client secret stay in the store on
+  your computer. The segment's redactor masks the token, and the roster and
+  the segment's envelope record the server, never the token.
+- **Without one.** A server that is on and has no working connection (none
+  yet, one the vendor refused, or a refresh that failed) is left out of the
+  segment, which starts without it. The roster shows it `needs-sign-in`, and
+  its reason says to run `agentry agent connect`. A connection made or
+  broken while the agent runs is taken at its next turn.
+- **Removing it.** `agentry agent connect <name> --remove` (or with the
+  server's address, that one), or a full `agentry agent reset`. Either
+  revokes it at the vendor where the vendor offers it. `reset
+  --keep-credentials` keeps it.
+- **Not given.** A package server with an `oauth` block. It stays
+  `needs-sign-in` and cannot be switched on. A server that signs in by OAuth
+  is never given the agent's share folder.
+- **A runhost's agent** reads the runhost's own store, so a connection made
+  on your computer does not reach it.
+
 **Known vulnerabilities.** Before a declared server is resolved, the runner
 asks the registry what its scan and daily sweep recorded for that exact
 package version (`GET /mcp-servers/scan`). The runner weighs each advisory
@@ -1538,11 +1954,15 @@ its digest, so a run record says which file a run obeyed.
 | `images.gateway` | the MCP gateway's image (digest recommended) |
 | `images.goBuilder` | the Go image the runner image is compiled in on first use (the default is pinned by digest). Its Go must be at least the CLI's own, to the patch: the build context names that version, and an older builder stops the build with "images.goBuilder … is older than the Go the runner needs" |
 | `images.runner` | override the locally built runner image tag (pin this when the CLI and desktop app share a machine) |
-| `model.provider` / `model.name` / `model.apiKeyEnv` / `model.baseUrl` | the LLM the default adapter drives; the key env var name is yours |
-| `model.apiKeyKind` | what pays for the model: `api` (the default), `subscription`, or a [model sign-in](#the-credential-kinds) kind: `chatgpt-plan`, `claude-signin`, `copilot-signin` (setup writes these) |
-| `model.proxyAllow` | host:port list — the agent container's **only** egress; a model sign-in kind fixes it to the vendor's hosts |
+| `providers` / `models` / `default` | a version 2 policy's providers, up to 10 saved models and the default ([providers and saved models](#the-policy-version-2)); a version 2 file has no `model` block |
+| `model.provider` / `model.name` / `model.apiKeyEnv` / `model.baseUrl` | a version 1 policy's one model, which reads as one provider and the default saved model; the key env var name is yours |
+| `model.contextWindow` | the model's context window in tokens, 1,024 to 2^30 (CLI v0.7.9 or later): the harness compacts the conversation as it nears it, and a model the harness cannot look up without it fails once the endpoint refuses the conversation as too long. Unset, the harness looks the model up itself. `agentry setup` fills it for a model server of your own ([above](#agentry-setup)); where set, it wins over the harness's own figure. From CLI v0.7.20 it also sizes a run's pages ([pages](#one-tool-result-at-a-time-pages)). From CLI v0.7.28, a run on a model server of your own with none here asks the server for it, for that run only |
+| `model.sampling` | (CLI v0.7.53 or later) the sampling for a model on a server of your own, each key optional: `temperature` (0 to 2), `topP` (0 to 1), `topK` (0 to 100,000), `minP` (0 to 1), `presencePenalty` (-2 to 2), `repetitionPenalty` (0 to 2). Each key you set replaces the one from [the model's family](#the-models-settings-on-a-server-of-your-own); the rest keep theirs. Hosted models ignore it |
+| `model.maxOutputTokens` | (CLI v0.7.53 or later) the longest one answer may be, in tokens, for a model on a server of your own. It replaces the cap from the model's family, and sets one where the family has none |
+| `model.apiKeyKind` | (version 1; a provider's `apiKeyKind` in version 2) what pays for the model: `api` (the default), `subscription`, or a [model sign-in](#the-credential-kinds) kind: `chatgpt-plan`, `claude-signin`, `copilot-signin` (setup writes these) |
+| `model.proxyAllow` | (version 1; a provider's `proxyAllow` in version 2) host:port list — the agent container's **only** egress; a model sign-in kind fixes it to the vendor's hosts |
 | `allowWildcardEgress` | gates manifest `egress: "*"` (default false → refused, exit 11); where the docker filter runs, that tools server reaches out from a network of the run's own, and under `docker.runtime` it needs `docker.resolvers` or the plan is refused (exit 11; CLI v0.6.122 or later) — [below](#the-hosts-name-servers-dockerresolvers) |
-| `allowPersistentReleases` | reserved for running persistent releases from other sources; a policy that sets it is refused in this version ([Run modes](#run-modes)), and `agentry setup` never writes it |
+| `allowPersistentReleases` | `false` refuses `agentry agent install` and the start of every persistent agent but the three built into Agentry ([Installing, updating and uninstalling an agent](#installing-updating-and-uninstalling-an-agent)); unset or `true` allows them. `agentry setup` never writes it |
 | `secretSource.mode` (`env` \| `envFile`) + `secretSource.envFile` | fallback secret resolution behind profiles |
 | `budgets.timeoutSeconds` / `budgets.maxTurns` / `budgets.maxCostUsd` | default hard stops (cost `0` = unlimited) |
 | `sessions.idleTimeoutSeconds` / `sessions.maxWallSeconds` / `sessions.maxUserTurns` | interactive-session caps (shipped 900 s idle, 7200 s wall, 200 user turns); a manifest can only tighten the idle timeout |
@@ -1553,16 +1973,21 @@ its digest, so a run record says which file a run obeyed.
 | `mcpServers.allowVulnerable` | let runs proceed when the registry's gate rates an advisory of a declared server version high or critical, or, from a registry that serves no rating, when the advisory's own severity is (default false: refused, exit 11) |
 | `exec.packages` | the exec catalog: command name → apk package (optionally `=version`) the exec image installs for a QuickAgent that declares that command; a declared command with no entry is refused at plan time (exit 11) |
 | `exec.apkMirror` | the Alpine mirror the exec image build installs from (default: the runner image's own repositories) — egress of the image build only, over ordinary docker networking; a run's network posture is unchanged |
-| `images.harnessImages.<adapter>` | the harness image of each adapter that runs in a container, `docker-agent` included: `{ ref: <name>@sha256:… }` for a published image, or, for an image your computer builds, the `ref` and the `artifact` hash it is built from ([model sign-ins](#model-sign-ins)); an adapter left out takes the CLI's default. `docker-agent` is a published image, so its entry carries no `artifact`. Older policy files name docker-agent's image as `images.harnessDockerAgent`, which is still read; naming it both ways with different images is refused |
+| `images.harnessImages.<adapter>` | the harness image of each adapter that runs in a container, `docker-agent` included: `{ ref: <name>@sha256:… }` for a published image, or, for an image your computer builds, the `ref` and the `artifact` hash it is built from ([model sign-ins](#model-sign-ins)); an adapter left out takes the CLI's default, which for `claude-image` and `codex-image` is the vendor's newest release when it passes its checks ([newest releases first](#newest-releases-first)). An entry of your own is never replaced by a newer release. `docker-agent` is a published image, so its entry carries no `artifact`. Older policy files name docker-agent's image as `images.harnessDockerAgent`, which is still read; naming it both ways with different images is refused |
+| `containerHarness` | (CLI v0.7.57 or later) the container harness a run, a session and a persistent agent use when the run names none and the model is paid by a key, a connected account or Agentry credits: `docker-agent` (the default, also when unset) or `agentry-harness`; any other value is refused when the policy is read. [`agentry harness`](#agentry-harness) reads and sets it ([choosing the container harness](#choosing-the-container-harness)) |
 | `harness.<adapter>.signInTokenRoute` | `auth-command` (the default) or `restart`: how a ChatGPT plan's token reaches Codex ([below](#a-chatgpt-plan)) |
 | `harness.<adapter>.path` | the executable a host-run harness adapter uses instead of looking it up on `PATH` |
-| `harness.<adapter>.baseUrl` / `.model` / `.apiKeyEnv` | the model endpoint that adapter is given, in its own vendor's terms — a host-run harness speaks its vendor's API, which is not always the one `model.*` describes. The host must also be in `model.proxyAllow` or the run's proxy denies it (`agentry doctor --adapter <name>` says so before a run finds out). |
+| `harness.<adapter>.baseUrl` / `.model` / `.apiKeyEnv` | the model endpoint that adapter is given, in its own vendor's terms (a block that names a `model` reads as a saved model of its own, named for the adapter, on the provider the model block or the default is on; its key fields apply only to runs on that provider) — a host-run harness speaks its vendor's API, which is not always the one `model.*` describes. The host must also be in `model.proxyAllow` or the run's proxy denies it (`agentry doctor --adapter <name>` says so before a run finds out). |
 | `images.nodeRuntime` / `images.pythonRuntime` | pinned runtime images that install and run declared npm/PyPI MCP servers |
+| `images.pythonFallbackRuntime` | the pinned Python image used instead of `images.pythonRuntime` for a PyPI server whose `requires_python` excludes the default's Python (by default Python 3.14); a policy that sets its own `images.pythonRuntime` gets exactly that image and no fallback |
 | `images.unsafe` | the base of the desktop's Unsafe Mode exec images: `agentry-unsafe-kali`, Kali Linux with a command index and an extras list, pinned by digest (Unsafe Mode refuses a base without `@sha256:` when it loads it). Unset, the CLI's pinned default is used and moves with the CLI. It names an image and turns nothing on: only the desktop's Unsafe Mode switch uses it, for runs on that computer, and no policy key or `agentry run` flag enables Unsafe Mode ([Unsafe Mode](agentry/unsafe-mode.md)) |
 | `images.files` | the files image a run's files are read and checked in, pinned by digest (the default is the one the CLI release names) ([running with files](#running-with-files)) |
 | `images.hostlink` | the hostlink image the host link is built on, the OpenSSH client a run reaches a [target host](#target-hosts-a-server-named-at-run-time) with, pinned by digest (the default is the one the CLI release names) |
 | `images.browser` | the browser server's image a release that declares a [browser](#the-browser-a-site-to-test-named-at-run-time) runs on, `agentry-browser` (`@playwright/mcp` and Debian's open-source Chromium), pinned by digest (the default is the one the CLI release names) |
 | `browser.allowPublicWeb` | lets a browser whose scope is `public` reach any public site on ports 80 and 443 (default false → such a release is refused, exit 11); apart from `allowWildcardEgress` |
+| `desktop.allow` | lets a release use an application on the person's computer through Agentry Desktop (`capabilities.desktop`; default true, false refuses every release that declares the line, exit 11) |
+| `desktop.allowScreen` | lets a release's computer use see and use the whole screen (`computerUse: screen`; default false → such a release is refused, exit 11, unless the run passes `--allow-screen` or runs in the desktop's Unsafe Mode) |
+| `desktop.allowCustomServers` | lets a run use an application whose set-up in Agentry Desktop is the person's own: one they added, or a library preset they changed (unset: allowed, since CLI 0.7.35); `false` binds only the library's presets as they are, and refuses any other before the run starts (`desktop-not-granted`) unless Unsafe Mode is on, which the receipt then says |
 | `hosts.allow` / `hosts.deny` | IPv4 networks in CIDR form that narrow the addresses a target host may be at: with `allow` set an address must be in one, and one in `deny` is refused either way ([below](#the-hosts-lists-hosts)) |
 | `images.clamavSignatures` | the ClamAV signature bundle, `<registry>/<repository>:<tag>` (default `ghcr.io/blaktron/agentry-clamav-db:latest`); a mirror must carry the publishing workflow's signature |
 | `hybridAnalysis.apiKeyEnv` / `hybridAnalysis.apiKeySource` | your Hybrid Analysis key for the hash lookup: the variable that holds it (default `HYBRID_API_KEY`), which wins when it is set; with `apiKeySource: keyring`, the keychain entry `provider:hybrid-analysis` when it is not; with no key nothing is looked up |
@@ -1789,6 +2214,61 @@ The defaults suit the `docker-agent` harness and an npm or PyPI server's
 install. They are not a sizing for several runs on one machine: raise or
 lower them for your own host.
 
+## Managed settings
+
+An organization's admins can hold their members' runs to
+[managed settings](managed-settings.md). The runner applies every verified
+document it holds on this computer, whichever registry a run comes from:
+each one only narrows. A lock holds whatever the policy file says. Your
+file keeps your own values, and they apply again once the lock is lifted.
+A setting is applied at compile and again when a run starts, so a plan
+compiled before a lock arrived is held to it too. A refusal exits 11 and
+names the organization and the setting.
+
+| Setting | What the runner does under a lock |
+| --- | --- |
+| `run.unsafeMode` | `forbidden` refuses a run compiled in Unsafe Mode, whoever asked for it. |
+| `egress.wildcard` | `forbidden` refuses a release that declares `network.egress: "*"`, whatever `allowWildcardEgress` says. |
+| `browser.publicWeb` | `forbidden` refuses a browser with `scope: public`, whatever `browser.allowPublicWeb` says. |
+| `mcpServers.allowVulnerable` | `forbidden` refuses a declared server the registry rates high or critical. Neither `--allow-vulnerable-mcp` nor `mcpServers.allowVulnerable` admits it. |
+| `desktop.applications` | `forbidden` refuses a release that declares `capabilities.desktop`. |
+| `desktop.screen` | `forbidden` refuses screen-scope computer use, whether the policy, `--allow-screen` or Unsafe Mode would allow it. |
+| `desktop.customServers` | `forbidden` refuses an application you set up yourself in Agentry Desktop, in Unsafe Mode too. |
+| `messengers` | `forbidden` keeps every messenger off a persistent agent, and `agentry agent messenger add` refuses one. |
+| `persistentReleases` | `forbidden` refuses a persistent agent that is not built into Agentry, at `agentry agent install` and when it starts. |
+| `agents.assistant`, `agents.codingAgent` | `forbidden` refuses the Assistant or the Coding agent when it starts. |
+| `malwareCheck` | `required` turns the whole malware check on, as `malwareCheck: true` does. |
+| `run.timeout`, `run.maxTurns`, `run.maxCost` | A cap: a budget above it, or none at all, becomes the cap, flags included. A lower budget of your own stays. |
+| `install.sources` | With `organization-and-built-ins`, only the organization's namespace, `agentry`'s built-ins and the listed namespaces install or run. The check runs at `agentry install`, `install --local`, `agent install` and every run. A release installed before the lock stays on disk, and its runs are refused. |
+| `install.acceptRisk` | `forbidden` refuses a release admitted by `--allow-unsigned` or `--allow-unscanned`, at install and at every run. A local folder is unsigned, so it is refused too. |
+| `deliverables.destinations` | A destination of a kind the list leaves out (`folder` for `--deliver-to`, `webhook`, `s3`) refuses the run before it starts, and `agentry deliver` refuses it too. |
+| `schedules` | `forbidden` refuses `schedule add`, and holds every schedule. A fire is recorded as refused, and `schedule run` and `edit` are refused. `pause` and `remove` still work. |
+| `run.where` | A run on this computer needs `local`, a run with `--on` needs `runhost`, and a run that reaches target hosts needs `target-host`. |
+| `updates.minimumVersion` | An agentry older than the version refuses every run and names the registry's download page. A pre-release of that version, or a build with no version, counts as older. |
+| `bugReports` | The agentry command sends no bug reports. Agentry Desktop holds this row for its own. |
+
+An **organization default** applies only where your policy file leaves the
+field unset:
+
+- `desktop.allow`, `desktop.allowCustomServers`, `allowMessengers`,
+  `allowPersistentReleases` and `malwareCheck`;
+- for the budgets, a value still at the fresh policy's (`timeoutSeconds:
+  1800`, no turn or cost limit).
+
+A default of `allowed` changes nothing. A default on a setting with no field
+of yours (schedules, the two agents, accepting a risk) has nothing to fill.
+
+A run sent to a runhost (`--on`) is judged on the device that sends it:
+where it goes, where its release comes from, a risk you accepted, and the
+minimum version. Its locks on the settings above, its malware check and
+its caps travel with the job. The runhost applies them beside its own
+managed settings, and can only be refused by them.
+
+`run.where` and `bugReports` also govern paths a client has of its own:
+runs In Agentry and bug reports. An application that links the runner
+refuses every run under a lock on either until it holds that path itself.
+The agentry command has neither path.
+
 ## What a run enforces
 
 | Contract line | Mechanism |
@@ -1801,8 +2281,9 @@ lower them for your own host.
 | a remote MCP server | the runner image's bridge, launched by the gateway on its relay network behind one relay to the address's host on 443; the gateway itself dials nothing. An `auth: secret` bearer, or an `auth: oauth` connection's access token, is in a 0600 file mounted read-only into that bridge alone, never in the gateway's secrets file; a connection's refresh token and any client secret stay in the runner's store and never enter the run |
 | a package server's `oauth` block | the connection's access token alone, rendered into the block's files in that server's own folder (mounted writable into it alone, the only writable bind besides the output and the workspace, deleted at teardown) or into its env through the gateway's secrets file; renewed before it expires by a rename into the folder; the refresh token and any client secret never enter the run |
 | `browser` | the browser server, a container of its own on the run's own browser network with Chromium's sandbox on, whose one route out is the run's browse proxy, which resolves every name itself and admits only the sites you named with their subdomains, the declared hosts, or any public site where the policy's `browser.allowPublicWeb` allows `scope: public`; browser secrets in a 0600 file bound into that server alone; in a hosted run public sites only ([the browser](#the-browser-a-site-to-test-named-at-run-time)) |
+| `desktop` | one desktop link entry per application whose MCP server the line uses (`agentry-desktop-<id>`, `agentry-desktop-chosen` for an application the person chooses, and `agentry-desktop-computer` for computer use): the runner image with no network, run as you, its one mount the run's relay volume, its tools the ones Agentry Desktop lists at bind after the release's narrowing; a relay container of the run's own carries each tool call, and nothing else, to Agentry Desktop, which runs the installed server and answers; never in a hosted run ([the person's computer](#the-persons-computer-capabilitiesdesktop)) |
 | run inputs | `--file` items land in a per-run folder mounted **read-only** at `/inputs` on the tool plane; before the agent starts they are checked by ClamAV and read in the files image's container (no network, every capability dropped, the files read-only), and their text is mounted read-only at `/inputs-text`; the always-granted `list_inputs`, `read_input` and `search_inputs` serve both ([running with files](#running-with-files)); job output and receipts live on the separate `/out` volume |
-| the scratch folder (the runner's grant to every release and every built-in; no contract line) | `scratch_list`, `scratch_read`, `scratch_write` and `scratch_search` over `/scratch` on the tools container only, and `fetch`'s `saveTo` into it from the declared egress alone; on Linux `/scratch` and `/tmp` are each a 256 MiB tmpfs the run's docker filter mounts, and the tools server will not start without them (exit 13); under Docker Desktop both are folders in the container's own layer, unbounded; empty at the start, never copied to the output folder, removed with the container ([the scratch folder](#the-scratch-folder)) |
+| the scratch folder (the runner's grant to every release and every built-in; no contract line) | `scratch_list`, `scratch_read`, `scratch_write`, `scratch_search` and `checklist` (its file `checklist.md`) over `/scratch` on the tools container only, and `fetch`'s `saveTo` into it from the declared egress alone; on Linux `/scratch` and `/tmp` are each a 256 MiB tmpfs the run's docker filter mounts, and the tools server will not start without them (exit 13); under Docker Desktop both are folders in the container's own layer, unbounded; empty at the start, never copied to the output folder, removed with the container ([the scratch folder](#the-scratch-folder)) |
 | `export_pdf` (granted with the scratch folder to every release, never to a built-in) | Typst in the tools container, built without its package downloader, run through the runner's `confine` role with an empty environment, a fresh render root, no write of its own (the PDF comes back on its stdout), TCP refused at Landlock ABI 4 or later, 1 GiB of address space and 60 seconds; the theme is the run's, never the model's; `write_report` refuses a PDF ([PDF reports](#pdf-reports-export_pdf)) |
 | `grep` and `glob` (granted with the scratch folder, a built-in's included) | ripgrep in the tools container, over one area a call and only what the run's other tools read: the inputs, the attached knowledge packs, `/scratch`, and `/workspace` only as `filesystem.read` grants it. Run through the runner's `confine` role with an empty environment and a fixed argument list that never starts another program or follows a link, as a user of its own that owns nothing when the tools server is root, reads held to the searched area and no write of its own (Landlock), TCP refused at Landlock ABI 4 or later, 512 MiB of address space and 30 seconds; where there is no Landlock (gVisor) only that user and the memory cap hold it. A search of the inputs answers as `search_inputs` does ([searching files](#searching-files-grep-and-glob)) |
 | every container of the run | all capabilities dropped (the gateway keeps `DAC_READ_SEARCH`), no-new-privileges, and the memory, CPU and process bounds of [`docker.limits`](#container-limits-dockerlimits); the tool and MCP server containers the gateway launches take its bounds and, on Linux through the run's docker filter, every capability dropped but each kind's own ([above](#container-limits-dockerlimits)) |
@@ -2730,10 +3211,130 @@ scope and secrets. The install record keeps the line, so an update that
 adds a browser, a site, a host or a secret, or moves from `site` to
 `public`, asks for consent again.
 
+### The person's computer: `capabilities.desktop`
+
+A QuickAgent that works an application on the person's own computer, such
+as Blender, declares `capabilities.desktop`: the applications by id, or one
+the person chooses, and computer use of their windows or of the whole screen
+([the person's computer](desktop.md)). The release names an application,
+never a command: what runs on the person's computer is the server the person
+approved for it in Agentry Desktop, launched as the person by Agentry
+Desktop, which is the only thing that answers the run's calls there. From
+CLI 0.7.35 the runner holds no list of applications: any id is bound as
+Agentry Desktop resolves it, and an Agentry Desktop that does not know an id
+refuses the bind. The sandbox keeps its routes; no
+container of the run is given a route to the person's computer.
+
+The line is for a run on the person's own computer or on their own runhost,
+never a run in Agentry. A runner that does not carry the line refuses a
+manifest that declares it, naming the field. CLI v0.7.28 or later runs
+application servers, and v0.7.30 or later computer use; a run on a runhost
+(`--on`) is refused for now (exit 2) and is run on the computer itself.
+
+**Before anything starts.** The run binds to Agentry Desktop's link service,
+a socket only you can open (`<runner home>/s/desktop.sock`) that Agentry
+Desktop serves while it runs (0.7.19 or later for application servers,
+0.7.20 or later for computer use on Linux). The bind names the run, the
+release, the applications whose servers it uses with the release's
+narrowing of their tools, and the windows its computer use reaches; Agentry
+Desktop checks that each application and its server are ready on this
+computer and answers with a token for this run, each server's tools with the
+class it gives each, and, to CLI 0.7.35 and later, where each application's
+set-up came from (its library, changed by the person, or the person's own)
+and which application the person chose. A run from the desktop app
+binds the same way, in process. The run is refused, exit 11, before any
+container starts, when:
+
+- no Agentry Desktop answers ("this QuickAgent uses blender on your
+  computer, which needs Agentry Desktop running on this computer"), the
+  reason `desktop-refused` with the detail `desktop-unavailable`;
+- the release narrows an application to a tool its server does not list,
+  `desktop-not-installed`, naming the tool;
+- `desktop.allowCustomServers` is `false`, Unsafe Mode is off, and an
+  application's set-up is the person's own, `desktop-not-granted`;
+- Agentry Desktop finds a server or its application not ready, with the step
+  to take ("Start the MCP server in Blender's sidebar"),
+  `desktop-not-installed`;
+- computer use was not granted in the scope the release asks for, or the
+  computer's own system has not given Agentry Desktop what it needs,
+  `desktop-not-granted`;
+- the run is hosted, `hosted`; a hosted run never reaches your computer;
+- the policy sets `docker.runtime` without `docker.gatewayRuntime`, or the
+  engine is podman under a runtime (below), with a sentence that says what
+  to set.
+
+**The containers.** The compiled plan has one entry of the gateway's catalog
+per application whose server the line uses, `agentry-desktop-<id>` (and
+`agentry-desktop-chosen` for an application the person chooses), and one for
+computer use, `agentry-desktop-computer`. Each is the runner image's
+`desktoplink` role, launched by the gateway with no network, as your user,
+with one mount, the run's relay volume `agentry-<run>-desktop`. The plan's
+`tools.yaml` holds each application's entry to the release's narrowing, or
+to no tool at all; before the gateway starts, the run sets it to the tools
+Agentry Desktop listed at bind, narrowed as the release narrows them, so a
+tool the run is not given is refused at the gateway and again at the
+relay. Before the gateway starts, the run starts a relay of its
+own, `desktoplink-relay`: the runner image with no network, a read-only
+root, every capability dropped but `CHOWN`, and the relay volume as its one
+mount, where it serves the link's socket. The CLI holds the relay's standard
+input and output over the engine's own attach and carries each call to the
+link service and the answer back. Only a tool call of a server the run bound,
+carrying the run's token, crosses; any other line is dropped at the relay
+and again in the CLI. No socket of Agentry Desktop's is bound into a
+container, so the transport is the same on Docker Engine, Docker Desktop,
+Colima and podman. At teardown the CLI unbinds and removes the relay, then
+its volume.
+
+**Under a sandboxed runtime.** A socket shared between two containers
+through a volume is a host socket to gVisor: a relay under `runsc` would make
+its socket inside its own sandbox, where no other container finds it. So the
+relay runs on the daemon's default runtime (it runs the runner's own code,
+with no network and a read-only root), and the link entries run under
+`docker.gatewayRuntime`, the registration that opens host sockets
+(`--host-uds=open`), which the run's docker filter sets on them and reads
+back. The receipt's `runtime` line says so.
+
+**What crosses.** A call is answered on your computer by Agentry Desktop,
+which gates it by the catalogue's class: `read` and `act` run, `exec` (code
+the application runs) is put to you first. A call the link service refuses
+reaches the agent as an error naming the refusal, and the run goes on:
+`desktop-paused` and `desktop-stopped` (you paused or stopped it from
+Agentry Desktop), `desktop-declined` (you declined an `exec` call),
+`desktop-not-installed` (the application was closed mid-run), and for
+computer use `outside-window` (an input outside the windows the run may
+use). A screenshot comes back as an image the agent is given; the run keeps it
+nowhere, and Agentry Desktop saves it in the run's folder only while your
+"Keep what the agent saw" switch is on.
+
+**The receipt.**
+
+| Key | Says |
+|---|---|
+| `desktop` | what the plan gives: each application by id with the release's narrowing of its tools, computer use's scope, how an application set up by the person is treated, and what the run cannot enforce on your computer |
+| `desktop.<id>` | per application (`desktop.blender`): where its set-up came from (Agentry Desktop's library, changed by the person, or the person's own, and Unsafe Mode where it allowed one), the link entry, the tools allowed, the calls by class and the refusals by reason ("4 calls (2 read, 2 exec); refused: 1 desktop-declined"), and that your computer is outside the run |
+| `desktop.computerUse` | the scope (and, for the whole screen, what allowed it), the windows, the session, the tools, the screenshot's size, what the computer's own system enforced as Agentry Desktop states it, whether "Keep what the agent saw" is on, the stop key, and the counts |
+| `desktop.transport` | the relay, its volume and Agentry Desktop's socket, and that every frame carries the run's token |
+
+Each call is one JSON line of `receipts/desktop-<id>.log` (the computer's is
+`desktop-computer.log`): the time, the tool, its class, the arguments cut at
+4 KiB and masked by the run's redactor, the window for computer use, the
+outcome (`ok` or `refused:<reason>`) and the duration. The relay's own errors
+go to `receipts/desktop-relay.log`. The counts are those of the calls that
+crossed, a failed run's included (CLI v0.7.32 or later; an earlier CLI wrote
+"0 calls" for a run that failed). A run refused before the sandbox writes no
+`desktop.<id>`, `desktop.computerUse` or `desktop.transport` line.
+
+**Consent.** The install consent names each application and computer use in
+these words: "Blender on your computer through its MCP server (7 tools, 1
+runs code inside Blender; it reaches 12 hosts from your computer)", "can see
+and use Blender's windows on your computer" or "your whole screen". The
+install record keeps the line, so an update that adds a server or a tool,
+declares computer use, or moves it to the whole screen asks again.
+
 ## The scratch folder and PDF reports
 
 From agentry-cli v0.6.82 every release's run and session gets a
-**scratch folder** and the **`export_pdf`** tool, with five report themes.
+**scratch folder** and the **`export_pdf`** tool, laid out in the person's report design.
 They are the runner's grants, not lines of
 the contract: no manifest declares them, and an install asks no consent for
 them. A hosted run has them on a
@@ -2772,7 +3373,7 @@ mounts:
 `/scratch` is the agent's own place for notes and working files. It is
 empty when the run starts, nothing in it is copied to the output folder,
 and it is removed with the container at the end of the run. The agent
-reaches it through four tools:
+reaches it through four tools, and keeps its checklist there (below):
 
 - `scratch_list` lists a folder in it, from an entry `offset` when a long
   listing stopped at one tool result;
@@ -2809,6 +3410,79 @@ filter missed the container stops at the health probe (exit 13). Where no
 filter runs (a platform other than Linux, macOS and Windows) both are
 folders in the container's own layer and are **not bounded**, and the
 run's `capabilities_enforced.scratch` says so.
+
+**The checklist** (CLI v0.7.44 or later). Every run and session with the
+scratch folder has a `checklist` tool, where the agent keeps the steps of
+its task in order. One call replaces the whole list and a call with no
+steps reads it back. Each step has text and a status: `pending`,
+`in_progress`, `done` or `dropped`. The tool refuses:
+
+- a second step in progress;
+- a dropped step without a one-line reason;
+- a step longer than one line or 500 bytes;
+- a list of more than 100 steps;
+- a step that holds the value of one of the run's secrets.
+
+Every answer shows the list and how many steps are still open. The list is
+kept as Markdown in `checklist.md` in the scratch folder, one step a line,
+which `scratch_read` reads as it is. A persistent agent keeps its list in
+its data folder, since its scratch folder lasts one segment.
+
+The System Prompt's paragraph on it, in every mode, asks the agent to:
+
+- start a task of more than a few steps with a list;
+- keep one step in progress, and mark each step done the moment it is;
+- write its findings into the report as it goes;
+- read the checklist before anything else after a summary of earlier work,
+  and read a page that comes back as unchanged again with `fresh: true`;
+- before its final answer, have every step done, or dropped with the
+  reason given in the answer.
+
+Under docker-agent, the summary of Agentry's harness build ends with a
+sentence pointing the agent back to `checklist.md`. So does the message a
+run resumed after a model failure starts with. The checklist is a working
+note: it is never a deliverable and goes with the scratch folder at the
+end of the run.
+
+**The finish check** (CLI v0.7.45 or later). A release's one-shot run under
+docker-agent ends when the model answers without calling a tool, whatever
+is left of its task. If the run's checklist still has steps pending or in
+progress at that answer, the runner starts the harness again on the same
+conversation with one message that names them:
+
+```text
+Your checklist has open steps:
+- query each package (in progress)
+- write the report (pending)
+Continue them, or drop each one with its reason and finish.
+```
+
+It asks at most twice; the second ask adds that it is the last and that the
+answer must name every step left open, and why. The ending after the
+second ask stands, and the run's result is `ok` either way: a run the agent
+could not finish is ended with `end_blocked`, not by the check.
+
+- The runner reads the list from the tools server's copy in the run's
+  receipts, `receipts/checklist.md`, which the `checklist` tool writes each
+  time it saves or reads the list, never from the model's answer.
+- No ask follows an answer the harness ended with an error, a run ended
+  blocked, a list whose open steps were all dropped, or a run with no list.
+- Each start counts in the run's turn, cost and time budgets, and none is
+  begun with less than two minutes of the run's time left.
+- Only a container harness that keeps its conversation in the run's store
+  is asked: docker-agent and [the Agentry harness](#the-agentry-harness). A run
+  under `claude` or `codex`, an interactive session and a persistent agent's
+  turn are not.
+- The Agentry harness is asked without a restart: it asks the runner before
+  it ends the run, and the same message joins the conversation as the turn
+  goes on. An answer with no text and no tool call is answered the same way,
+  with a message that says nothing came back.
+
+The envelope records how the list ended ([the `checklist`
+block](#the-envelopes-checklist-block)), and the harness's
+`receipts/agent-stderr.log` has a line for each start:
+`agentry: the harness is started again on its conversation (run-1) for a
+finish check (1 of 2): …`.
 
 ### Fetch into the scratch folder: `saveTo`
 
@@ -2911,9 +3585,86 @@ tools spec:
 | Harness (adapter) | One tool result holds at most | The harness's own limit, measured from its pinned release |
 |---|---|---|
 | `docker-agent` | 48 KiB and 1,900 lines | 50 KiB or 2,000 lines, then the last 50 KiB is kept |
+| The Agentry harness (`agentry-harness`) | 48 KiB and 1,900 lines | the run's page itself: a result past it keeps its start, cut after a whole line, and ends with a notice that gives both sizes |
 | Claude Code (`claude`, `claude-image`) | 46 KiB and 1,900 lines | 50,000 characters, then the result is saved to a file the agent cannot open |
 | Copilot (`copilot-image`) | 19 KiB and 1,900 lines | 20,480 bytes, then the result is saved to a file and 500 characters shown |
 | Codex (`codex`, `codex-image`) | 20 KiB and 1,900 lines | 48,000 bytes, set by the runner in the model catalog it gives Codex, the middle cut out; an input tool's result is sent as escaped JSON, which can double it |
+
+**The page and the model's window** (CLI v0.7.20 or later). Where
+`model.contextWindow` records the model's window, the budget is also held
+to a sixteenth of it, at four bytes a token, in whole KiB and never under
+16 KiB: a 262,144-token window keeps docker-agent's 48 KiB, a
+131,072-token window gets 32 KiB, and a 32,768-token window 16 KiB. On a
+model server of your own (`custom`, or `openai` with a `baseUrl`) with no
+window recorded, the budget is 32 KiB, unless the run finds the window by
+asking the server (CLI v0.7.28 or later; [`agentry setup`](#agentry-setup)). The line count stays the harness's.
+The System Prompt and the receipt's `toolResults` line state the run's
+budget and what set it.
+
+Under docker-agent, the run's config also sets three of docker-agent's own
+limits, none of which needs the window:
+
+- **`max_tool_result_tokens`**, twice the page in tokens, on every model. A
+  result the tools server did not page (a declared MCP server's, the
+  browser's) that passes it has its middle cut out, with a marker saying
+  so.
+- **`max_old_tool_call_tokens`**, on a model server of your own. Once the
+  newer tool results pass half the window (64k tokens when no window is
+  recorded), each older one is sent to the model as a placeholder; the
+  stored conversation keeps it whole.
+- **`compaction_threshold`**: 0.7 on a model server of your own, 0.8 on a
+  hosted model (CLI v0.7.45 or later; docker-agent's own 0.9 before). The
+  conversation is compacted at that share of the window, leaving room for
+  the summary and the newest turns it keeps. With no window recorded on a
+  server of your own, docker-agent cannot compact ahead of time.
+- **`stream_idle_timeout: 30m`** in the model's `provider_opts`, on a model
+  server of your own (CLI v0.7.25 or later). The harness waits up to 30
+  minutes for a silent model stream before it gives up, rather than 5: a
+  server on your own machine reads a long prompt it has not cached before it
+  sends anything. Hosted models keep 5 minutes.
+
+**When the server refuses the conversation as too long** (CLI v0.7.25 or
+later, whose default harness is Agentry's build of docker-agent 1.157.2 or later).
+docker-agent recognises the refusal of llama.cpp, LM Studio, vLLM and
+OpenAI-compatible servers, compacts the conversation and sends the request
+again. With no window recorded it compacts against the window the refusal
+states (llama.cpp and vLLM state it), or else against half the refused
+request's size, halved again if the summary itself is refused. Earlier
+harnesses ended such a run with `Failed to get model definition`. A policy
+that pins the vendor's docker-agent image keeps the vendor's behaviour.
+From CLI v0.7.44 the summary points the agent back to its checklist
+([the checklist](#the-scratch-folder)); from v0.7.29 to v0.7.43 an
+autonomous run's pointed to its `notes.md`.
+
+**When the model repeats a call** (CLI v0.7.51 or later). If the model makes
+the same tool call with the same arguments five times in a row, the default
+harness does not end the run. It adds a message after the call's results
+telling the model that repeating it will not change the result, and to reach
+its goal another way: a different tool or different arguments, or what its
+checklist says is left. If the goal cannot be reached, the model is told to
+say why and move on or finish. Each later streak gets the message again. The
+run's own limits (`--max-turns`, `--max-cost`, the timeout) still end a run
+that never stops repeating, and the receipt counts the messages in
+`usage.loopNudges` ([the envelope's `usage` counts](#the-envelopes-usage-counts)). Earlier harnesses, and a policy that pins the vendor's
+docker-agent image, end the run at the fifth identical call.
+[The Agentry harness](#when-the-model-repeats-itself-on-the-agentry-harness)
+sees more kinds of repeating and does more about it.
+
+**What a summary keeps** (CLI v0.7.45 or later, on Agentry's build of
+docker-agent). docker-agent's own request for a summary asks for what was
+done, what is being done, the files in play and what comes next. The run's
+config adds a `pre_compact` hook that appends, to that request, the
+headings the summary must keep:
+
+- the task, in the words you used;
+- the checklist, every step with its status, copied from its latest result;
+- what is done, what is in progress, and what is blocked and why;
+- the next step;
+- the files, paths and identifiers in play;
+- the constraints the task set, and the approaches that failed.
+
+The hook prints a fixed text and reads nothing. A policy that pins another
+docker-agent image gets no hook.
 
 Within it:
 
@@ -2954,6 +3705,59 @@ declared MCP server's own results are its own, and settings a person can
 change in a harness (Claude Code's `MAX_MCP_OUTPUT_TOKENS`, Copilot's
 `COPILOT_LARGE_OUTPUT_THRESHOLD_BYTES`) are outside what the budget
 assumes.
+
+### A call repeated without a change
+
+CLI v0.7.53 or later. The runner's tools server counts, across a whole run,
+each call by its tool and arguments, and each failure by its tool and error.
+When the same call returns the same result a third time, or the same tool
+fails with the same error a third time, a short note follows the result:
+
+> Note: this is call 3 with these arguments, and the result has not changed.
+> Take a different step toward the goal, read the checklist, or finish.
+
+It comes again at the sixth, and from CLI v0.7.64 at every sixth after that
+(the twelfth, the eighteenth) for as long as the repeating goes on. The call
+itself runs and its result is unchanged;
+the note never refuses a call. A call whose result changed is not a repeat,
+and the `checklist` tool is never counted. This works on every harness, and
+sees a repeat whatever came between.
+
+**A file searched piece by piece** (CLI v0.7.64 or later). A model sometimes stops reading
+files and searches one again and again, each search a new call and so never
+a repeat. The server counts the searches of each single file (`grep`,
+`search_inputs`, `scratch_search`) since that file was last read, and every
+fifth one carries a note:
+
+> Note: this is search 5 of /inputs/src/app.py since it was last read. It is
+> 6120 bytes: read_input with path "src/app.py" returns all of it in one
+> call, and then every question about it is answered without another search.
+
+A file that would take more than four reads gets no note: searching it is
+the right way to use it. Reading the file starts its count again.
+
+### A path that names nothing, and a path with its folder in front
+
+CLI v0.7.64 or later. The tools that take a path answer one that names nothing with what
+is there, so the next call can be the one that works:
+
+- `read_input`, `list_inputs`, `search_inputs` and `grep` name up to three
+  inputs whose paths end the way the path asked for ends: `src/app.py` is
+  answered with `repository/src/app.py` when that is where the file is. A
+  path that names a report the run wrote says the input tools do not read
+  it.
+- The scratch tools, and `grep` in any other area, name the deepest folder of
+  the path that exists and what it holds, the names nearest the one asked for
+  first.
+
+A path that begins with the folder of the tool it is given to is the path
+beneath it: `scratch_read` takes `/scratch/notes.md` as `notes.md`, and
+`read_input` takes `/inputs/data/a.csv` as `data/a.csv`, as the workspace
+tools already take a path beneath the workspace. A path in another of the
+run's folders is answered with the tool that reads it there. Any other
+absolute path is refused, and a path written this way passes the same checks
+as the relative one: nothing is reached that the relative path would not
+reach.
 
 ### PDF reports: `export_pdf`
 
@@ -3004,145 +3808,240 @@ What a render is held to:
 first 1,024 bytes. With the rule that a declared command cannot write
 `/out`, `export_pdf` is the only way a PDF reaches `reports/`.
 
-### The report theme
+### The report design
 
-How a PDF looks comes from a **theme document** (`"agentryTheme": 1`:
-page, fonts, sizes, colours, header, footer, tables), one template for all
-of them. The model never chooses it: `export_pdf` takes no theme argument,
-and a request for "something formal" changes the words, not the layout.
-There are five, all in the runner image from agentry-cli v0.6.82:
-
-- **Plain**, the default: Noto Sans, page numbers.
-- **Formal**: Noto Serif, a cover page with the title and the date, and
-  "n of N" counting the body's pages. The cover is drawn only for a report
-  whose first heading is its title; a report with no heading starts on its
-  first page.
-- **Brief**: a compact memo, its heading ruled, no cover. Its length is the
-  agent's writing; nothing cuts it to a page or two.
-- **Technical**: dense, with banded tables, a stronger code background and
-  "n of N".
-- **Letter**: Noto Serif, the first heading as a centred, ruled letterhead,
-  and each short line of a paragraph kept as its own line, so an address
-  block or a To, From, Date and Subject block stays one to a line. A line
-  of 60 characters or more is prose wrapped in the source and is joined as
-  usual. A letter with no heading has no letterhead.
-
-No theme carries a logo, a name or an address, and none carries Agentry's
-branding.
-
-The account's setting is a **report design**: the whole theme document
-version 2, not a theme's name. `GET` and `PUT /api/v1/user/report-settings` read and write
-it, with the `user:profile` scope that the CLI's and the desktop's sign-in
-carries:
-
-```json
-{"design": {
-  "agentryTheme": 2, "name": "Technical", "basedOn": "technical", "version": 1,
-  "paper": "a4",
-  "fonts": {"headings": "IBM Plex Sans", "body": "IBM Plex Sans", "code": "IBM Plex Mono"},
-  "accent": "#0f766e", "titleBlock": "ruled", "headings": "numbered",
-  "tables": {"tinted": true, "banded": true}, "quotes": "callout",
-  "footer": {"pageNumbers": "nOfN", "text": ""}
-}}
-```
+How a PDF looks comes from the person's **report design**: a theme
+document (`"agentryTheme": 3`) that is a whole brand. The model never
+chooses it: `export_pdf` takes a form (`report`, `letter`, `memo`) and no
+design, colour, font or cover, and a request for "something formal" changes
+the words, not the layout. An account keeps a **library** of up to ten
+named designs with one of them the default, and the person picks one per
+run.
 
 The core's `pkg/reportdesign` is the one definition of a design: the type,
-the closed lists, the five built-in themes (Plain, Classic, Modern,
-Editorial, Technical) as embedded documents, the JSON Schema the openapi's
-`ReportDesign` mirrors, and the validation a `PUT` runs before it stores
-anything:
-
-- every field present and no other key, at most 16 KB as sent;
-- `paper` `a4` or `letter`; `titleBlock` `band`, `bar`, `ruled` or `none`;
-  `headings` `rule`, `bar`, `smallcaps`, `numbered` or `plain`; `quotes`
-  `callout` or `plain`; `footer.pageNumbers` `none`, `n` or `nOfN`;
-- the three faces from the fourteen families in the Typst image: any for
-  headings, a sans or serif that is not a display face (Montserrat,
-  Playfair Display) for the body, a mono for code;
-- `accent` a `#rrggbb` colour in lower case that reaches 4.5:1 on white
-  where it touches text (a `band` title block, `smallcaps` or `numbered`
-  headings) and 3:1 where it colours only rules, bars and tints. A refusal
-  names the nearest shade that passes. The tint is derived (12% of the
-  accent over white), never stored;
-- `name` (60 characters) and `footer.text` (120) one line of plain text, no
-  control, line-break, bidirectional formatting or other invisible format
-  characters (zero-width characters, the soft hyphen, the tag block). The
-  footer is set as text by the template, never evaluated;
-- `agentryTheme` 2. The version-1 documents and the old names (`formal`,
-  `brief`, `letter`) are not read.
-
-A refusal is a 422 whose field is `design.<path>` (`design.fonts.body`).
-The answer, and every later read, is the design's canonical document. An
-account that never chose reads back `{}`, which is not the same as Plain,
-and a `PUT` with no `design` clears the choice. Clearing an account's data
-clears it too. An account that had saved only a theme's name reads back as
-never chosen.
-
-**The logo.** A design may carry the person's own
-logo, which the runner draws only in the title block. It never comes from
-the model or from a URL: the person uploads a file to
-`PUT /api/v1/user/report-settings/logo`, one multipart part named `file`,
-a PNG or a JPEG of at most 512 KB. The core decodes it, scales it down to
-fit 1,024 pixels each way and encodes it again as PNG from the pixels, so
-nothing of the upload but its pixels is kept. SVG, GIF and anything else
-is 415. Over 512 KB, over 16 million pixels, or over 512 KB once encoded
-as PNG is 413. With no design saved it is 409, because a logo travels with
-a design. `DELETE /api/v1/user/report-settings/logo` removes it and keeps
-the design.
-
-In the document the logo is the optional last key, the PNG in standard
-base64. It is not counted in the 16 KB:
+the closed lists, the tokens, the cover styles, the ten built-in themes as
+embedded documents, the JSON Schema the openapi's `ReportDesign` mirrors,
+and the validation the registry runs before it stores anything. A design is
+data, never markup, with one bounded exception, the custom cover below.
 
 ```json
-"logo": {"png": "iVBORw0KGgo…"}
+{
+  "agentryTheme": 3, "name": "Technical", "basedOn": "technical", "version": 1,
+  "paper": "a4",
+  "fonts": {"headings": "IBM Plex Sans", "body": "IBM Plex Sans", "code": "IBM Plex Mono"},
+  "accent": "#0f766e", "secondary": "",
+  "titleBlock": "ruled", "headings": "numbered", "headingScale": "regular", "margins": "regular",
+  "tables": {"tinted": true, "banded": true}, "quotes": "callout",
+  "brand": {"name": "", "strapline": "", "contact": [], "website": "", "confidentiality": ""},
+  "header": {"style": "titleAndPage", "slots": ["{title}", "", "{page} of {pages}"]},
+  "footer": {"pageNumbers": "nOfN", "slots": ["", "", ""]},
+  "cover": {"style": "geometric", "shows": ["title", "subtitle", "author", "date"], "when": "long"}
+}
 ```
 
-`pkg/reportdesign` holds it to a PNG of at most 512 KB and 1,024 pixels
-each way that decodes whole, and its canonical form and SHA-256 cover it. A
-design without a logo has no `logo` key, so the built-ins' documents and
-hashes are unchanged. A `GET` (or the answer to a `PUT`) carries the logo
-only with `?include=logo`, because a client built before logos refuses a
-key it does not know and would run without the design. A `PUT` of a design
-with no `logo` leaves a stored logo as it is, so such a client cannot drop
-one by saving. A `PUT` of a design that carries one replaces it with the
-core's own encoding of it. Clearing the design, clearing the account's
-data and erasing the account delete the logo with it.
+**The document.** Every field is present and no other key is accepted; the
+canonical form is at most 24 KB without its images and custom cover.
 
-A CLI run takes the first of these that is set:
+- `name` (60 characters) is the design's label; `basedOn` names the
+  built-in it started from; `version` is its revision.
+- `paper` is `a4` or `letter`; `titleBlock` `band`, `bar`, `ruled` or
+  `none`; `headings` `rule`, `bar`, `smallcaps`, `numbered` or `plain`;
+  `headingScale` `compact`, `regular` or `generous`; `margins` `narrow`,
+  `regular` or `wide`; `quotes` `callout` or `plain`; `footer.pageNumbers`
+  `none`, `n` or `nOfN`.
+- The three faces come from the twenty-two families in the Typst image:
+  any for headings, a sans or serif that is not a display face
+  (Montserrat, Playfair Display, Fraunces) for the body, a mono for code.
+- `accent` is a `#rrggbb` colour in lower case; `secondary` another, or
+  empty for none. Each must reach 4.5:1 on white where it carries text and
+  3:1 where it colours only rules, bars, shapes and tints. The accent
+  carries text under a `band` title block, `smallcaps` or `numbered`
+  headings, and a cover that is drawn in the `band`, `largeType`, `plate`
+  or `custom` style (the last two draw as `band` when they cannot be drawn
+  as themselves), or `split` with no secondary; the secondary carries text
+  on a drawn `split` cover. A refusal names the nearest shade that passes. Each
+  colour's tint is derived (12% of it over white), never stored.
+- `brand` is who the report is from: `name` (60 characters), `strapline`,
+  up to four `contact` lines, `website` (a host name or an https address,
+  drawn as text, never a link) and `confidentiality` (120 each), every one
+  optional. The template draws them where a header, a footer or a cover
+  asks for them.
+- `header` is the running header, drawn from page 2 on a report, on every
+  page of a memo and never on a letter: `style` `none`, `rule`,
+  `brandLine` (the brand's name at the left), `titleAndPage` or `logoLeft`
+  (the logo small at the left), and three `slots` (left, centre, right).
+  `footer` has its page numbers and three slots of its own. A slot is one
+  line of at most 120 characters of literal text and **tokens** from a
+  closed set: `{title}`, `{author}`, `{date}`, `{page}`, `{pages}`,
+  `{brand}`, `{section}` (the current level-1 heading) and
+  `{confidentiality}`. The template substitutes the tokens and sets the
+  result as text, never evaluates it; anything else between braces, and
+  any Typst markup in a slot, is literal text on the page.
+- `cover` is the cover page: `style` from the six built-in layouts or
+  `custom`; `shows`, the facts it carries, each at most once, from
+  `title`, `subtitle`, `author`, `date`, `brand`, `logo` and
+  `confidentiality`; and `when`: `long` draws it for a titled report past
+  the template's length threshold, `always` for every titled report,
+  `never` for none.
+- Every free text is one line of plain text: no control, line-break,
+  bidirectional formatting or other invisible format characters
+  (zero-width characters, the soft hyphen, the tag block).
 
-1. `agentry run --report-theme <name>`, for that run alone;
-2. the account's report theme, when the CLI is signed in to its registry
-   (read when the run starts, but not by `--dry-run` or `--prepare`; an
-   account that never chose one is skipped);
-3. `report.theme` in the CLI's config (`~/.config/agentry/config.yaml`):
+**The cover styles.** `band` sets the title in white on a full-height
+accent panel at the top third. `split` runs a secondary panel down the
+left third with the brand and the logo in white, the title in ink on
+white. `geometric` is an ink title on white with accent and secondary
+shapes. `largeType` sets the title at display size in the accent and
+nothing else above the fold. `framed` is a hairline frame, a centred title,
+the brand and the date. `plate` runs the cover image across the top half
+with the title block below, and without a cover image draws as `band`.
+`custom` draws the design's custom cover, and falls back to `band` when
+that cannot be drawn.
 
-   ```yaml
-   report:
-     theme: letter
-   ```
+**The built-in themes** are ten kits, each a complete design that is
+exactly a value of the editors' model: Plain (the default, near-monochrome),
+Classic, Modern, Editorial, Technical, Boardroom, Studio, Field, Civic and
+Lumen. Loading one is one click, and its document round-trips byte for
+byte. None carries a logo, a name, an address or Agentry's branding.
 
-4. Plain.
+**The images.** A design may carry three, each the person's own upload,
+never the model's and never a URL, each kept only as the core's own
+encoding of its pixels and never counted in the 24 KB:
 
-A name typed in the flag or the config that is not a theme's refuses the
-run before anything starts (exit 2). The account's theme is only read: if
-the registry cannot be reached, or names a theme this CLI does not have,
-the run warns on stderr and takes the next choice, since how a PDF looks is
+- the **logo** (`logo`), a PNG of at most 512 KB and 1,024 pixels each way,
+  drawn in the title block, on a cover whose facts include it and in a
+  `logoLeft` header;
+- the **cover image** (`coverImage`), a PNG or a JPEG of at most 2 MB and
+  2,048 pixels each way, under the key that names its format
+  (`{"jpeg": "…"}`), drawn across the top of a `plate` cover and offered to
+  a custom cover;
+- the **custom cover** (`customCover`), below.
+
+**The custom cover** is the one field of a design that is code. Its
+`source` is Typst, at most 32 KiB of text, which the person writes or the
+Report Designer writes for them; its `images` are up to six PNG or JPEG
+files, 2 MB in all; its `thumbnail` is a PNG of its last render, at most
+300 KB, for the editors. When the cover style is `custom` and the form and
+`when` call for a cover, the runner's tools server writes the source as
+`cover.typ` and the images under `cover/` in the render root, and the
+template calls the source as a function of the facts it has (the title,
+subtitle, author and date, the brand block, the design's colours and faces,
+the paths of the logo and the images) and places what it returns as the
+first page, then continues as a built-in cover does. The trust boundary of
+that code is the render root and nothing beyond it: it can read the report,
+the design, the facts and the images copied there, all of them the
+person's own or the agent's writing and nothing of the runner's or the
+registry's, and it has no shell, no network, no package imports and no file writes,
+because the renderer runs under the same confinement as every export
+(offline, the package downloader compiled out, a fixed argument list, an
+empty environment, a time and memory cap). The registry holds the cover to
+its bounds and never reads the code. A custom cover that fails to compile,
+draws more or fewer than one page, leaves an image untagged or runs past
+the cap is passed over for the design's built-in cover style; the agent's
+answer and the receipt say so, naming the kind of failure and never the
+compiler's text, and the export never fails for its cover.
+
+**The library.** The registry keeps an account's designs at
+`/api/v1/user/report-designs`, with the `user:profile` scope that the CLI's
+and the desktop's sign-in carries, and every route reaches only the
+caller's own:
+
+- `GET /api/v1/user/report-designs` lists them (id, name, the built-in it
+  started from, its revision, which images it has) and names the default.
+  An account with no designs, or none as the default, answers no default,
+  which is not the same as Plain: a signed-in client then falls to its own
+  configuration, else Plain.
+- `POST /api/v1/user/report-designs` adds one from its document
+  (`{"design": {…}, "default": true}`), validated as above; an eleventh is
+  409. `default` makes it the default; without it the default is unchanged.
+- `GET`, `PUT` and `DELETE /api/v1/user/report-designs/{id}` read, replace
+  and remove one. A `PUT` replaces the document and leaves the images as
+  they are unless the document carries them, so a client that does not
+  know an image never drops one by saving. Deleting the default leaves the
+  account with none.
+- `PUT /api/v1/user/report-designs/default` with `{"id": "…"}` picks the
+  default; `{}` or `{"id": null}` makes none the default.
+- `PUT` and `DELETE /api/v1/user/report-designs/{id}/logo` and
+  `/cover-image` take and remove an image: one multipart part named `file`,
+  a PNG or a JPEG within the bounds above, decoded, scaled down to fit and
+  encoded again from its pixels, so nothing of the upload but its pixels is
+  kept. SVG, GIF and anything else is 415; over a bound is 413.
+- `PUT` and `DELETE /api/v1/user/report-designs/{id}/custom-cover` take
+  and remove the custom cover whole, as JSON (`source`, `images` in base64,
+  `thumbnail`), each image encoded again by the core.
+- The images come only with `?include=assets`, on a read and on the answer
+  to a write; without it the document comes without `logo`, `coverImage`
+  and `customCover`, and the record says which it has, so a client that
+  does not draw them reads the document whole and small.
+
+A refusal is a 422 whose field is `design.<path>` (`design.fonts.body`,
+`design.cover.shows.1`). The answer, and every later read, is the design's
+canonical document. A document of an earlier version is refused by its
+version, with no mapping: the registry moved every stored version-2 design
+forward once, as one default design of the same name with no header, its
+footer line in the left slot, a `band` cover for a `band` title block and
+a `framed` cover otherwise, drawn for a long report. Clearing the account's
+data and erasing the account remove every design and image.
+
+**Suggested colours.** The core can read a logo's two dominant colours and
+offer each as the nearest shade that passes the contrast rule for text,
+for an editor to show as a suggestion for the accent and the secondary;
+nothing applies them unasked.
+
+**House designs.** An organization keeps a library of its own, which its
+admins make and its members pick for a run: a brand is usually an
+organization's, and a house design spares each member a copy of it. The
+routes are the personal ones under the organization, with the same
+validation, the same images and the same answers, at
+`/api/v1/orgs/{org}/report-designs`:
+
+| Route | Who |
+|---|---|
+| `GET /api/v1/orgs/{org}/report-designs`, `…/{id}`, `…/{id}?include=assets` | members: the library, one design, one design with its images |
+| `POST /api/v1/orgs/{org}/report-designs` | admins: add a design from its document; an eleventh is 409 |
+| `PUT`, `DELETE /api/v1/orgs/{org}/report-designs/{id}` | admins: replace the document (the images stay unless it carries them), remove the design |
+| `PUT`, `DELETE …/{id}/logo`, `…/{id}/cover-image`, `…/{id}/custom-cover` | admins: the images, as a person's own |
+
+What differs from a person's library: a design's name is unique within the
+organization, compared without regard to case, since a run names a house
+design by the organization's handle and the design's name (`org/NAME`), so
+a second of a name is 409; there is no default, a member picks a house
+design per run and a run that picks none takes the person's own default;
+and a member cannot change a house design, so an admin's change reaches
+every member's next run. A read needs the `user:profile` scope a sign-in
+carries, a write the `org:admin` scope. Membership is read at every call:
+a signed-in caller who is not an active member of the organization is
+answered 404 on every route, as for its shared knowledge, so a member who
+is removed, or who leaves, is refused the library from their next call on
+and their next run goes on in their own default. While an organization is
+in its decommission hold the reads still work and the writes do not, and
+its erasure removes every house design and image. Each admin's write is in
+the organization's audit log (`org.report_design_create`,
+`org.report_design_update`, naming the image when one changed, and
+`org.report_design_delete`), naming the design and never a byte of it.
+
+**How a run takes a design.** A hosted run's job carries the design the run
+picked, or the account's default, to a sandbox host that says it takes the
+design's version; a host that reads only version 2 is handed the design's
+version-2 projection (its accent, faces, title block, headings, tables,
+quotes, page numbers and the first footer slot's text, with a family or a
+built-in it does not know replaced by the nearest it does). A CLI that
+does not read the library takes its own configuration, else Plain. A choice typed at the CLI that is not a design
+refuses the run before anything starts (exit 2); an account design the CLI
+cannot read is a warning and the next choice runs, since how a PDF looks is
 no reason to stop a run.
 
-The other places the theme is chosen and used:
+The other places the design is chosen and used:
 
-- **The site** sets the design on its *Report design* page.
-- **The desktop app** sets it on its own *Report design* page and passes
-  the account's choice to every local run and chat. It has no
-  `report.theme` of its own, so *Not chosen* is Plain there.
+- **The site** keeps the library on its *Report design* page.
+- **The desktop app** keeps it on its own *Report design* page and passes
+  the picked design to every local run and chat. It has no configuration
+  of its own, so *Not chosen* is Plain there.
 - **A hosted run** holds a run grant, not the person's sign-in, so its CLI
-  never reads the account. Agentry reads the account's choice when it hands
-  the run to a sandbox host and puts it in the job, and the host passes it
-  as `--report-theme`. So the receipt says
-  "chosen by the --report-theme flag". A host whose runhost is too old to
-  take it is sent no theme, and its runs use Plain.
+  never reads the account. Agentry reads the design when it hands the run
+  to a sandbox host and puts it in the job.
 
-There is no theme picker in a run dialog.
+The agent never picks a design.
 
 ### What the receipt records
 
@@ -3218,7 +4117,7 @@ envelope lists them and the CLI can copy them to a folder.
 | Argument | Meaning |
 |---|---|
 | `deliverable` | `true` when the file is what the person asked the run for. `false` takes a mark off a file the run marked earlier. |
-| `title` | with `deliverable: true`, a name for the file: one line of plain text of at most 120 characters, with no control, line-break or bidirectional formatting character. Without a title the file's name, less its extension, is the title. A title without `deliverable: true`, or one that is not one line of plain text, is refused before anything is written. |
+| `title` | with `deliverable: true`, a name for the file: one line of plain text of at most 120 characters, with no control, line-break or bidirectional formatting character. Without a title the file's name, less its extension, is the title. From CLI v0.7.64 a title with no `deliverable` marks the file as a deliverable, since only a deliverable has one; a title beside `deliverable: false`, or one that is not one line of plain text, is refused before anything is written. Earlier releases refuse a title without `deliverable: true`. |
 
 The [System Prompt](#the-system-prompt) tells the agent to mark the file the
 person asked for and to leave working notes, drafts and data it only used
@@ -3252,6 +4151,82 @@ The runner picks, so a run that never heard of marking still shows its work:
 A file the runner picked has `"marked": false`. A run that failed lists no
 deliverables and writes no `deliverable.md`, and neither does a run whose
 teardown could not delete a secret and so ended as a failure.
+
+### The envelope's `usage` counts
+
+Beside its tokens, cost, time and turns, the envelope's `usage` block counts
+what the harness did to carry the conversation on. A count of nothing is left
+out, so most envelopes have none of them:
+
+```json
+"usage": {
+  "inputTokens": 48211, "outputTokens": 1930, "costUsd": 0.0421, "wallMs": 96114, "turns": 14,
+  "loopNudges": 1,
+  "lengthRecoveries": {"answer": 1},
+  "resultClears": 1,
+  "compactions": {"threshold": 2, "request": 1}
+}
+```
+
+- `loopNudges` (CLI v0.7.51 or later) counts the times the harness told the
+  model to stop repeating the same tool call
+  ([when the model repeats a call](#one-tool-result-at-a-time-pages)).
+- `lengthRecoveries` (CLI v0.7.55 or later) counts the answers taken out of
+  the conversation because the output limit cut them off, by what was cut:
+  `answer`, `reasoning` or `toolCall`
+  ([when an answer reaches the output limit](#when-an-answer-reaches-the-output-limit)).
+- `resultClears` (CLI v0.7.56 or later) counts the times the harness replaced
+  old tool results in the conversation with short placeholders, after the
+  model server's cache of the conversation had expired. One clear may replace
+  several results.
+- `compactions` (CLI v0.7.56 or later) counts the times the conversation was
+  replaced by a summary of it, by why: `threshold` when it neared the model's
+  window, `overflow` when the model's server refused it as too long,
+  `request` when the runner asked for the summary, as it may for a persistent
+  agent's conversation, and `loop` (CLI v0.7.64 or later, the Agentry harness) when the
+  summary was the harness's answer to a model repeating itself
+  ([when the model repeats itself](#when-the-model-repeats-itself-on-the-agentry-harness)).
+
+A one-shot run's envelope carries them from the versions named. From CLI
+v0.7.56 the envelope of an interactive session and of each segment of a
+persistent agent carries them too. Every count comes from what the harness
+reports of itself, so a harness that does not report one leaves it out. A
+one-shot run on Docker Agent reports `loopNudges`, `lengthRecoveries` and,
+from CLI v0.7.58, `compactions`; it leaves `resultClears` out, since its
+cache-expiry clear happens only when a conversation resumes. An interactive
+session or a persistent agent on Docker Agent reports neither
+`resultClears` nor `compactions`. The Agentry harness reports all four
+everywhere.
+
+### The envelope's `checklist` block
+
+A release's one-shot run that keeps a checklist (CLI v0.7.45 or later) has a
+`checklist` block in its envelope, recording the agent's own list as it
+ended and the finish checks the runner made ([the finish
+check](#the-scratch-folder)):
+
+```json
+"checklist": {
+  "ending": "finished with 1 open step: write the report",
+  "steps": 3,
+  "open": ["write the report"],
+  "finishChecks": [
+    {"open": 2, "message": "Your checklist has open steps:\n- query each package (in progress)\n- write the report (pending)\nContinue them, or drop each one with its reason and finish."}
+  ]
+}
+```
+
+- `ending` is `all steps done` (every step is marked done or dropped),
+  `no checklist` (the agent kept none), or `finished with N open steps: …`
+  naming them.
+- `steps` counts the list's steps and `open` names those pending or in
+  progress.
+- `finishChecks` has one entry for each ask, at most two: how many steps
+  were open and the message the harness was started with.
+
+The block says what the agent marked, not that the work was checked. A run
+that is not a release's one-shot run, a built-in's for instance, has no
+`checklist` block.
 
 ### The envelope's `deliverables` block
 
@@ -3600,7 +4575,9 @@ the path the run sees:
 
 A call may name a folder or a file beneath an area. A path outside the
 areas this run has is refused, and so is a link that would lead out of
-one. The tools exist only while the run has an area to search, and their
+one. From CLI v0.7.64 a path written without its area in front (`osv/ids.md`
+for `/scratch/osv/ids.md`) is searched where one area alone holds it, and
+refused, naming each, where more than one does. The tools exist only while the run has an area to search, and their
 descriptions name the areas it has. A pack's `manifest.json` is never an
 answer.
 
@@ -3626,12 +4603,17 @@ text the gateway scans.
 - `glob`, a file filter relative to `path` (`*.md`, `wiki/**/*.md`; a
   leading `!` leaves matching files out), and `type`, one of ripgrep's file
   types (`md`, `py`, `go`, `json`). Over the inputs, which are searched by
-  name, the server applies the glob itself and refuses a type;
+  name, the server applies the glob itself, and from CLI v0.7.64 the type too,
+  by ripgrep's own list of the names each type is (earlier releases refuse a
+  type there);
 - `ignoreCase` and `fixedStrings`;
 - `output`: `files` (the default) lists the files that match, `content`
   gives each matching line as `path:line: text` (with up to five lines of
   `context` around it, as `path-line- text`; a long line is cut to 400
-  bytes around its match), and `count` gives the matching lines per file;
+  bytes around its match), and `count` gives the matching lines per file.
+  From CLI v0.7.64 a `context` above five is taken as five, which the
+  answer's first line says, and a `context` with no `output` shows the
+  content; earlier releases refuse both;
 - `maxResults` and `offset`, for paging;
 - `view`, over the inputs alone: `text` or `original`.
 
@@ -3946,11 +4928,133 @@ plan, so `agentry run` picks it without `--adapter`.
 | Adapter | What runs | Modes | Isolation |
 |---|---|---|---|
 | `docker-agent` (default) | Docker Agent, built from its pinned upstream commit and published signed as `ghcr.io/blaktron/agentry-docker-agent-src`, pinned by digest | autonomous, interactive (Agent Client Protocol over the container's stdio) | a container on the run's internal network: it has no route out but the proxy |
+| `agentry-harness` | the harness built into the runner: part of the runner image your computer builds from the CLI's own source, so nothing is pulled for it | autonomous, interactive (its own line-delimited JSON over the container's stdio) | a container on the run's internal network, as for `docker-agent`, running as an unprivileged user on a read-only root with the conversation's record as its one writable mount |
 | `claude` | **your own installation** of Claude Code, as a process of your user | autonomous, interactive (Claude Code's own bidirectional stream-json) | the harness is outside the run's network boundary — see below |
 | `codex` | **your own installation** of the OpenAI Codex CLI, as a process of your user | autonomous, interactive (codex's own app-server protocol) | as for `claude` — see below |
 | `codex-image` | OpenAI's Codex CLI in agentry-dockerimages' signed `agentry-codex` image, pinned by digest | autonomous, interactive (codex's app-server; an autonomous run is one session turn) | a container on the run's internal network, as for `docker-agent`; the default for a ChatGPT plan |
 | `claude-image` | Claude Code in an image **your computer builds** from pinned npm packages, never published | autonomous, interactive (stream-json) | a container, as above; runs only on a Claude subscription sign-in, and is its default |
 | `copilot-image` | GitHub's Copilot CLI in an image your computer builds from a checksummed release download, never published | autonomous, interactive (Copilot CLI's JSON-RPC server mode, driven by the runner) | a container, as above, with nothing mounted; runs only on a Copilot plan sign-in, and is its default |
+
+### Choosing the container harness
+
+CLI v0.7.57 or later. Two harnesses run a QuickAgent in a container for a
+model paid by a key, a connected account or your Agentry credits:
+`docker-agent`, the default, and `agentry-harness`. Both run the same
+QuickAgents under the same policy, tools, network boundary and budgets, and
+a run's envelope names the one that ran (`harness.adapter`, beside
+`harness.imagePin`).
+
+```text
+agentry harness                       # which one runs use
+agentry harness use agentry-harness   # choose the Agentry harness
+agentry harness use docker-agent      # go back to the default
+```
+
+The choice is the policy's `containerHarness` ([`agentry
+harness`](#agentry-harness)). What follows it:
+
+- **A run, a schedule's run and an interactive session** that name no
+  `--adapter`, from their next start. One under way finishes on the harness
+  it started on.
+- **A persistent agent**, at its next turn. A stored conversation belongs to
+  the harness that stored it, so the agent's next segment starts a new one
+  from its memory and the last exchange, in either direction
+  ([Segments](#segments)).
+- **Not a model paid by a model sign-in.** A ChatGPT plan, a Claude
+  subscription and a Copilot plan each run on their vendor's harness
+  whatever the policy chooses.
+- **`--adapter` still names the harness of one run**, `--adapter
+  docker-agent` and `--adapter agentry-harness` included.
+
+The policy file holds the key only while the choice is not the default. Its
+keys are a closed set, so an Agentry CLI older than v0.7.57, or an Agentry
+Desktop built on one, refuses a policy that holds `containerHarness`. Update
+those on the same computer before you choose `agentry-harness`;
+`agentry harness use docker-agent` takes the key out again.
+
+### The Agentry harness
+
+The Agentry harness (`agentry-harness`) is the model loop the runner carries itself. It is a
+role of the runner image, which the CLI builds on your computer from its own
+source, so it moves with the CLI and the envelope pins it as `source
+<build> (built on this machine from the CLI's own source)`. It has no tool
+of its own: the run's gateway is its one tool source, and its configuration
+cannot name another.
+
+It reaches the model itself, through the run's proxy, on every provider
+`agentry setup` offers for a key: Anthropic, OpenAI, Google, Vultr,
+OpenRouter, Poe, Hugging Face, a server of your own (`custom`, or `openai`
+with a `baseUrl`) and Agentry credits. Another provider name is refused when
+the plan is compiled (exit 11), naming `docker-agent` as the way to run it,
+and so is an Anthropic subscription token.
+
+What differs from `docker-agent`:
+
+| | `docker-agent` | `agentry-harness` |
+|---|---|---|
+| One tool result | the run's [page](#one-tool-result-at-a-time-pages); a result past the harness's own 50 KiB keeps its **last** 50 KiB | the same page; a result past it keeps its **start**, cut after a whole line, with a notice that gives both sizes |
+| Cost | the harness reports its own running cost | the harness counts cost from a price list compiled into the CLI (a copy of the models.dev catalogue, read at no point in a run). Tokens are always reported; `usage.costUsd` is 0 for a model the list does not price, which includes a server of your own and Agentry credits, and `--max-cost` then has nothing to hold |
+| [The finish check](#the-scratch-folder) | the runner starts the harness again on the same conversation | the harness asks the runner before it ends the run, and the message joins the same turn; an answer with no text and no call is answered too |
+| [A message during a turn](#a-message-during-a-turn) | kept until the turn ends | joins the turn in flight |
+| Old tool results, when a session's or a persistent agent's turn starts after the model server's cache has expired | each result older than the two turns before gives way to a placeholder, and each browser result but the two newest. A result under 4 KiB stays unless it is a browser's or carries an image, and the placeholder says the result was read in full at the time and set aside to save space (CLI v0.7.61 or later, with its default harness; before, every old result went, as it still does on another image a policy pins) | the same, with the 4 KiB floor and the same placeholder |
+| [The envelope's counts](#the-envelopes-usage-counts) | `loopNudges`, `lengthRecoveries`, and in a one-shot run `compactions` (CLI v0.7.58 or later) | those, and `resultClears` and `compactions` everywhere |
+| The stored conversation | Docker Agent's own session store | an append-only record of the run's own, on the session volume |
+
+Both summarise a conversation as it nears the model's window, answer a tool
+call repeated without a change, go on from an answer cut at the output
+limit, and wait out a model server that is busy. A conversation one harness
+stored is not read by the other.
+
+#### When the model repeats itself, on the Agentry harness
+
+CLI v0.7.64 or later. A model on a long task can stop reasoning and repeat
+calls it has already made, sometimes for hours. The Agentry harness knows a
+call by its tool, its arguments and its result, and watches a turn for three
+things:
+
+- **the same calls in a row**: one call three times, or a round of two to
+  four calls three times;
+- **repeats in any order**: of the newest 20 calls, 12 or more repeat a call
+  made earlier in the turn with the same arguments and the same result. A
+  call whose result changed is never a repeat, so reading a file that is
+  being written, or polling, is not one;
+- **a silent stretch**, on a model server of your own only: 60 calls in a
+  row with no reasoning and no text, from a model that has written some.
+
+What it does about one goes in steps:
+
+1. **A message** after the calls' results, as on `docker-agent`: it names the
+   tools and the count, and tells the model to reach its goal another way, by
+   what its checklist says is left, or to say why the goal cannot be reached.
+   `usage.loopNudges` counts each.
+2. **A summary.** After two messages, the next streak has the conversation
+   replaced by a summary of it, as when it nears the window, followed by a
+   note that names the calls that were repeating. This happens once a turn,
+   and `usage.compactions.loop` counts it.
+3. **The end of the turn.** After that summary and two more messages, the
+   second of which says it is the last, a further streak of repeated calls
+   ends the turn with the error `loop detected: the model kept repeating
+   calls`. A silent stretch alone never ends a turn.
+
+An autonomous run ended that way is
+[started again on its conversation](#when-the-model-stops-without-an-answer),
+asked to take a different step, to finish with what it has or to end as
+blocked; the envelope's `restarts` lists it with the reason `loop_detected`.
+After the run's restarts are spent it ends as failed, with whatever reports
+it wrote, and the CLI's report of the failure says that the model kept
+repeating calls and that another model, or a narrower task, is likelier to
+finish than the same run again. A session's turn ends with the error, and the next message starts
+a new turn on the same conversation.
+
+Earlier releases answer only the same call five times in a row, or a round
+of two to four calls three times, with the message alone, however often.
+
+**The summary's size on a server of your own.** From the same release a
+conversation on a model server of your own is summarised when it reaches
+160,000 tokens, or the share of the window above, whichever is smaller. A
+local server may report a window of a million tokens, and a conversation
+that large makes every request slow long before it is full. Hosted models
+keep the share of their window alone.
 
 ### `claude`
 
@@ -4067,7 +5171,9 @@ and sends the request again:
 
 Either happens only if the turn or the run failed before its first tool call.
 One whose tools already ran is not sent again, because those tools could run
-twice: it fails at once with the provider's words.
+twice: it fails at once with the provider's words. The exception is an
+autonomous docker-agent run, which is resumed on its own conversation instead
+([below](#when-the-model-server-fails-during-a-run)).
 
 Each wait is announced, on stderr for an autonomous run and as a notice in a
 session. The runner waits at most 10 times for one turn or one run. It never
@@ -4080,13 +5186,418 @@ receipts keep every attempt, and the run's usage counts them all.
 A 429 is not a capacity answer. On a model sign-in it is the plan's limit,
 which is never retried ([Outcomes](#outcomes)).
 
+### When the model server fails during a run
+
+CLI v0.7.27 or later. An autonomous run under docker-agent keeps its
+conversation in a store of the run's own: a volume mounted in the agent
+container at `/session`, the container's one writable mount, removed when the
+run ends. When the harness ends on a failure of the model server after its
+first tool call, the runner starts it again on that conversation instead of
+failing the run. The failures that count are these:
+
+- a server error (HTTP 5xx), a capacity answer or a rate limit (HTTP 429),
+  after the harness's own quick retries;
+- a connection to the server that was refused, reset or dropped;
+- a stream that stalled;
+- a conversation that outgrew the model's window and could not be compacted.
+
+The restarted harness is given a fixed message to carry on from where it
+stopped, not the task again, so nothing it already did is started over. A tool
+call that was in flight when the server failed reaches the model as a call
+that returned no result. The message asks the model to check what such a call
+did before it calls it again, but a model can still repeat it.
+
+The runner waits 30 seconds before the first resume, then 60, then 120, and
+120 for each one after that, at most 5 resumes a run. Each wait is announced
+on stderr, and the stderr receipt marks each resume. It never waits past the
+run's `--timeout`, which counts from the harness's first start. The run's
+usage, its tool-call budget and its cost ceiling count every attempt. A
+failure before the first tool call is handled as
+[a capacity answer](#when-the-model-is-at-capacity) is, on a fresh
+conversation with the task. Any other failure ends the run at once.
+
+A conversation that outgrew a window the harness cannot compact in usually
+outgrows it again when it is resumed, so the resumes run out and the run fails
+as before. Record the model's window (`model.contextWindow`) so the harness
+compacts in time.
+
+### When the model stops without an answer
+
+CLI v0.7.53 or later. Some models, reasoning ones served locally most of all,
+end a turn with an empty answer, or with reasoning and no reply, while their
+task is unfinished. When an autonomous run under docker-agent ends that way
+after its first tool call, the runner starts the harness again on the run's
+conversation with one message:
+
+> Your last turn ended without a reply. Continue the task from where you are,
+> or give your final answer now.
+
+It asks at most twice. These starts share their limit of two with the
+[finish check](#the-envelopes-checklist-block), so a run is started again at
+most twice in all for either reason. A run that ended blocked, or that has
+too little time left, is not asked. The run's stderr announces each start, its
+usage and budgets count every one, and the envelope's `restarts` lists each
+with its `reason` (`empty_answer`, `reasoning_only_answer`, `finish_check` or
+`loop_detected`) and the message sent. The third ending stands, and the run's
+result is what the model gave then.
+
+A run on a harness that ends the run when the same call repeats (the
+`loop_detected` reason) is started again the same way, asked to take a
+different step, to finish with what it has, or to end as blocked. The default
+harness does not end a run for repeating: it tells the model, after every
+fifth identical call in a row, to reach the goal another way, and leaves the
+decision to stop to the model and the run's budgets. The Agentry harness
+ends a turn for repeating only after a message, a summary and a last warning
+([when the model repeats itself](#when-the-model-repeats-itself-on-the-agentry-harness)),
+and a run it ends that way is started again like this.
+
+### When an answer reaches the output limit
+
+CLI v0.7.55 or later. A model's answer can run into its output limit (the
+`max_tokens` a run sends, [`model.maxOutputTokens`](#the-models-settings-on-a-server-of-your-own)
+or a family's cap): a model caught repeating itself, or one that reasons
+through the whole limit before it replies. On the default harness the run does
+not end there. The harness takes the cut answer out of the conversation, keeps
+a one-line note in its place saying what was cut, and tells the model:
+
+- after a cut answer, that it ran past the limit and may have been repeating
+  itself, and to take one concrete step or give a short final answer;
+- after reasoning that reached the limit with no reply, not to reason it all
+  through again, and to take one concrete step or give a short final answer;
+- after a tool call cut off in its arguments, that the call was not run, and
+  to make it again with complete arguments, split into smaller calls if they
+  are long.
+
+A cut tool call is never run. The cut text is not the run's result and is not
+sent to the model again. This happens at most twice in a run; the second
+message says that another cut answer will end the run. The receipt counts
+each in `usage.lengthRecoveries`, by what was cut (`answer`, `reasoning`,
+`toolCall`).
+
+A run whose last answer still ends at the limit, the third time on the default
+harness or the first on a policy that pins the vendor's docker-agent image,
+fails with exit class `harness` and the reason `answer-cut`: its answer is
+incomplete. The envelope's `result` keeps the cut text for you to read. The
+run is not started again on its conversation, which would meet the same
+limit. A larger `model.maxOutputTokens` gives the model more room. Before
+CLI v0.7.55 such a run ended successfully with the cut text as its result.
+
+### The model's settings on a server of your own
+
+CLI v0.7.53 or later. A model on a server of your own (`custom`, or `openai`
+with a `baseUrl`) is sent the settings its maker recommends for its family,
+found from the model's name:
+
+- **Sampling**: temperature, `top_p`, and where the maker gives them `top_k`,
+  `min_p`, a presence penalty or a repetition penalty. Several makers name a
+  presence penalty as the cure for a model that repeats itself without end.
+- **A cap on one answer** (`max_tokens`): the longest answer the maker's card
+  shows, held to a quarter of the model's window. Without a cap a server
+  generates until the model stops, and a model caught repeating itself does
+  not stop. A family whose card gives no length gets no cap.
+- **Reasoning**: whether the chat template is told to reason
+  (`enable_thinking`), and whether earlier turns' reasoning is sent back. Some
+  templates read earlier reasoning only when it is sent back, and others are
+  trained without it.
+
+The families are NVIDIA Nemotron 3 and 3.5, Qwen3.5, 3.6 and 3.8 and
+Qwen3-Coder, DeepSeek, GLM, Kimi, MiniMax, Mistral (Magistral, Small 4, Large
+4, Devstral), Gemma 4 and Granite 4.2, with the values their model cards gave
+on 2026-11-10. A model of another family is sent nothing more than before,
+and the server's own defaults apply. `model.sampling` and
+`model.maxOutputTokens` in the policy replace a family's values key by key.
+Hosted models are sent nothing new.
+
+## Providers and saved models
+
+A computer keeps several models and runs each QuickAgent, schedule and
+persistent agent on the one it names (CLI v0.7.39 or later; the lists and
+`agentry models` and `agentry providers` arrived in v0.7.38):
+
+- A **provider** is a credential: a vendor's API key, a [model
+  sign-in](#model-sign-ins) (your ChatGPT, Claude or Copilot plan), a
+  [connected account](#connect-your-account) (OpenRouter, Poe, Hugging
+  Face), your Agentry credits, or an OpenAI-compatible endpoint of your own
+  with its address. A named vendor has one provider, whose id is the
+  vendor's name (`anthropic`, `openai`, `copilot`, `agentry`, …). Each
+  endpoint of your own is a provider of its own, `custom-<name>`.
+- A **saved model** is a provider plus a model id, under a name you give it.
+  A computer keeps up to **10**. A second saved model on a provider asks for
+  no new key or sign-in.
+- The **default** is the saved model a run, a schedule or a persistent agent
+  uses when it names none. The first saved model is the default until you
+  choose another.
+
+`agentry setup` still sets up one provider and one model, and that model is
+the default. Agentry Desktop's Settings → Models manages the same lists
+([the desktop app](#the-desktop-app)), and the two clients apply the same
+rules.
+
+### The policy: version 2
+
+The lists live in the operator policy, `policy.yaml`. A file that holds them
+is `policyVersion: "2"`. Here are two providers and three saved models:
+
+```yaml
+policyVersion: "2"
+providers:
+  anthropic:
+    apiKeyEnv: ANTHROPIC_API_KEY
+    apiKeySource: keyring
+    proxyAllow: ["api.anthropic.com:443"]
+  custom-lab:
+    name: Lab
+    baseUrl: http://192.168.1.20:11434/v1
+    proxyAllow: ["192.168.1.20:11434"]
+models:
+  - id: 3f9c0a12
+    name: Sonnet
+    provider: anthropic
+    model: claude-sonnet-5-5
+  - id: 7b21e4d0
+    name: Haiku
+    provider: anthropic
+    model: claude-haiku-4-5
+  - id: c04d88a1
+    name: Qwen
+    provider: custom-lab
+    model: qwen3
+    contextWindow: 32768
+default: 3f9c0a12
+```
+
+| Key | Meaning |
+|---|---|
+| `providers.<id>` | one credential, by provider id: a vendor's name, or `custom-<slug>` for an endpoint of your own (letters and digits of the name you gave it, joined by `-`). An id never holds a colon or whitespace |
+| `providers.<id>.apiKeyEnv` / `.apiKeySource` / `.apiKeyKind` / `.baseUrl` / `.proxyAllow` | what the version 1 `model` block's keys of the same names say, for this provider. The key itself is never in the file: `apiKeyEnv` names the variable, and with `apiKeySource: keyring` the OS keychain entry `provider:<id>` holds it. An endpoint of your own may take no key (no `apiKeyEnv`), and a run on it is given none |
+| `providers.<id>.name` | an endpoint of your own: the name you gave it |
+| `models[]` | the saved models, at most 10, each with `id` (made when it is saved, never changed: what a schedule or an agent names it by), `name` (yours, unique on the computer whatever its case), `provider` (a key of `providers`), `model` (the id the provider is asked for) and, for an endpoint of your own, `contextWindow` |
+| `default` | the `id` of the default saved model |
+
+The policy refuses an eleventh saved model, two of one name, a model whose
+provider is not there, a `default` that names no model, and a
+`custom-<slug>` provider without `baseUrl`. A version 2 file holds no `model`
+block, and a version 1 file holds no lists.
+
+**Version 1 is still read, and still written when it says enough.** A
+version 1 file's `model` block reads as one provider, named for its vendor,
+and the default saved model, named for the provider. Each `harness.<adapter>`
+block that names a `model` reads as a saved model of its own on the same
+provider, named for the adapter. Their ids are fixed by where they came
+from, so every read gives the same ones. The CLI writes `policyVersion: "2"`
+only when the lists hold something version 1 cannot say: a second provider
+or saved model, a `custom-<slug>` provider for an endpoint of your own, or a
+saved model's own name. Otherwise it writes version 1, so a CLI or desktop
+app older than v0.7.38 on the same computer keeps working. That older build
+refuses a version 2 file by its version.
+
+### `agentry providers`
+
+| Command | Does |
+|---|---|
+| `providers list` | each provider, how it pays (a key and where it is read from, a plan's sign-in, a connected account, Agentry credits, or no key), whether its credential is here (`key set`, `key in the keychain`, `signed in as …`, or `key missing` and `needs sign-in`), and the saved models on it; for one a sign-in or connected account pays, that account, the app it went through and when it was last used. Then every sign-in and connected account kept with no provider using it, each with the command that removes it. Never a key or a token |
+| `providers add <vendor>` | adds a provider; save a model on it next with `models add`. On a provider already here that a sign-in or connected account pays, signs in or connects again |
+| `providers remove <id> [--move-to <saved model>] [--keep-credential]` | removes the provider and every saved model on it, and forgets its credential on this computer |
+| `providers remove <id>`, with no provider `<id>` here | removes the sign-in or connected account still kept for it |
+| `providers remove <id> --sign-in` or `--connect` | removes the kept sign-in (`openai`, `anthropic`, `copilot`) or connected account (`openrouter`, `poe`, `huggingface`) alone, and leaves the provider |
+
+`providers list --json` prints `providers[]` and `signIns[]`. Each kept
+sign-in and connected account is in `signIns[]`, with its `vendor`, `kind`,
+`state`, `account`, `createdAt`, `lastUsedAt`, `provider` (the provider id it
+pays for) and `inUse` (false when no provider here uses it). A provider row a
+sign-in or connected account pays carries its `account`, `createdAt`,
+`lastUsedAt`, `app` and `keyExpiresAt`. The sign-ins and their place in
+`providers` need CLI v0.7.41 or later.
+
+`providers add` takes the credential in one of these ways:
+
+| Vendor | Flags | What pays |
+|---|---|---|
+| `anthropic`, `openai`, `google`, `vultr`, `openrouter`, `poe`, `huggingface` | `--api-key-env NAME`, or `--key-stdin` | a key in its variable (the vendor's usual one by default), or read from the standard input and kept in the OS keychain as `provider:<vendor>`; `--api-key-source keyring` reads the keychain when the variable is unset |
+| `openai`, `anthropic` | `--sign-in` | your ChatGPT plan, or your Claude subscription through Claude Code (`--installed` signs in the Claude Code installed on this computer instead of its image) |
+| `copilot` | `--copilot-plan individual\|business\|enterprise`, `--oauth-app` | your Copilot plan, signed in with GitHub |
+| `openrouter`, `poe`, `huggingface` | `--connect` | an account you connect in your browser |
+| `agentry` | none | your Agentry credits, through the registry you are signed in to (`agentry login` first) |
+| `custom` | `--name NAME --base-url URL`, with `--api-key-env` or `--key-stdin` when it takes a key | an OpenAI-compatible endpoint of your own, as the provider `custom-<name>` |
+
+A sign-in or a connect that is not kept yet is made then, in your browser
+([signing in](#signing-in-agentry-setup-and-agentry-providers)).
+`openai --sign-in --new-account` signs in to another ChatGPT account than the
+one this computer is registered for. A plain `http` address that leaves this
+computer is warned about and taken.
+
+A second provider for a named vendor is refused, with one exception: on a
+provider already here that your plan's sign-in or a connected account pays,
+`providers add` signs in or connects again (`openai --sign-in`, `anthropic
+--sign-in [--installed]`, `copilot`, `openrouter|poe|huggingface
+--connect`) and replaces the kept credential, revoking the one before where
+the vendor can. The provider and its saved models are left as they are, and
+the command says so; a flag that would change the provider (`--copilot-plan`,
+`--api-key-env`, `--base-url`, …) is refused. A provider paid by a key is set
+up again by removing it first. These need CLI v0.7.41 or later.
+
+`providers remove` deletes the provider's key from the keychain, or removes
+its sign-in or connected account (below), unless `--keep-credential`. While a
+schedule or a persistent agent names one of its saved models, the removal is
+refused with them listed, unless `--move-to` names the saved model they move
+to; that is also the new default when the default is on the provider. A
+sign-in or connected account kept with no provider using it is removed by
+`providers remove` with its provider's id (`openai` for the ChatGPT sign-in,
+`anthropic` for Claude, `copilot`, `openrouter`, `poe`, `huggingface`), and
+`--sign-in` or `--connect` removes one alone beside a provider that stays.
+`--json` says what was removed: `provider`, `providerRemoved` (true when the
+provider went), `credential`, and for a sign-in or connected account `signIn`
+(the name it is kept under) and `revocation`.
+
+### `agentry models`
+
+| Command | Does |
+|---|---|
+| `models list` | the saved models, `*` marking the default, each with its provider, model id and context window; then how many of 10 |
+| `models add <name> --provider <id> --model <model id> [--default] [--context-window N] [--yes]` | checks the model, then saves it; `--default` makes it the default |
+| `models edit <name> [--name NEW] [--provider <id>] [--model <model id>] [--context-window N] [--yes]` | changes a saved model and keeps its id, so whatever names it stays on it; a new provider or model id is checked first |
+| `models default <name>` | makes a saved model the default |
+| `models check <name> [--yes]` | checks a saved model again, as a save does, and changes nothing |
+| `models remove <name> [--move-to <name>]` | removes a saved model |
+
+Each takes a saved model by its name or its id, and `--policy FILE` for
+another policy file. The eleventh model, a name in use, or a provider the
+computer does not have is refused before the provider is asked anything.
+
+### The check when a model is saved
+
+`models add`, a `models edit` that changes the provider or the model id, and
+`models check` ask the provider before anything is written. A model the
+check refuses is not saved. A check that cannot reach the provider refuses
+the save with the reason (exit 11): run it again once the provider answers.
+
+| Provider pays with | The check |
+|---|---|
+| a key | the provider's model list, asked with the key, must name the model id |
+| a connected account | the same, at OpenRouter's, Poe's or Hugging Face's model list; an id's routing suffix after `:` (`:nitro`, a Hugging Face inference provider) is matched on the id before it |
+| an endpoint of your own | its model list (`<base URL>/models`) must name the id, asked with the key when it takes one. The window the endpoint reports for the model fills `contextWindow` ([the context window](#agentry-setup)), unless `--context-window` sets it |
+| a ChatGPT plan | the plan's own model list |
+| a Copilot plan | Copilot CLI's own model list, which runs in two containers; `auto` is never listed and is always taken |
+| a Claude subscription | one short message through Claude Code, since it has no list. The CLI says first: "To check this model, Agentry sends it one short message through Claude Code. The message counts toward your Claude plan's usage." and asks, or takes `--yes`; with no terminal and no `--yes` nothing is sent and nothing saved. An alias (`sonnet`, `opus`) is kept as typed, and the id it resolved to is shown beside it |
+| Agentry credits | the model is `agentry`, and a credits session must open and is ended at once |
+
+A list is asked over `http` or `https` alone, follows no redirect, is bounded
+in time and size, and no error carries the key. A refusal of a model id the
+provider does not offer names what it does offer.
+
+### Which model a run is on
+
+| Where | How it names a saved model | When it names none |
+|---|---|---|
+| a run | `agentry run --model <name\|id>` | the default |
+| a schedule | `schedule add` or `edit --model <name\|id>`, kept as the saved model's id; `edit --model ""` goes back to the default | the default when each run starts, so a new default moves it |
+| a persistent agent | `agent configure <agent> --model <name\|id\|default>`, kept as the saved model's id in its `config.yaml`; a running agent takes it at its next turn | the default |
+| a runhost's agents and schedules | one of the saved models that runhost holds ([on a runhost](#on-a-remote-runhost)) | the runhost's default |
+
+A run compiles from its saved model alone: its provider's credential,
+endpoint and `proxyAllow`, its model id and its context window. No other
+provider's key is read, and the agent container's egress is that provider's
+endpoint. The harness follows the credential, as it does for the default: a
+key runs on the [container harness](#choosing-the-container-harness) the policy chooses
+(docker-agent unless you chose the Agentry harness), a ChatGPT plan on Codex,
+a Claude subscription on Claude Code and a Copilot plan on Copilot CLI
+([model sign-ins](#model-sign-ins)). `--adapter` still overrides the harness. A
+saved model read from a version 1 `harness.<adapter>` block runs on that
+adapter, with that block's key, as `--adapter <adapter>` did; `--adapter
+<adapter>` with no `--model` runs on that block's saved model.
+
+**Nothing falls back to the default.** A run, a schedule's run or an agent's
+turn that names a saved model the computer does not have is refused (exit
+11), naming it. So is one whose provider's key is in neither its variable nor
+the keychain, or whose sign-in is not kept, before anything is laid down for
+it: the refusal names the saved model, its provider and the fix. A running
+persistent agent whose next turn is refused stays on the segment it has, and
+the next turn asks again. A plan is cached per saved model, so a run on
+another model compiles its own.
+
+`budgets.maxCostUsd` holds for whichever saved model a run is on. A run on a
+model paid by a sign-in records no dollars, so it is refused by the model's
+name while the policy sets a cost budget; `--max-cost 0` lifts the budget for
+that run ([tokens, not dollars](#tokens-not-dollars)).
+
+Moving a schedule or an agent to another saved model asks for no new
+consent: the model is your choice on your computer. A running agent says
+"The agent's model changed: its model is now <name> (<provider>/<model>)" at
+its next turn, and a model on another harness starts a new conversation that
+carries the last exchange ([segments](#segments)).
+
+Agentry Helper runs only in Agentry Desktop, so `agent configure main` is
+refused from the CLI; the desktop sets its model, and a removal moves it.
+
+### Removing a saved model
+
+`models remove` and `providers remove` are refused while a schedule, a
+persistent agent or Agentry Helper names a saved model being removed, and
+the refusal lists them (exit 11). `--move-to <saved model>` moves them there
+first, and a running agent takes the move at its next turn. Removing the
+default needs `--move-to` too, which names the new default. Nothing moves to
+the default on its own. With `--json`, the answer lists `removed`, `moved`
+(each schedule or agent, with the id of the model it named), `movedTo` and
+the `default`, and for a provider what became of its credential.
+
+### On a remote runhost
+
+A [remote runhost](remote-runhosts.md#saved-models) holds some of this
+computer's saved models, for its persistent agents and its schedules:
+
+| Command | Does |
+|---|---|
+| `agentry runhost model <runhost>` | lists the saved models the runhost holds, and its default |
+| `runhost model <runhost> --add <saved model> [--yes]` | makes one of this computer's saved models available there, checked there |
+| `runhost model <runhost> --remove <saved model> [--move-to <saved model>] [--keep-credential]` | takes one away |
+| `runhost model <runhost> --default <saved model>` | makes one of the runhost's saved models its default |
+
+`--add` gives the runhost the model's credential the way it already took
+each kind: a key is read here and kept in the runhost's store after you
+agree; a plan's sign-in is made on the runhost from your browser here,
+unless it keeps one; Agentry credits are paid with a token of the runhost's
+own; an endpoint that takes no key is sent its address alone. The runhost
+then runs the check above from where it is, and refuses the model, keeping
+nothing, when it cannot reach it. The first saved model a runhost holds is
+its default. `--remove` takes the provider's credential away with its last
+saved model there unless `--keep-credential`, and is refused while one of
+the runhost's agents or schedules names the model, unless `--move-to` names
+another.
+
+`agent configure <agent> --on <runhost> --model <name>` and `schedule add
+--on <runhost> --model <name>` name one of the saved models that runhost
+holds, and a name it does not hold is refused. A schedule on a runhost keeps
+no key of this computer's: each run there reads its model and key from the
+runhost's store, and a model that is gone is refused, never replaced by the
+default. `schedule edit <id> --on <runhost> --model <name|default>` moves a
+schedule there to another saved model the runhost holds, or to its default,
+from its next run; the runhost refuses a name it does not hold or cannot use
+now before anything changes, and nothing of this computer's is sent (CLI
+v0.7.44 or later, on both). A one-off `agentry run --on <runhost> --model <name>` may take any
+of this computer's saved models, and carries that one model's credential
+alone, for that run alone.
+
+### What the receipt records
+
+The run plan's and the envelope's `harness` block carry `savedModel`, the
+saved model's `id` and `name`, beside `model` (`<provider>/<model id>`) and
+the adapter. A persistent agent's segment and a runhost's job record it the
+same way. `run --plan --json` gains `model` (`savedModel`, `model`,
+`adapter`). `schedule show --json` gives `savedModel`, `followsDefault` and,
+when its next run would be refused for its model, `modelRefusal`. `agent list`
+has a MODEL column, and `agent show` a `model:` line; with `--json`, `model`
+holds `savedModel`, `model`, `followsDefault` and `refusal`. None of them
+ever names a key, an account or a token.
+
 ## Model sign-ins
 
 A **model sign-in** is your own grant that lets the runs on **your computer**
 spend a model vendor's plan instead of an API key: a ChatGPT plan, a Claude
-subscription through Claude Code, or a GitHub Copilot plan. You choose one in
-model setup, machine-wide, beside any number of kept keys; one choice is
-active at a time. A hosted run never spends one: it spends the model access of
+subscription through Claude Code, or a GitHub Copilot plan. A sign-in is a
+[provider](#providers-and-saved-models), and every saved model on it spends
+it: a run, a schedule or a persistent agent spends the plan when it is on one
+of those saved models, the default included. One sign-in is kept per vendor.
+A hosted run never spends one: it spends the model access of
 the deployment that runs it, and `agentry run` refuses a model sign-in plan
 for a hosted run (a run grant, a connections file or `--session-protocol`)
 before anything is installed.
@@ -4097,12 +5608,13 @@ account](#connect-your-account) (OpenRouter, Poe, Hugging Face) is not a model
 sign-in either: the vendor makes an ordinary key and a run spends it as it
 spends any key.
 
-A run may spend a plan you hold, by your explicit choice in model setup. A
-run on a key still spends the key.
+A run spends a plan you hold only when its saved model is on that plan's
+provider, which you chose. A run on a key still spends the key.
 
 ### The credential kinds
 
-The policy's `model.apiKeyKind` says what pays for the model:
+A provider's `apiKeyKind` (`model.apiKeyKind` in a version 1 policy) says
+what pays for its models:
 
 | `apiKeyKind` | Provider | What pays | Adapter a run uses by default |
 |---|---|---|---|
@@ -4120,7 +5632,7 @@ separate route of a pasted token; it is not the Claude sign-in below.
 Each kind has one egress allowlist, and the compiler refuses a run whose
 `model.proxyAllow` is anything else, so a run paid by a plan reaches the model
 and nothing else (never the vendor's token endpoint, which only the CLI talks
-to):
+to). The provider's `proxyAllow` is that list:
 
 | Kind | `model.proxyAllow` |
 |---|---|
@@ -4131,7 +5643,7 @@ to):
 An adapter declares the kinds it can spend; any other adapter handed a
 sign-in is refused by policy at plan time (exit 11).
 
-### Signing in: `agentry setup` and `agentry model-signins`
+### Signing in: `agentry setup` and `agentry providers`
 
 Model setup asks how to pay for a provider's models whenever a sign-in or a
 connect is one of the ways. Without the question, a flag says it:
@@ -4143,23 +5655,38 @@ connect is one of the ways. Without the question, a flag says it:
 | `copilot` | none: the sign-in is its only way to pay | `--provider copilot`, with `--copilot-plan individual\|business\|enterprise` (default `individual`: Free, Pro, Pro+ and Max) and `--oauth-app` | a Copilot plan; the model defaults to `auto` |
 | `openrouter`, `poe`, `huggingface` | `connect \| key` | `--connect` | a connected key ([below](#connect-your-account)); you type the model id |
 
+`agentry providers add openai --sign-in`, `providers add anthropic --sign-in`,
+`providers add copilot` and `providers add <vendor> --connect` make the same
+providers beside the ones a computer has, and `agentry models add` saves
+models on them ([providers and saved models](#agentry-providers)).
 Choosing a sign-in signs in (or offers the one already kept), asks for the
 model, writes the policy above, and prepares the image of the harness that
 choice needs instead of docker-agent's (`--skip-images` skips it). The Copilot
 plan is checked before any sign-in starts.
 
-`agentry model-signins` manages what is kept, apart from `agentry connections`:
+`agentry providers` manages what is kept, apart from `agentry connections`.
+Each sign-in and connected account is kept under a name of its own, and pays
+for one provider:
 
-| Command | Does |
-|---|---|
-| `agentry model-signins add <vendor>` | signs in or connects: `chatgpt`, `claude`, `copilot`, `openrouter`, `poe`, `huggingface` |
-| `agentry model-signins list` | lists what is kept: vendor, account, kind, state (`signed in`, `connected`, or `broken: …`), when it was last used; never a token (`--json` for machines) |
-| `agentry model-signins remove <vendor>` | removes a sign-in or disconnects an account; what that does at the vendor differs by vendor, below |
+| Kept as | Provider | Signed in or connected again by | Removed alone by |
+|---|---|---|---|
+| `chatgpt` | `openai` | `agentry providers add openai --sign-in [--new-account]` | `agentry providers remove openai --sign-in` |
+| `claude` | `anthropic` | `agentry providers add anthropic --sign-in [--installed]` | `agentry providers remove anthropic --sign-in` |
+| `copilot` | `copilot` | `agentry providers add copilot [--oauth-app]` | `agentry providers remove copilot --sign-in` |
+| `openrouter`, `poe`, `huggingface` | the same | `agentry providers add <vendor> --connect` | `agentry providers remove <vendor> --connect` |
 
-`add` takes `--new-account` for `chatgpt` (register again for another ChatGPT
-account), `--installed` for `claude` (sign in the Claude Code installed on
-this computer rather than the image's) and `--oauth-app` for `copilot`.
-`agentry doctor` checks a sign-in in the store.
+`agentry providers list` shows what is kept: account, kind, state (`signed
+in`, `connected`, or `broken: …`), when it was last used; never a token.
+`--new-account` registers again for another ChatGPT account, `--installed`
+signs in the Claude Code installed on this computer rather than the image's,
+and `--oauth-app` signs in to Copilot through Agentry's OAuth App. `agentry
+doctor` checks a sign-in in the store.
+
+`agentry model-signins add|list|remove` is the deprecated alias of these
+since CLI v0.7.41: hidden from the help, it still works with its own
+arguments (`add chatgpt`, `remove claude`, …) and `--json` shapes, and says
+on stderr which `providers` command replaces it. It will be removed in a
+later release.
 
 A sign-in prints its address and opens your browser (`AGENTRY_NO_BROWSER`
 stops it opening one). ChatGPT's sign-in and the connects wait up to ten
@@ -4198,7 +5725,10 @@ release binary after checking it against OpenAI's signature. The CLI pins the
 image by digest (`ghcr.io/blaktron/agentry-codex:0.166.0-2026.10.30.4@sha256:…`
 is its default for `images.harnessImages.codex-image`), and the CLI's CI
 verifies that digest against the signing workflow's identity on every pull
-request. An `images.harnessImages` entry of your own is yours to verify. `codex-image` may also run on an
+request. When OpenAI's newest release is newer than that one, setup builds
+it on your computer first ([newest releases first](#newest-releases-first)),
+and this image is the fallback. An `images.harnessImages` entry of your own
+is yours to verify. `codex-image` may also run on an
 OpenAI key, by choice. Your own installed Codex (`--adapter codex`) spends the
 plan too, reading the same token file with `cat` and mounting nothing; on
 Windows that adapter is refused, where the image is the
@@ -4212,11 +5742,12 @@ complete is never a success. A plan run sets `request_max_retries = 0` in
 Codex's provider block, so Codex does not ask a 429 again, at the price of no
 longer retrying a transient 5xx or network failure.
 
-**Removing it.** `remove chatgpt` revokes the grant at OpenAI's revocation
-endpoint (held to OpenAI's own domain) and forgets it. OpenAI asks that a
-sign-out keep the account-to-client registration and the host id, so those two
-files stay and the next sign-in presents the same registration; a sign-in as a
-different account through it is refused until `add chatgpt --new-account`.
+**Removing it.** Removing the ChatGPT sign-in revokes the grant at OpenAI's
+revocation endpoint (held to OpenAI's own domain) and forgets it. OpenAI asks
+that a sign-out keep the account-to-client registration and the host id, so
+those two files stay and the next sign-in presents the same registration; a
+sign-in as a different account through it is refused until `agentry providers
+add openai --sign-in --new-account`.
 
 ### A Claude subscription
 
@@ -4229,8 +5760,8 @@ directory is and which account `claude auth status` names. Only a `claude.ai`
 login counts: a Console or API-key login is refused and nothing is kept. The
 runner never reads what Claude Code keeps in that directory.
 
-**The sign-in is the browser's alone.** `agentry model-signins add claude`
-signs in the Claude Code image, in a container that is the one kind Agentry
+**The sign-in is the browser's alone.** `agentry providers add anthropic
+--sign-in` signs in the Claude Code image, in a container that is the one kind Agentry
 starts with open egress, because Claude Code reaches Anthropic's pages and
 token endpoint itself. Claude Code's callback listens on the container's own
 loopback, which Docker cannot publish. The image therefore carries a stand-in
@@ -4249,7 +5780,7 @@ gives its opener no address within ten seconds; with nothing to paste into, as
 in the desktop, the sign-in ends instead. A first sign-in that fails deletes
 the volume it made.
 
-`add claude --installed` signs in the Claude Code installed on this computer
+`--installed` signs in the Claude Code installed on this computer
 instead, with that Claude Code's own browser, in the directory
 `model-signins/claude-code` under the runner home. Each Claude Code is signed
 in separately, where it runs: the image's directory is the docker volume
@@ -4264,17 +5795,46 @@ on, so nothing outranks the sign-in.
 
 **Which harness.** The `claude-image` adapter: Claude Code, unmodified, in an
 image your computer builds at first use and nobody publishes, because Claude
-Code's licence grants no redistribution. The image is `agentry-claude-code:2.1.296`,
-built from `@anthropic-ai/claude-code@2.1.296` and its musl native package on
+Code's licence grants no redistribution. The image is `agentry-claude-code:2.1.322`
+(CLI v0.7.53 or later), built from `@anthropic-ai/claude-code@2.1.322` and its musl native package on
 agentry-dockerimages' `agentry-node-alpine` base. The policy's pin is the npm
 integrity of the first package (the `artifact` of the CLI's default
 `images.harnessImages.claude-image`, `sha512-…`); the CLI also carries the native package's, and holds both
 downloads to them before docker is touched, so a package whose bytes differ
-builds nothing. The native package is about 110 MB. The receipt's
+builds nothing. The native package is about 150 MB. The receipt's
 `harness.imagePin` reads `artifact sha512-…`, and the label is the build's own
 word: anyone with the docker daemon could tag another image that way. An
 image built under an older recipe of the Dockerfile is built again the next time
 it is needed. `--adapter claude` runs your installed Claude Code on the same kind.
+
+#### Newest releases first
+
+Setup (`agentry setup`, the Claude sign-in and Agentry Desktop's image
+preparation) asks the vendor for its newest Claude Code or Codex release, at
+most once a day. When that release is newer than the one this CLI pins and
+was tested on, setup builds it first:
+
+- **Claude Code**: the npm registry's `latest`. The wrapper's and the musl
+  native package's integrities must each carry the npm registry's signature
+  (`dist.signatures`) under the registry key the CLI carries. Each download
+  is then held to that integrity before docker is touched.
+- **Codex**: OpenAI's newest published release of `openai/codex`, built on
+  your computer. Before docker is touched, the CLI verifies the musl binary
+  against OpenAI's keyless Sigstore signature from `rust-release.yml` at the
+  release's tag and the commit that tag names, pushed by that tag. The image
+  has the same layout as `agentry-codex`.
+
+The build runs the binary once and requires the release's version. If any
+step fails (the vendor does not answer, a signature or an integrity does not
+match, the build or that check fails), setup says why and builds or pulls the
+tested release, as above. What it built is recorded in `harness-newest.json`
+beside the policy file. A run uses that image, and builds it again from the
+record if it is gone. The receipt's `harness.imagePin` note names the newest
+version and the tested one. The newest release has not been through the
+CLI's own conformance recordings; the adapter's flags, the gateway and the
+egress allowlist apply to it as to the tested one. To stay on the tested
+release, name it in `images.harnessImages.<adapter>`: a policy's own entry is
+never replaced.
 
 A Claude subscription run is Claude Code without `--bare` (bare mode reads no
 login), with `--setting-sources ""`, `ENABLE_CLAUDEAI_MCP_SERVERS=false`, the
@@ -4285,10 +5845,22 @@ The installed Claude Code also refuses to run when a `CLAUDE.md` sits in
 an ancestor of the run directory, and its managed settings, which the machine's
 administrator owns, are closed by no flag.
 
+**Checking a model.** A Claude subscription has no model list, so saving or
+checking a model on it (`agentry models add`, `edit`, `check`, `runhost
+model --add`, and Agentry Desktop's Settings → Models) sends one short
+message through Claude Code with the run's flags and one turn, and reads
+whether Claude Code answered. Before it does, the CLI and the desktop say:
+"To check this model, Agentry sends it one short message through Claude
+Code. The message counts toward your Claude plan's usage." Nothing is sent
+until you agree (`--yes` agrees from a script). An unknown or retired model
+id is refused at no cost, and an alias is kept as typed, with the id it
+resolved to shown beside it: an alias can resolve to another model under
+another Claude Code release.
+
 **Outcomes.** A rejected `rate_limit_event`, or `credits_required`, is the
 plan's limit, reported once with Claude Code's own reset time.
 
-**Removing it.** `remove claude` runs Claude Code's own `claude auth logout` in
+**Removing it.** Removing the Claude sign-in runs Claude Code's own `claude auth logout` in
 the image and in the installed Claude Code, each against its own directory, then
 deletes exactly the volume `agentry-claude-signin` and the directory
 `model-signins/claude-code`, whatever a record says, and forgets the record. A
@@ -4345,7 +5917,7 @@ every tool call, which the driver does not do). GitHub refusing the token says
 to sign in again.
 
 **Removing it.** GitHub's grant revocation needs a client secret that no client
-of Agentry's holds, so `remove copilot` submits the access token and both
+of Agentry's holds, so removing the Copilot sign-in submits the access token and both
 refresh tokens to GitHub's credential revocation. That endpoint answers 202
 before it acts, so the command says the tokens were **submitted**, not revoked,
 and that Agentry's app stays in your authorized apps (`https://github.com/settings/applications`)
@@ -4355,9 +5927,9 @@ within its eight hours.
 ### Connect your account
 
 OpenRouter, Poe and Hugging Face can be paid by a key the vendor makes for
-Agentry in your browser, instead of one you copy. `agentry model-signins add
-openrouter|poe|huggingface`, or the `connect` choice in setup (`--connect`),
-runs it. This is a **key**, not a model sign-in:
+Agentry in your browser, instead of one you copy. `agentry providers add
+openrouter|poe|huggingface --connect`, or the `connect` choice in setup
+(`--connect`), runs it. This is a **key**, not a model sign-in:
 
 | | OpenRouter | Poe | Hugging Face |
 |---|---|---|---|
@@ -4414,8 +5986,11 @@ words are in the masked error and the receipts, never in the reason.
 A plan pays, so a run on a sign-in records tokens and no dollars:
 `usage.costUsd` stays 0 whatever the harness reports, and the receipt's
 `model.cost` says tokens, not dollars. `--max-cost` has nothing to measure and
-is refused with a sign-in (exit 2); so is a `budgets.maxCostUsd` above 0 in the
-policy. Bound the run with `--max-turns` and `--timeout`.
+is refused with a sign-in (exit 2). A `budgets.maxCostUsd` above 0 in the
+policy is refused beside a default saved model on a sign-in, and a run on
+another saved model on a sign-in is refused by the model's name while the
+policy sets one (exit 11); `--max-cost 0` lifts it for that run. Bound the run
+with `--max-turns` and `--timeout`.
 
 ### Built-in QuickAgents
 
@@ -4441,13 +6016,14 @@ as a run's does. Every token handed to a run is masked in every file under
 
 ### In the desktop app
 
-The desktop's model setup, in its first-run wizard and in Settings → Model
-provider, offers each provider's ways to pay with a sign-in first: Sign in with
-ChatGPT or an API key, Use your Claude subscription or an API key, Sign in
-with GitHub, and Connect your account or a key for the three connects. Any
-number are kept and one is active; each shows *Signed in as …* or *Connected as
-…* with Remove or Disconnect, and Settings lists everything kept on the
-computer, the CLI's included. Every sign-in runs through the CLI's own
+The desktop's model setup, in its first-run wizard and in Settings → Models'
+*Add a provider…*, offers each provider's ways to pay with a sign-in first:
+Sign in with ChatGPT or an API key, Use your Claude subscription or an API
+key, Sign in with GitHub, and Connect your account or a key for the three
+connects. A sign-in is a provider, and any number of saved models can be on
+it; Settings → Models shows *Signed in as …* or *Connected as …*, marks a
+model whose sign-in is gone *Needs sign-in* with *Sign in again…*, and lists
+every sign-in kept on the computer, the CLI's included. Every sign-in runs through the CLI's own
 packages on the store they share, so there is one refresher per machine, and a
 run uses the harness the choice needs, not always docker-agent. Where the Claude
 relay cannot work (its port is in use) the sign-in ends with that reason and
@@ -4455,11 +6031,6 @@ offers no paste. GitHub's device code is shown, put on the clipboard, and
 GitHub's page opened. For a connect you type the model id. A Claude sign-in
 made only by the installed Claude Code does not count for the desktop, which
 runs the image.
-
-### Known limits
-
-Listing a Copilot plan's models through the harness is not supported; setup
-asks for the model.
 
 ## The output folder
 
@@ -4479,7 +6050,8 @@ asks for the model.
     events.ndjson        the raw harness event stream
     agent-stderr.log     the harness process's stderr
     gateway.log          the gateway's own log, tool calls included
-    proxy.log            the LLM egress proxy's decisions: one allow/deny line per CONNECT
+    proxy.log            the LLM egress proxy's decisions: one allow/deny line per CONNECT,
+                         and per request to a plain-http model endpoint (allow http / deny http)
     browser-proxy.log    a browser's browse proxy: every refusal, with its reason
     run-plan.json        the exact compiled plan that ran
     meta.json, task.txt  run identity, timing, budgets, the task input
@@ -4557,7 +6129,9 @@ model, the author or the person wrote; at most eight), for some codes a
 | `out-of-credits` | the agent: the model's provider answered 402, or said so: the account that pays has no credits (exit 16; never retried) | none | — |
 | `answer-in-reasoning` | the output: the release's output is schema-checked and the model ended the run on its reasoning, with no final message after it (exit 17); the reasoning is never taken as the result | none | — |
 | `tool-call-as-text` | the output: the model's final message is a tool call written in its own markup, which its provider's server did not parse into a call, so the agent stopped before it finished (exit 14; a one-shot run with a text result, CLI v0.6.1000 or later). The message stays the run's `result` and in the receipts. A local model's server must parse the model's tool calls (its chat template or tool-call setting) | none | — |
+| `answer-cut` | the agent: the model's last answer stopped at its [output limit](#when-an-answer-reaches-the-output-limit), so the run has no complete answer (exit 14; never started again) | none | — |
 | `host-refused` | readying a [target host](#target-hosts-a-server-named-at-run-time) before anything starts, or the host link's sign-in when the gateway starts it: a host the run will not reach (exit 11, except `host-unreachable` at the host link's start, exit 13) | the target host's question id (never its name or address) | `host-address` (an address a target host never is, one the policy's `hosts` lists exclude, or a name with no IPv4 address), `host-key-unknown` (a key on no file, not accepted at a terminal), `host-key-changed` (a key other than the one on file, or a revoked one), `host-auth` (the host did not accept the sign-in), `host-credential` (no sign-in given, or one that cannot be used; also an unanswered host), `host-unreachable` (the host did not answer on its port), `hosted` (a hosted run never reaches a target host) |
+| `desktop-refused` | binding the run to Agentry Desktop before anything starts ([the person's computer](#the-persons-computer-capabilitiesdesktop)): an application on your computer the run will not reach (exit 11) | the applications' ids (`blender`; `chosen` for one the person chooses; `computer` for computer use) | `desktop-unavailable` (no Agentry Desktop answers on this computer), `desktop-not-installed` (the installed server or its application is not ready), `desktop-not-granted` (computer use not granted in the scope the release asks, or not given by the computer's own system), `hosted` (a hosted run never reaches your computer); a call refused while the run goes on is not the run's reason, and is counted in the receipt's `desktop.<id>` line instead: `desktop-paused`, `desktop-stopped`, `desktop-declined`, `outside-window`, `desktop-unreachable` |
 
 The four model sign-in codes carry no names; the vendor's own words about a
 plan limit, a policy or a missing credit are in the masked error and the
@@ -4593,7 +6167,9 @@ The [desktop app](https://github.com/blaktron/agentry-desktop) mirrors
 the registry (browse, report cards, the MCP servers & tools section) and
 drives the same runner packages as the CLI: one-click setup with the
 provider table (including a prerequisites installer for the docker engine
-on Linux), guided profile configuration and intake questions as forms,
+on Linux), Settings → Models for the [providers and saved
+models](#providers-and-saved-models) under the same rules as `agentry
+models` (desktop v0.7.30 or later), a Model list wherever something runs, guided profile configuration and intake questions as forms,
 and in-app runs with task input, file/folder pickers for `/inputs` and the
 output folder, a keep-profile toggle, a live log stream, and the result
 envelope. An interactive release opens as a chat in the same run panel,
@@ -5067,9 +6643,16 @@ key variable's **name** only.
 | `uninstall ns/name [--plan] --json` | `ref`, `plan`, `installs[]`, `profiles[]`, `keptProfiles[]` (under `--keep-mcp`), `consentRecord` — with `--plan`, what would be removed and nothing removed |
 | `list [--check] --json` | `path` (the state file), `records[]` (each `installed.yaml` record plus `present`: its directory exists; with `--check`, `latest`, `updateAvailable` and `checkError` per record) |
 | `validate DIR --json` | `passed`, `manifest`, `issues[]` (`rule`, `severity`, `path`, `message`), `inventory[]`, `findings[]` (`ruleId`, `scanner`, `severity`, `confidence`, `title`, `filePath`, `lineStart`, `lineEnd`, `excerpt`, `detail`), `readErrors[]`, `fileCount`, `bundle`, `counts`, `strict`; the report prints and the exit is 1 when it failed |
-| `setup --json` | `policyPath`, `provider`, `model`, `apiKeyEnv` (a name), `baseUrl`, `images` ready\|skipped |
-| `run ns/name --plan --json` (or `--local DIR`) | the consent-free preview a client shows before a person consents: `ref`, `version`, `digest`, `mode`, `modes`, `plan` (the compiled plan, canonical — what a run would enforce), `planSha256` (the receipt's `runPlanSha256`, over the plan's canonical indented form — match it, do not re-derive it from the compact `plan` bytes), `contract`, `contractDigest`, `attestation` verified\|unsigned\|local\|mismatch\|unverifiable, `keyId`, `signed`, `installed`, `diff`, `needsConfirmation`, `reason`, `refusals[]` (every refusal the attestation and vulnerable-server gates would meet, in the order a run meets them: `kind` attestation\|vulnerable_server, `message`, `lift` — the flag that lifts it, `--allow-unsigned`, `--allow-unscanned` or `--allow-vulnerable-mcp`, absent when none does), `refusal` (deprecated: the first refusal's message). Asks nothing, records nothing, materializes into a temp home; exit 0 whether or not a run would be refused (`--dry-run` is the plan for a person who consented on the terminal) |
-| `run … --output-format json` | the result envelope: `agentry` (`run/v1`), `status`, `exitCode` and `exitClass`, `error`, for a failed run `stage` and `reason` ([Exit codes, stage and reason](#exit-codes-stage-and-reason)), `runId`, `ref`, `digest`, `attestation`, `capabilities_enforced`, `harness`, `usage`, `result`, `outDir`, `resultFile`, `receipts` (`dir`, `runPlanSha256`), `pdfs` (when the run exported a PDF: `theme` with `name`, `version` and `sha256`, and `files[]` with `path`, `sha256`, `pages` and `bytes`; [what the receipt records](#what-the-receipt-records)), `deliverables` (the files the run was for: `files[]` with `path`, `title`, `sha256`, `bytes`, `type` and `marked`; [deliverables](#deliverables)), `deliveries` (each copy `--deliver-to` made and each send to a [destination](#destinations-sending-a-runs-result-somewhere): `destination`, `kind`, `host` and `onMyNetwork` for a send, `object`, `sha256`, `status` and `error`), `fetchSaves` (when `fetch` saved a body into the scratch folder: `files`, `bytes`, `asked` and `ledger`; [the fetch ledger](#the-fetch-ledger-and-fetchsaves)), and `policy` (`path` of the operator policy file the run enforced, absolute; `source` default\|flag\|env — the runner home's file, `--policy`, or a home relocated by `AGENTRY_RUNNER_HOME`; `sha256`, the plan's `policySha256` — the digest of that file) |
+| `models list --json` | `default` (the default's id), `max` (10), `models[]` (`id`, `name`, `provider`, `model`, `contextWindow`, `default`) |
+| `models add\|edit\|default --json` | the saved model as saved (as one entry of `models[]`, with `resolved`, the id a Claude alias resolved to at the check) |
+| `models check <name> --json` | `ok`, `model` (as above, with `resolved`), `contextWindow` (what an endpoint of your own reported), `warning` |
+| `models remove\|providers remove --json` | `removed[]`, `moved[]` (each schedule or agent moved: `kind`, `name`, `id`, and `model`, the id it named), `movedTo`, `default`, and for a provider `provider` and `credential` (what became of its key or sign-in) |
+| `providers list --json` | `providers[]` (`id`, `vendor`, `name`, `kind`, `baseUrl`, `apiKeyEnv` (a name), `apiKeySource`, `state`, `models[]` by name) |
+| `runhost model <name> --json` | `runhost`, `models[]`: the saved models the runhost holds |
+| `setup --json` | `policyPath`, `provider`, `model`, `apiKeyEnv` (a name), `baseUrl`, `contextWindow` (when the policy names one; CLI v0.7.9 or later), `harness` (the harness runs on this model use; CLI v0.7.57 or later), `images` ready\|skipped |
+| `harness --json`, `harness use <name> --json` | (CLI v0.7.57 or later) `harness` (the container harness chosen), `default`, `choices[]`, `runsOn` (the harness a run on the default model takes), `policyPath`, and after a change `previous` |
+| `run ns/name --plan --json` (or `--local DIR`) | the consent-free preview a client shows before a person consents: `ref`, `version`, `digest`, `mode`, `modes`, `plan` (the compiled plan, canonical — what a run would enforce), `planSha256` (the receipt's `runPlanSha256`, over the plan's canonical indented form — match it, do not re-derive it from the compact `plan` bytes), `contract`, `contractDigest`, `model` (the saved model the plan was compiled on: `savedModel` with its `id` and `name`, `model` as `<provider>/<model id>`, and `adapter`), `attestation` verified\|unsigned\|local\|mismatch\|unverifiable, `keyId`, `signed`, `installed`, `diff`, `needsConfirmation`, `reason`, `refusals[]` (every refusal the attestation and vulnerable-server gates would meet, in the order a run meets them: `kind` attestation\|vulnerable_server, `message`, `lift` — the flag that lifts it, `--allow-unsigned`, `--allow-unscanned` or `--allow-vulnerable-mcp`, absent when none does), `refusal` (deprecated: the first refusal's message). Asks nothing, records nothing, materializes into a temp home; exit 0 whether or not a run would be refused (`--dry-run` is the plan for a person who consented on the terminal) |
+| `run … --output-format json` | the result envelope: `agentry` (`run/v1`), `status`, `exitCode` and `exitClass`, `error`, for a failed run `stage` and `reason` ([Exit codes, stage and reason](#exit-codes-stage-and-reason)), `runId`, `ref`, `digest`, `attestation`, `capabilities_enforced`, `harness` (with `savedModel`, the saved model's `id` and `name`, beside `model`, `<provider>/<model id>`), `usage` (tokens, cost, time and turns, and [the counts of what the harness did](#the-envelopes-usage-counts)), `result`, `outDir`, `resultFile`, `receipts` (`dir`, `runPlanSha256`), `pdfs` (when the run exported a PDF: `theme` with `name`, `version` and `sha256`, and `files[]` with `path`, `sha256`, `pages` and `bytes`; [what the receipt records](#what-the-receipt-records)), `deliverables` (the files the run was for: `files[]` with `path`, `title`, `sha256`, `bytes`, `type` and `marked`; [deliverables](#deliverables)), `deliveries` (each copy `--deliver-to` made and each send to a [destination](#destinations-sending-a-runs-result-somewhere): `destination`, `kind`, `host` and `onMyNetwork` for a send, `object`, `sha256`, `status` and `error`), `fetchSaves` (when `fetch` saved a body into the scratch folder: `files`, `bytes`, `asked` and `ledger`; [the fetch ledger](#the-fetch-ledger-and-fetchsaves)), and `policy` (`path` of the operator policy file the run enforced, absolute; `source` default\|flag\|env — the runner home's file, `--policy`, or a home relocated by `AGENTRY_RUNNER_HOME`; `sha256`, the plan's `policySha256` — the digest of that file) |
 | `draft … --json` | the draft itself, `draft.json`: `manifest` (the v2 manifest as JSON), `instructions`, `notes`, `matches[]` (`ref`, `why`), `sources[]` (`url`, `used`, `withheld`), `openQuestions[]`, `drafter` (`ref`, `build`, `model`, `runId`), `aiReview` (the description's verdict, the receipt's web counts as its own fields — `scan`, `pages`, `read`, `passed`, `withheld`, … — `withheldSources[]` with `tool`, `url` and `reason`, and `check`, AI Review's check of the finished draft: `rubric` (`verdict` pass, flagged or not_scanned, `scores`, `findings[]` with `id`, `score` and `path`, `rubricHash`, `failure`), `draft` (`verdict`, `score`, `scores`, `flagged[]`, `questionSet`, `failure`), `model`, `requests`, `inputTokens`, `checks` (how many checks were asked, at most 2), or `unanswered`, the reason it has no answer, with no verdicts), `validation` (the `validate --json` report on the rendered package), `manifestError` |
 | `draft … --output-format json` | the Drafter run's result envelope, as `run … --output-format json` writes one (its `usage`, the attestation `builtin`, the `web` counts), with an empty `result` and the draft's report under `draft`: `file` (where `draft.json` is), `rendered`, `passed`, `manifestError` (a flag), `matches`, `openQuestions` and `withheld` (counts), `corrections` (how many slips were corrected), `repaired` (whether the one repair turn ran) and `check` (AI Review's check as one word: `pass`, `flagged`, `not_scanned`, or `unanswered`; absent for a draft that could not be rendered). The envelope's usage is both turns' together. A draft that stops before the Drafter runs still writes one envelope with its class and stage |
 | `knowledge create NAME --json` / `knowledge add DIR --json` | `dir`, `manifest` (the pack's `manifest.json`: `schema`, `name`, `id`, `created`, `updated`, `creator`, `pages`, `bytes`, `sha256`, and `scan`, the string `not scanned` or a registry's record), `documents[]` (what the run was given), `skipped[]` (documents not ingested), `written[]` (the paths the build applied), `dropped[]` (`path`, `reason`, `kept`), `sources[]` (each `--repo` and `--url`: `kind` repository or url, `url` with any query hidden, `ref`, `commit`, `document` it is cited under, `files`, `bytes`, `leftOut` by reason, and `token`, where the token came from (flag, keychain or prompt), never the token itself), `receipts` (the Creator run's receipt directory), `decode` (the decode step's report, when documents were decoded), `stopped` (the budget or error that stopped the run early, when one did) |
@@ -5112,7 +6695,7 @@ page covers authoring and publishing in depth.
 |---|---|
 | `agentry login [--browser \| --paste]` | signs in to a registry: the browser flow hands the CLI a one-time code on a loopback listener and the CLI exchanges it for a scoped token from its own process; `--paste` reads a token from stdin for machines without a browser. Signing in also pins the registry's signing keys (TOFU) |
 | `agentry init [--from PATH]` | scaffolds a workspace, or imports a `SKILL.md` or an MCP registry `server.json` |
-| `agentry validate DIR` | the registry's manifest rules and offline scanners (V1–V15, S1/S3/S4) |
+| `agentry validate DIR` | the registry's manifest rules and offline scanners (V1–V19, S1/S3/S4) |
 | `agentry list` | every install record in `installed.yaml` — the embedded installs and the runner consents — with whether each directory is still present (`--json`) |
 | `agentry info ns/name` / `agentry search` | a QuickAgent's page and capability contract; full-text search with the mode, capability, license and verified-org facets (`--json` on both) |
 | `agentry verify ns/name@version` | digest and DSSE attestation check against the pinned keys — an exit code for CI |
@@ -5121,3 +6704,4 @@ page covers authoring and publishing in depth.
 | `agentry fork ns/name [--into NS] [--name NAME] [--yes] [--wait]` | forks a public QuickAgent into your own namespace, or `--into` an organization you publish for, under its name unless `--name` gives another ([Retire, delete and fork](api-conventions.md#retire-delete-and-fork) has the rules). A fork stays private for good, and its first version is a submission through the pipeline, charged like any. On a terminal the command says so and asks for a typed "yes"; off one it sends nothing without `--yes`. `--wait` follows the copy until the first version is submitted; `--json` prints the fork's record |
 | `agentry files ensure [--policy FILE]` | pulls the files image the policy names, by digest, and refreshes the ClamAV signatures, so no run has to download either; a sandbox host runs it at each update ([running with files](#running-with-files)) |
 | `agentry install` / `uninstall` / `profiles` / `doctor` / `setup` | above |
+| `agentry models` / `agentry providers` | the saved models and the providers that pay for them ([above](#providers-and-saved-models)) |

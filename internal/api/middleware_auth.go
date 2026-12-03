@@ -3,6 +3,8 @@ package api
 import (
 	"context"
 	"encoding/json"
+	"errors"
+	"fmt"
 	"net/http"
 	"strings"
 	"time"
@@ -53,6 +55,10 @@ type principalOpts struct {
 	// own routes (SetExtensionTokens); nil everywhere else, so such a token
 	// is unrecognized on any other path.
 	tokens *extensionTokens
+	// credits is the mount's credits-session routes
+	// (SetExtensionCreditsSessions); nil everywhere else, so a
+	// credits-only token is refused on any other path.
+	credits *creditsRoutes
 }
 
 func (s *Server) principalMiddlewareOpts(next http.Handler, opts principalOpts) http.Handler {
@@ -136,6 +142,16 @@ func (s *Server) principalMiddlewareOpts(next http.Handler, opts principalOpts) 
 				s.rateLimited(r, "authed")
 				problemTooMany(w, r, "This account has used up its rate limit. Wait for the Retry-After interval.")
 			}
+			return
+		}
+
+		// A credits-only token opens a credits session and nothing else:
+		// refused on every path but the routes an extension declared for
+		// its credits sessions, whatever a route would admit otherwise
+		// (anonymous reads, routes that take any signed-in caller), and
+		// revoking itself.
+		if p.CreditsOnly() && !opts.credits.match(r) && !revokeOwnTokenPath(r, p) {
+			problemForbidden(w, r, "This token can only open a credits session. Use a token with the scope this request needs.")
 			return
 		}
 
@@ -252,7 +268,7 @@ func (s *Server) authorize(w http.ResponseWriter, r *http.Request, act auth.Acti
 		problemUnauthorized(w, r, "This request carried no valid session or token. Sign in and retry.")
 		return false
 	default:
-		problemForbidden(w, r, "This credential does not carry the role or scope this action needs.")
+		problemForbidden(w, r, forbiddenDetail(err))
 		return false
 	}
 	if orgID != uuid.Nil && !p.Anonymous && !s.enforceSSO(r.Context(), p, orgID) {
@@ -311,4 +327,24 @@ func (s *Server) enforceSSO(ctx context.Context, p *auth.Principal, orgID uuid.U
 		return true
 	}
 	return p.SSOSatisfied(orgID, s.cfg.Auth.SSOMaxAge)
+}
+
+// revokeOwnTokenPath reports whether r revokes the very token p presented.
+func revokeOwnTokenPath(r *http.Request, p *auth.Principal) bool {
+	return r.Method == http.MethodDelete && p.PATID != uuid.Nil &&
+		strings.TrimSuffix(r.URL.Path, "/") == "/api/v1/user/tokens/"+p.PATID.String()
+}
+
+// forbiddenDetail says why a credential was refused: by name, the scope a
+// token lacks when that is the cause, else the role or scope in general.
+func forbiddenDetail(err error) string {
+	var se *auth.ScopeError
+	if errors.As(err, &se) && len(se.Scopes) > 0 {
+		names := make([]string, len(se.Scopes))
+		for i, sc := range se.Scopes {
+			names[i] = string(sc)
+		}
+		return fmt.Sprintf("This token does not carry the %s scope this action needs. Make a token that carries it, or use a signed-in session.", strings.Join(names, " or "))
+	}
+	return "This credential does not carry the role or scope this action needs."
 }

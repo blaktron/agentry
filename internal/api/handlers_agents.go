@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"strings"
+	"time"
 
 	"github.com/google/uuid"
 
@@ -31,18 +32,19 @@ func (s *Server) gitSSHURL(ns, name string) string {
 func (s *Server) agentToAPI(a registry.Agent, maintain bool) Agent {
 	base := strings.TrimSuffix(s.cfg.BaseURL, "/")
 	out := Agent{
-		Id:              a.ID,
-		Namespace:       a.Namespace,
-		Name:            a.Name,
-		Modes:           apiModes(a.Modes),
-		Visibility:      AgentVisibility(a.Visibility),
-		Summary:         a.Summary,
-		DefaultBranch:   a.DefaultBranch,
-		GitHttpUrl:      base + "/" + a.Namespace + "/" + a.Name + ".git",
-		QuarantineState: AgentQuarantineState(a.QuarantineState),
-		Builtin:         a.Builtin,
-		CreatedAt:       a.CreatedAt,
-		RetiredAt:       a.RetiredAt,
+		Id:                a.ID,
+		Namespace:         a.Namespace,
+		Name:              a.Name,
+		Modes:             apiModes(a.Modes),
+		Visibility:        AgentVisibility(a.Visibility),
+		Summary:           a.Summary,
+		DefaultBranch:     a.DefaultBranch,
+		GitHttpUrl:        base + "/" + a.Namespace + "/" + a.Name + ".git",
+		QuarantineState:   AgentQuarantineState(a.QuarantineState),
+		Builtin:           a.Builtin,
+		CreatedAt:         a.CreatedAt,
+		RetiredAt:         a.RetiredAt,
+		RetiredVisibility: retiredVisibility(a.RetiredAt, a.RetiredVisibility),
 	}
 	if u := s.gitSSHURL(a.Namespace, a.Name); u != "" {
 		out.GitSshUrl = &u
@@ -56,6 +58,16 @@ func (s *Server) agentToAPI(a registry.Agent, maintain bool) Agent {
 		out.PipelineSkip = &ps
 	}
 	return out
+}
+
+// retiredVisibility is the visibility Restore gives back to an agent
+// retired at retiredAt; nil for an agent that is not retired.
+func retiredVisibility(retiredAt *time.Time, v *string) *AgentRetiredVisibility {
+	if retiredAt == nil || v == nil {
+		return nil
+	}
+	rv := AgentRetiredVisibility(*v)
+	return &rv
 }
 
 // agentForAction resolves ns/name and authorizes act for p — the one path
@@ -118,7 +130,7 @@ func (s *Server) agentAccess(w http.ResponseWriter, r *http.Request, ns, name st
 	case errors.Is(err, auth.ErrUnauthorized):
 		problemUnauthorized(w, r, "This request carried no valid session or token. Sign in and retry.")
 	case errors.Is(err, auth.ErrForbidden):
-		problemForbidden(w, r, "This credential does not carry the role or scope this action needs.")
+		problemForbidden(w, r, forbiddenDetail(err))
 	case s.orgGateProblem(w, r, a.Namespace, err):
 		// The owning organization's state, written.
 	default:
@@ -200,6 +212,18 @@ func (s *Server) ListAgents(w http.ResponseWriter, r *http.Request, params ListA
 	if !s.requireDB(w, r) {
 		return
 	}
+	if params.State != nil && !params.State.Valid() {
+		problemEnum(w, r, "state", "active", "retired")
+		return
+	}
+	if params.Forks != nil && !params.Forks.Valid() {
+		problemEnum(w, r, "forks", "none", "only")
+		return
+	}
+	if params.Sort != nil && !params.Sort.Valid() {
+		problemEnum(w, r, "sort", "name", "newest", "installs", "submitted")
+		return
+	}
 	p := principalFrom(r.Context())
 	// Private agents appear only for callers the by-name route would let
 	// read them by namespace alone — the owning user, or an active member
@@ -258,13 +282,14 @@ func (s *Server) ListAgents(w http.ResponseWriter, r *http.Request, params ListA
 			Id: row.ID, Namespace: row.Namespace, Name: row.Name,
 			Modes: apiModes(row.Modes), Visibility: AgentVisibility(row.Visibility),
 			Summary: row.Summary, DefaultBranch: "main",
-			GitHttpUrl:      base + "/" + row.Namespace + "/" + row.Name + ".git",
-			QuarantineState: AgentQuarantineState(row.QuarantineState),
-			Builtin:         row.Builtin,
-			CreatedAt:       row.CreatedAt,
-			RetiredAt:       row.RetiredAt,
-			Installs30d:     &installs,
-			LastSubmittedAt: row.LastSubmittedAt,
+			GitHttpUrl:        base + "/" + row.Namespace + "/" + row.Name + ".git",
+			QuarantineState:   AgentQuarantineState(row.QuarantineState),
+			Builtin:           row.Builtin,
+			CreatedAt:         row.CreatedAt,
+			RetiredAt:         row.RetiredAt,
+			RetiredVisibility: retiredVisibility(row.RetiredAt, row.RetiredVisibility),
+			Installs30d:       &installs,
+			LastSubmittedAt:   row.LastSubmittedAt,
 		}
 		// Forks: a fork's origin and copy state, a public
 		// agent's count of forks — a count only.
@@ -346,6 +371,10 @@ func (s *Server) UpdateAgent(w http.ResponseWriter, r *http.Request, ns Namespac
 	}
 	var req UpdateAgentJSONBody
 	if !readJSON(w, r, &req) {
+		return
+	}
+	if req.Visibility != nil && !req.Visibility.Valid() {
+		problemEnum(w, r, "visibility", "private", "public")
 		return
 	}
 	// The body is the agent's settings, so the route is maintain's. Its

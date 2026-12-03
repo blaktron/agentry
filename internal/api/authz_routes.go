@@ -115,6 +115,7 @@ var routeAuthz = map[string]RouteDecl{
 	"streamVersionEvents":   {Action: auth.ActAgentRead, AgentScoped: true, Anonymous: true},
 	"getVersionManifest":    {Action: auth.ActAgentRead, AgentScoped: true, Anonymous: true},
 	"yankVersion":           {Action: auth.ActAgentPublish, AgentScoped: true},
+	"withdrawVersion":       {Action: auth.ActAgentPublish, AgentScoped: true},
 	"downloadVersion":       {Action: auth.ActAgentRead, AgentScoped: true, Anonymous: true},
 	"listVersionFiles":      {Action: auth.ActAgentRead, AgentScoped: true, Anonymous: true},
 	"getVersionFile":        {Action: auth.ActAgentRead, AgentScoped: true, Anonymous: true},
@@ -228,18 +229,32 @@ var routeAuthz = map[string]RouteDecl{
 	"wrapOrgKnowledgeKey":      {Action: auth.ActOrgKnowledgeWrite, OrgScoped: true, HiddenFromOutsiders: true},
 	"unwrapOrgKnowledgeKey":    {Action: auth.ActOrgKnowledgeRead, OrgScoped: true, HiddenFromOutsiders: true},
 	"getOrgKnowledgeUsage":     {Action: auth.ActOrgKnowledgeRead, OrgScoped: true, HiddenFromOutsiders: true},
-	"getMeta":                  {Action: auth.ActPublicRead, Anonymous: true, NoAuthz: true},
-	"getConnectors":            {Action: auth.ActPublicRead, Anonymous: true, NoAuthz: true},
-	"getOrg":                   {Action: auth.ActOrgRead, OrgScoped: true, Anonymous: true},
-	"getUserProfile":           {Action: auth.ActPublicRead, Anonymous: true},
-	"listOrgAudit":             {Action: auth.ActOrgAuditRead, OrgScoped: true},
-	"listOrgMembers":           {Action: auth.ActOrgMembersRead, OrgScoped: true},
-	"listTeamMembers":          {Action: auth.ActOrgTeamsRead, OrgScoped: true},
-	"listTeams":                {Action: auth.ActOrgTeamsRead, OrgScoped: true},
-	"listTokens":               {Action: auth.ActUserTokensRead},
-	"listSshKeys":              {Action: auth.ActUserTokensRead},
-	"addSshKey":                {Action: auth.ActUserTokensManage, SessionOnly: true},
-	"removeSshKey":             {Action: auth.ActUserTokensManage, SessionOnly: true},
+	// An organization's house report designs: members read, admins
+	// write, and an outsider is answered 404, as for shared knowledge
+	// (org_report_designs_test.go).
+	"listOrgReportDesigns":             {Action: auth.ActOrgReportDesignsRead, OrgScoped: true, HiddenFromOutsiders: true},
+	"createOrgReportDesign":            {Action: auth.ActOrgReportDesignsWrite, OrgScoped: true, HiddenFromOutsiders: true},
+	"getOrgReportDesign":               {Action: auth.ActOrgReportDesignsRead, OrgScoped: true, HiddenFromOutsiders: true},
+	"updateOrgReportDesign":            {Action: auth.ActOrgReportDesignsWrite, OrgScoped: true, HiddenFromOutsiders: true},
+	"deleteOrgReportDesign":            {Action: auth.ActOrgReportDesignsWrite, OrgScoped: true, HiddenFromOutsiders: true},
+	"putOrgReportDesignLogo":           {Action: auth.ActOrgReportDesignsWrite, OrgScoped: true, HiddenFromOutsiders: true},
+	"deleteOrgReportDesignLogo":        {Action: auth.ActOrgReportDesignsWrite, OrgScoped: true, HiddenFromOutsiders: true},
+	"putOrgReportDesignCoverImage":     {Action: auth.ActOrgReportDesignsWrite, OrgScoped: true, HiddenFromOutsiders: true},
+	"deleteOrgReportDesignCoverImage":  {Action: auth.ActOrgReportDesignsWrite, OrgScoped: true, HiddenFromOutsiders: true},
+	"putOrgReportDesignCustomCover":    {Action: auth.ActOrgReportDesignsWrite, OrgScoped: true, HiddenFromOutsiders: true},
+	"deleteOrgReportDesignCustomCover": {Action: auth.ActOrgReportDesignsWrite, OrgScoped: true, HiddenFromOutsiders: true},
+	"getMeta":                          {Action: auth.ActPublicRead, Anonymous: true, NoAuthz: true},
+	"getConnectors":                    {Action: auth.ActPublicRead, Anonymous: true, NoAuthz: true},
+	"getOrg":                           {Action: auth.ActOrgRead, OrgScoped: true, Anonymous: true},
+	"getUserProfile":                   {Action: auth.ActPublicRead, Anonymous: true},
+	"listOrgAudit":                     {Action: auth.ActOrgAuditRead, OrgScoped: true},
+	"listOrgMembers":                   {Action: auth.ActOrgMembersRead, OrgScoped: true},
+	"listTeamMembers":                  {Action: auth.ActOrgTeamsRead, OrgScoped: true},
+	"listTeams":                        {Action: auth.ActOrgTeamsRead, OrgScoped: true},
+	"listTokens":                       {Action: auth.ActUserTokensRead},
+	"listSshKeys":                      {Action: auth.ActUserTokensRead},
+	"addSshKey":                        {Action: auth.ActUserTokensManage, SessionOnly: true},
+	"removeSshKey":                     {Action: auth.ActUserTokensManage, SessionOnly: true},
 	// Sessions: listing rides the self-read action so a `user:profile` PAT is
 	// admitted and answered with an empty list (a PAT has no sessions of its
 	// own); revoking is session-only, like logout — a token must not be able
@@ -249,18 +264,29 @@ var routeAuthz = map[string]RouteDecl{
 	"requestDomainOrgAccess":         {Action: auth.ActUserOrgRequest, SessionOnly: true},
 	"listUserDependencyAlerts":       {Action: auth.ActUserSelfRead},
 	"listUserActivity":               {Action: auth.ActUserSelfRead},
+	"listUserSubmissions":            {Action: auth.ActUserSelfRead},
 	"getUserNotificationSettings":    {Action: auth.ActUserSelfRead},
 	"updateUserNotificationSettings": {Action: auth.ActUserSelfUpdate},
 	// The report theme, a profile setting like the above:
 	// user:profile, which the sign-in grant carries, so the CLI and the
 	// desktop read it for a local run.
-	"getUserReportSettings":    {Action: auth.ActUserSelfRead},
-	"updateUserReportSettings": {Action: auth.ActUserSelfUpdate},
-	// Its logo, the same setting's image.
-	"putUserReportLogo":       {Action: auth.ActUserSelfUpdate},
-	"deleteUserReportLogo":    {Action: auth.ActUserSelfUpdate},
-	"revokeUserSession":       {Action: auth.ActUserSecurityManage, SessionOnly: true},
-	"revokeOtherUserSessions": {Action: auth.ActUserSecurityManage, SessionOnly: true},
+	// The report design library is the caller's own: self-scoped.
+	// Managed settings are the caller's own: self-scoped.
+	"getUserManagedSettings":            {Action: auth.ActUserSelfRead},
+	"listUserReportDesigns":             {Action: auth.ActUserSelfRead},
+	"createUserReportDesign":            {Action: auth.ActUserSelfUpdate},
+	"setUserReportDesignDefault":        {Action: auth.ActUserSelfUpdate},
+	"getUserReportDesign":               {Action: auth.ActUserSelfRead},
+	"updateUserReportDesign":            {Action: auth.ActUserSelfUpdate},
+	"deleteUserReportDesign":            {Action: auth.ActUserSelfUpdate},
+	"putUserReportDesignLogo":           {Action: auth.ActUserSelfUpdate},
+	"deleteUserReportDesignLogo":        {Action: auth.ActUserSelfUpdate},
+	"putUserReportDesignCoverImage":     {Action: auth.ActUserSelfUpdate},
+	"deleteUserReportDesignCoverImage":  {Action: auth.ActUserSelfUpdate},
+	"putUserReportDesignCustomCover":    {Action: auth.ActUserSelfUpdate},
+	"deleteUserReportDesignCustomCover": {Action: auth.ActUserSelfUpdate},
+	"revokeUserSession":                 {Action: auth.ActUserSecurityManage, SessionOnly: true},
+	"revokeOtherUserSessions":           {Action: auth.ActUserSecurityManage, SessionOnly: true},
 	// Remembered browsers, on the sessions' rule: a token
 	// reads a count of 0 and cannot clear them.
 	"countTrustedDevices": {Action: auth.ActUserSelfRead},
@@ -273,9 +299,9 @@ var routeAuthz = map[string]RouteDecl{
 	"logout":                      {Action: auth.ActUserSecurityManage, SessionOnly: true},
 	"removeOrgMember":             {Action: auth.ActOrgMembersManage, OrgScoped: true}, // elevates to ActOrgMembersElevate for admin targets
 	"removeTeamMember":            {Action: auth.ActOrgTeamsManage, OrgScoped: true},
-	"revokeToken":                 {Action: auth.ActUserTokensManage, SessionOnly: true},
-	"setOrgMember":                {Action: auth.ActOrgMembersManage, OrgScoped: true}, // elevates to ActOrgMembersElevate for the admin role
-	"approveOrgMember":            {Action: auth.ActOrgMembersManage, OrgScoped: true}, // elevates when the approval grants admin
+	"revokeToken":                 {Action: auth.ActUserTokensManage, SessionOnly: true}, // but a PAT may revoke itself
+	"setOrgMember":                {Action: auth.ActOrgMembersManage, OrgScoped: true},   // elevates to ActOrgMembersElevate for the admin role
+	"approveOrgMember":            {Action: auth.ActOrgMembersManage, OrgScoped: true},   // elevates when the approval grants admin
 	"declineOrgMember":            {Action: auth.ActOrgMembersManage, OrgScoped: true},
 	"listInvitations":             {Action: auth.ActOrgInvitationsManage, OrgScoped: true},
 	"createInvitation":            {Action: auth.ActOrgInvitationsManage, OrgScoped: true},
@@ -420,6 +446,7 @@ var mountAuthz = map[string]MountDecl{
 	// The discovery documents are what a client reads before it holds
 	// anything to authenticate with; the signing keys are public by
 	// construction, since verification needs them.
-	"GET /.well-known/agentry/registry.json":     {Gate: GatePublic, Class: RateNone, Why: "discovery: read before a caller holds a credential"},
-	"GET /.well-known/agentry/signing-keys.json": {Gate: GatePublic, Class: RateNone, Why: "the keys are public by construction; a verifier needs them"},
+	"GET /.well-known/agentry/registry.json":              {Gate: GatePublic, Class: RateNone, Why: "discovery: read before a caller holds a credential"},
+	"GET /.well-known/agentry/signing-keys.json":          {Gate: GatePublic, Class: RateNone, Why: "the keys are public by construction; a verifier needs them"},
+	"GET /.well-known/agentry/signing-key-handovers.json": {Gate: GatePublic, Class: RateNone, Why: "each handover is signed by the key before it; a verifier walks them from a key it pinned"},
 }

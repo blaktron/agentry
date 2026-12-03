@@ -1,5 +1,5 @@
 // Package manifest implements the agent.yaml package manifest: strict
-// parsing (closed schema, rule V1), the validation rules V1–V15, the
+// parsing (closed schema, rule V1), the validation rules V1–V18, the
 // closed capability vocabulary, and the canonical JSON form stored as
 // agent_versions.manifest.
 //
@@ -18,7 +18,7 @@
 //     everywhere and the schemaVersion major checked.
 //   - Validate applies every rule that needs only the manifest itself.
 //   - ValidateInContext applies Validate plus the rules that need
-//     server-supplied context (V2, V3, V4, V6, V7, V8, V9): repo identity, git
+//     server-supplied context (V2, V3, V4, V7, V8, V9): repo identity, git
 //     tag, existing versions, visibility, and the candidate file listing.
 //
 // Validation results are []error whose elements are *Issue values carrying
@@ -53,10 +53,10 @@ const (
 	// ModeInteractive starts from the same plan and controls, but the run is
 	// a conversation with the user in the CLI TUI or the desktop.
 	ModeInteractive Mode = "interactive"
-	// ModePersistent is a conversation the runner keeps between sessions:
-	// the agent's conversation and files outlive each start and stop. The
-	// runner runs it only for its own built-in agents; a release from any
-	// other source that declares it is refused at run time.
+	// ModePersistent is an agent the runner keeps between sessions: the
+	// agent's conversation and files outlive each start and stop. A
+	// persistent release may declare capabilities.persistent, a persona
+	// and subagents (persistent.go).
 	ModePersistent Mode = "persistent"
 )
 
@@ -197,8 +197,11 @@ type Manifest struct {
 	// Capabilities is the security contract (closed vocabulary, V5).
 	// The zero value declares a pure-text agent.
 	Capabilities Capabilities `yaml:"capabilities,omitempty" json:"capabilities,omitempty"`
-	// Dependencies lists informational agent dependencies (v1: no
-	// auto-install).
+	// Persona is the name and the text a persistent agent takes on (v2,
+	// V17), valid only with the persistent mode.
+	Persona *Persona `yaml:"persona,omitempty" json:"persona,omitempty"`
+	// Dependencies lists agent dependencies: a persistent release's
+	// subagents (V18), informational for any other release.
 	Dependencies Dependencies `yaml:"dependencies,omitempty" json:"dependencies,omitempty"`
 	// Publish controls the release archive allowlist and channel (V4).
 	Publish Publish `yaml:"publish" json:"publish"`
@@ -380,7 +383,8 @@ type InteractiveHints struct {
 	IdleTimeoutSeconds int `yaml:"idleTimeoutSeconds,omitempty" json:"idleTimeoutSeconds,omitempty"`
 }
 
-// MCPEntrypoint launches an MCP server (kind=mcp-server, V6).
+// MCPEntrypoint is the entrypoints.mcp block. No kind accepts it: it is
+// parsed so that validation can refuse it by name.
 type MCPEntrypoint struct {
 	// Command is the executable to run (e.g. node, python).
 	Command string `yaml:"command" json:"command"`
@@ -431,6 +435,21 @@ type Capabilities struct {
 	// need, its scope, and the declared secrets it may type. Absent, a
 	// run has no browser (browser.go).
 	Browser *Browser `yaml:"browser,omitempty" json:"browser,omitempty"`
+	// Desktop declares that the run uses the person's own computer (v2,
+	// V19): the applications it uses there, by id or chosen by the
+	// person, and computer use of their windows or of the whole screen. Absent, a run reaches nothing
+	// on that computer (desktop.go).
+	Desktop *Desktop `yaml:"desktop,omitempty" json:"desktop,omitempty"`
+	// Skills gives the run the skills the archive ships, each
+	// skills/<name>/SKILL.md (v2, V20): the runner lists them to the model
+	// by name and description and lets it read one when a step matches.
+	// A persistent agent declares its skills as Persistent.Skills
+	// instead (skills.go).
+	Skills bool `yaml:"skills,omitempty" json:"skills,omitempty"`
+	// Persistent declares what a persistent agent may do beyond an
+	// ordinary run (v2, V16), valid only with the persistent mode; nil
+	// declares nothing (persistent.go).
+	Persistent *Persistent `yaml:"persistent,omitempty" json:"persistent,omitempty"`
 	// DataAccess lists semantic data categories the agent touches.
 	DataAccess []DataAccess `yaml:"dataAccess,omitempty" json:"dataAccess,omitempty"`
 	// MCPServers lists the MCP servers this agent requires at run time.
@@ -445,6 +464,11 @@ type Capabilities struct {
 	// written under capabilities in agent.yaml: the knowledge block is
 	// where a release declares its packs.
 	Knowledge []string `yaml:"-" json:"knowledge,omitempty"`
+	// Subagents are a persistent release's subagents, as the contract a
+	// person consents to records them (Manifest.Contract). They are never
+	// written under capabilities in agent.yaml: dependencies.agents is
+	// where a release declares them.
+	Subagents []AgentDependency `yaml:"-" json:"subagents,omitempty"`
 }
 
 // IsOptionalSecret reports whether the release marks the declared
@@ -859,13 +883,18 @@ type Dependencies struct {
 	Agents []AgentDependency `yaml:"agents,omitempty" json:"agents,omitempty"`
 }
 
-// AgentDependency references another agent by namespace/name plus an
-// optional semver constraint.
+// AgentDependency references another agent by namespace/name plus a
+// semver constraint. In a persistent release it is a subagent, and both
+// the constraint and Why are required (V18).
 type AgentDependency struct {
 	// Ref is "namespace/name".
 	Ref string `yaml:"ref" json:"ref"`
-	// Version is a semver constraint (e.g. "^1.2"); empty means any.
+	// Version is a semver constraint (e.g. "^1.2"); empty means any,
+	// except for a subagent.
 	Version string `yaml:"version,omitempty" json:"version,omitempty"`
+	// Why says what the agent uses it for, in one plain line of at most
+	// MaxSubagentWhyChars, shown when the person agrees.
+	Why string `yaml:"why,omitempty" json:"why,omitempty"`
 }
 
 // Publish controls what enters the release archive and on which channel.
@@ -891,7 +920,7 @@ func Parse(data []byte) (*Manifest, error) {
 		if errors.Is(err, io.EOF) {
 			return nil, fmt.Errorf("manifest: empty document")
 		}
-		return nil, fmt.Errorf("manifest: parsing agent.yaml: %w", err)
+		return nil, parseError(err)
 	}
 	var extra yaml.Node
 	if err := dec.Decode(&extra); !errors.Is(err, io.EOF) {

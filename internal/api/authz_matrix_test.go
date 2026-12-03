@@ -179,7 +179,11 @@ type matrixSeed struct {
 	// route decides it as the chokepoint predicts, so what the grant
 	// reaches is proven route by route.
 	patSignIn caller
-	orgID     uuid.UUID
+	// patCredits is the admin's token carrying credits:session alone,
+	// which opens a credits session and nothing else: every route
+	// refuses it, even one an anonymous caller passes.
+	patCredits caller
+	orgID      uuid.UUID
 }
 
 func seedMatrix(t *testing.T, env *testEnv) *matrixSeed {
@@ -232,14 +236,16 @@ func seedMatrix(t *testing.T, env *testEnv) *matrixSeed {
 		"org:admin", "audit:read", "user:profile", "agent:read")
 	_, patNone := env.mintPAT(sessions["admin"], "matrix-wrong", "repo:read")
 	_, patGrant := env.mintPAT(sessions["admin"], "matrix-sign-in", auth.SignInGrantScopes()...)
+	_, patCredits := env.mintPAT(sessions["admin"], "matrix-credits", string(auth.ScopeCreditsSession))
 
 	return &matrixSeed{
 		env: env, orgH: orgH, pawnH: pawnH, sessions: sessions, orgID: org.Id,
 		patOK: func(string) caller {
 			return caller{name: "pat-ok", pat: patAll}
 		},
-		patWrong:  caller{name: "pat-wrong", pat: patNone},
-		patSignIn: caller{name: "pat-sign-in", pat: patGrant},
+		patWrong:   caller{name: "pat-wrong", pat: patNone},
+		patSignIn:  caller{name: "pat-sign-in", pat: patGrant},
+		patCredits: caller{name: "pat-credits", pat: patCredits},
 	}
 }
 
@@ -313,6 +319,7 @@ func requestFactories(env *testEnv) map[string]opRequest {
 		"listUserSessions":            {method: "GET", path: sPath("/api/v1/user/sessions")},
 		"listUserDependencyAlerts":    {method: "GET", path: sPath("/api/v1/user/dependency-alerts")},
 		"listUserActivity":            {method: "GET", path: sPath("/api/v1/user/activity")},
+		"listUserSubmissions":         {method: "GET", path: sPath("/api/v1/user/submissions")},
 		"getUserNotificationSettings": {method: "GET", path: sPath("/api/v1/user/notifications")},
 		"updateUserNotificationSettings": {
 			method: "PUT", path: sPath("/api/v1/user/notifications"),
@@ -323,18 +330,38 @@ func requestFactories(env *testEnv) map[string]opRequest {
 				}
 			},
 		},
-		"getUserReportSettings": {method: "GET", path: sPath("/api/v1/user/report-settings")},
-		"updateUserReportSettings": {
-			method: "PUT", path: sPath("/api/v1/user/report-settings"),
+		"getUserManagedSettings": {method: "GET", path: sPath("/api/v1/user/managed-settings")},
+		"listUserReportDesigns":  {method: "GET", path: sPath("/api/v1/user/report-designs")},
+		"createUserReportDesign": {
+			method: "POST", path: sPath("/api/v1/user/report-designs"),
 			body: func(*matrixSeed, string) any {
 				doc, _ := reportdesign.BuiltinDocument("classic")
 				return map[string]any{"design": json.RawMessage(doc)}
 			},
 		},
-		// A JSON body is not the multipart the route reads: an authorized
-		// caller gets 400, and the matrix judges only who reaches it.
-		"putUserReportLogo":    {method: "PUT", path: sPath("/api/v1/user/report-settings/logo"), body: func(*matrixSeed, string) any { return map[string]any{} }},
-		"deleteUserReportLogo": {method: "DELETE", path: sPath("/api/v1/user/report-settings/logo")},
+		"setUserReportDesignDefault": {method: "PUT", path: sPath("/api/v1/user/report-designs/default"), body: func(*matrixSeed, string) any { return map[string]any{} }},
+		// The caller has no design of that id: an authorized caller gets
+		// 404, and the matrix judges only who reaches the route.
+		"getUserReportDesign": {method: "GET", path: sPath("/api/v1/user/report-designs/00000000-0000-0000-0000-000000000000")},
+		"updateUserReportDesign": {
+			method: "PUT", path: sPath("/api/v1/user/report-designs/00000000-0000-0000-0000-000000000000"),
+			body: func(*matrixSeed, string) any {
+				doc, _ := reportdesign.BuiltinDocument("classic")
+				return map[string]any{"design": json.RawMessage(doc)}
+			},
+		},
+		"deleteUserReportDesign": {method: "DELETE", path: sPath("/api/v1/user/report-designs/00000000-0000-0000-0000-000000000000")},
+		// A JSON body is not the multipart the image routes read: an
+		// authorized caller gets 400.
+		"putUserReportDesignLogo":          {method: "PUT", path: sPath("/api/v1/user/report-designs/00000000-0000-0000-0000-000000000000/logo"), body: func(*matrixSeed, string) any { return map[string]any{} }},
+		"deleteUserReportDesignLogo":       {method: "DELETE", path: sPath("/api/v1/user/report-designs/00000000-0000-0000-0000-000000000000/logo")},
+		"putUserReportDesignCoverImage":    {method: "PUT", path: sPath("/api/v1/user/report-designs/00000000-0000-0000-0000-000000000000/cover-image"), body: func(*matrixSeed, string) any { return map[string]any{} }},
+		"deleteUserReportDesignCoverImage": {method: "DELETE", path: sPath("/api/v1/user/report-designs/00000000-0000-0000-0000-000000000000/cover-image")},
+		"putUserReportDesignCustomCover": {
+			method: "PUT", path: sPath("/api/v1/user/report-designs/00000000-0000-0000-0000-000000000000/custom-cover"),
+			body: func(*matrixSeed, string) any { return map[string]any{"source": "#page[]", "images": []any{}} },
+		},
+		"deleteUserReportDesignCustomCover": {method: "DELETE", path: sPath("/api/v1/user/report-designs/00000000-0000-0000-0000-000000000000/custom-cover")},
 		// Public read; the registry has never seen this version, so 404.
 		"getMcpServerScan": {method: "GET", path: sPath("/api/v1/mcp-servers/scan?ecosystem=npm&package=nobody&version=0.0.0")},
 		// Non-destructive by construction: the query spares the calling
@@ -438,6 +465,10 @@ func requestFactories(env *testEnv) map[string]opRequest {
 		"getVersionManifest":  {method: "GET", path: agentPath("/versions/9.9.9/manifest")},
 		"yankVersion": {
 			method: "POST", path: agentPath("/versions/9.9.9/yank"),
+			body: func(*matrixSeed, string) any { return map[string]any{"reason": "matrix"} },
+		},
+		"withdrawVersion": {
+			method: "POST", path: agentPath("/versions/9.9.9/withdraw"),
 			body: func(*matrixSeed, string) any { return map[string]any{"reason": "matrix"} },
 		},
 		"downloadVersion":  {method: "GET", path: agentPath("/versions/9.9.9/download")},
@@ -569,6 +600,37 @@ func requestFactories(env *testEnv) map[string]opRequest {
 			},
 		},
 		"getOrgKnowledgeUsage": {method: "GET", path: orgPath("/knowledge/usage")},
+		// An organization's house report designs: the same shapes as a
+		// person's library under the fixture organization, every design id
+		// a stranger's, so an authorized caller meets a 404 or a 400 past
+		// the gate; a create's design is stored once, the next of the name
+		// meets a 409, and neither is a denial.
+		"listOrgReportDesigns": {method: "GET", path: orgPath("/report-designs")},
+		"createOrgReportDesign": {
+			method: "POST", path: orgPath("/report-designs"),
+			body: func(*matrixSeed, string) any {
+				doc, _ := reportdesign.BuiltinDocument("classic")
+				return map[string]any{"design": json.RawMessage(doc)}
+			},
+		},
+		"getOrgReportDesign": {method: "GET", path: orgPath("/report-designs/00000000-0000-0000-0000-000000000000")},
+		"updateOrgReportDesign": {
+			method: "PUT", path: orgPath("/report-designs/00000000-0000-0000-0000-000000000000"),
+			body: func(*matrixSeed, string) any {
+				doc, _ := reportdesign.BuiltinDocument("classic")
+				return map[string]any{"design": json.RawMessage(doc)}
+			},
+		},
+		"deleteOrgReportDesign":           {method: "DELETE", path: orgPath("/report-designs/00000000-0000-0000-0000-000000000000")},
+		"putOrgReportDesignLogo":          {method: "PUT", path: orgPath("/report-designs/00000000-0000-0000-0000-000000000000/logo"), body: func(*matrixSeed, string) any { return map[string]any{} }},
+		"deleteOrgReportDesignLogo":       {method: "DELETE", path: orgPath("/report-designs/00000000-0000-0000-0000-000000000000/logo")},
+		"putOrgReportDesignCoverImage":    {method: "PUT", path: orgPath("/report-designs/00000000-0000-0000-0000-000000000000/cover-image"), body: func(*matrixSeed, string) any { return map[string]any{} }},
+		"deleteOrgReportDesignCoverImage": {method: "DELETE", path: orgPath("/report-designs/00000000-0000-0000-0000-000000000000/cover-image")},
+		"putOrgReportDesignCustomCover": {
+			method: "PUT", path: orgPath("/report-designs/00000000-0000-0000-0000-000000000000/custom-cover"),
+			body: func(*matrixSeed, string) any { return map[string]any{"source": "#page[]", "images": []any{}} },
+		},
+		"deleteOrgReportDesignCustomCover": {method: "DELETE", path: orgPath("/report-designs/00000000-0000-0000-0000-000000000000/custom-cover")},
 		// The fixture agent has no published version, so an authorized
 		// caller gets 404 (not denied) and nothing is recorded.
 		"putAccountInstall": {
@@ -824,6 +886,7 @@ func TestAuthzMatrix(t *testing.T) {
 			mcase{seed.patOK(""), patP("org:admin", "audit:read", "user:profile", "agent:read")},
 			mcase{seed.patWrong, patP("repo:read")},
 			mcase{seed.patSignIn, patP(auth.SignInGrantScopes()...)},
+			mcase{seed.patCredits, patP(string(auth.ScopeCreditsSession))},
 		)
 
 		for _, mc := range cases {
@@ -864,7 +927,9 @@ func TestAuthzMatrix(t *testing.T) {
 				res := env.do(mc.caller, fac.method, path, body)
 				defer func() { _ = res.Body.Close() }()
 
-				allowed := expectAllowed(decl, mc.principal, seed.orgID)
+				// A credits-only token is refused on every core route, the
+				// anonymous reads included.
+				allowed := expectAllowed(decl, mc.principal, seed.orgID) && mc.caller != seed.patCredits
 				gotDenied := res.StatusCode == http.StatusUnauthorized || res.StatusCode == http.StatusForbidden
 				if decl.HiddenFromOutsiders && !mc.principal.Anonymous && mc.principal.Role(seed.orgID) == auth.RoleNone {
 					// An outsider is refused as a 404, and only as a 404.

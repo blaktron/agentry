@@ -26,12 +26,16 @@ permissions:
 # gitleaks_${GITLEAKS_VERSION}_checksums.txt.
 env:
   GOLANGCI_LINT_VERSION: v2.15.0
-  GOVULNCHECK_VERSION: v1.9.0
+  GOVULNCHECK_VERSION: v1.10.0
   GITLEAKS_VERSION: 8.30.1
   GITLEAKS_SHA256: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
   SQLC_VERSION: v1.31.1
-  OSV_SCANNER_VERSION: v2.7.0
-  OASDIFF_VERSION: v1.35.0
+  OSV_SCANNER_VERSION: v2.7.1
+  OASDIFF_VERSION: v1.41.0
+  # COSIGN_SHA256 is the checksum of cosign-linux-amd64 from the release's own
+  # cosign_checksums.txt.
+  COSIGN_VERSION: v3.1.6
+  COSIGN_SHA256: 318a99ade4156a0c4113aa983b46c0a0830fa7896a096c63121ee47b610a94c6
 
 # One run per ref: a new push to a PR cancels the superseded run (self-hosted
 # capacity is a handful of runners, not a cloud).
@@ -87,7 +91,7 @@ jobs:
       - run: python3 -m pip install --quiet --disable-pip-version-check pyyaml==6.0.3
       - name: no fork-reachable job on a self-hosted runner
         run: make workflows-check
-      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
           # The runners share one persistent host module cache; restoring
@@ -97,20 +101,17 @@ jobs:
           cache: false
       - name: Install sqlc
         run: go install "github.com/sqlc-dev/sqlc/cmd/sqlc@${SQLC_VERSION}"
-      - name: golangci-lint
+      # Installs the pinned golangci-lint only: `make check` runs it, once,
+      # and fails in CI if it is missing rather than skipping it.
+      - name: Install golangci-lint
         uses: golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a # v9.3.0
         with:
           version: ${{ env.GOLANGCI_LINT_VERSION }}
+          install-only: true
           # The runner keeps its own lint cache between jobs; the action's
           # default would also save it to GitHub's Actions cache and restore
           # it over the directory the container already holds.
           skip-cache: true
-      # The rule bundle exists twice — canonical /rules and the embeddable
-      # copy under pkg/ruleset/rules, because go:embed cannot reach outside a
-      # package directory. Without the check a rule could ship to the CLI and
-      # not the server.
-      # `make check` runs this too; it is called out here so a drift failure
-      # names itself in the job log rather than hiding inside a long target.
       # A front end's app, image, brand, terraform, downloads tooling and pages,
       # and the directory (its services, blueprints, templates and scripts),
       # are not part of this repository: nothing of them may come back.
@@ -135,8 +136,6 @@ jobs:
           if [ -n "$bad" ]; then
             echo "$bad"; echo "these build with another Go than go.mod's go $want"; exit 1
           fi
-      - name: ruleset copy in sync
-        run: make sync-rules-check
       - name: make check
         run: make check
       # No acceptance line may print OK for a -run filter that matched
@@ -191,7 +190,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
           # The runners share one persistent host module cache; restoring
@@ -211,7 +210,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
           # The runners share one persistent host module cache; restoring
@@ -256,7 +255,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
           # The runners share one persistent host module cache; restoring
@@ -264,9 +263,13 @@ jobs:
           # extracting into the same directory, leaves partial modules that
           # break `go mod verify` for everyone.
           cache: false
-      - uses: sigstore/cosign-installer@6f9f17788090df1f26f669e9d70d6ae9567deba6 # v4.1.2
-        with:
-          cosign-release: v3.1.4
+      - name: cosign at the pinned version, checksum-verified
+        run: |
+          set -euo pipefail
+          .github/scripts/fetch-tool.sh "https://github.com/sigstore/cosign/releases/download/${COSIGN_VERSION}/cosign-linux-amd64" "$COSIGN_SHA256" "$RUNNER_TEMP/cosign-bin/cosign"
+          chmod +x "$RUNNER_TEMP/cosign-bin/cosign"
+          echo "$RUNNER_TEMP/cosign-bin" >> "$GITHUB_PATH"
+          "$RUNNER_TEMP/cosign-bin/cosign" version
       - run: make attest-interop
 
   # Container image scan. The registry-side scan covers what is deployed;
@@ -304,7 +307,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: azure/setup-helm@9bc31f4ebc9c6b171d7bfbaa5d006ae7abdb4310 # v5.0.1
+      - uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
       - name: helm lint + template (scripts/acceptance/helm.sh)
         run: ./scripts/acceptance/helm.sh
       - name: no web object in the rendered chart
@@ -330,7 +333,7 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 0
-      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
           # Shared persistent module cache on the self-hosted runners; the
@@ -373,8 +376,7 @@ jobs:
         run: |
           set -euo pipefail
           tarball="gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
-          curl -fsSL --retry 3 -o "$RUNNER_TEMP/$tarball" "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/$tarball"
-          echo "${GITLEAKS_SHA256}  $RUNNER_TEMP/$tarball" | sha256sum -c -
+          .github/scripts/fetch-tool.sh "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/$tarball" "$GITLEAKS_SHA256" "$RUNNER_TEMP/$tarball"
           mkdir -p "$RUNNER_TEMP/gitleaks"
           tar -xzf "$RUNNER_TEMP/$tarball" -C "$RUNNER_TEMP/gitleaks" gitleaks
           "$RUNNER_TEMP/gitleaks/gitleaks" version
