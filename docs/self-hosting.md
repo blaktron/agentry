@@ -353,7 +353,7 @@ brand:
   logoURL: ""           # optional; the /ui/ pages show it
   cssURL: ""            # optional stylesheet the /ui/ pages load
   supportEmail: ""      # shown where people need help
-  securityEmail: ""     # shown on the security notes
+  securityEmail: ""     # shown on the security notes and in the /ui/ footer
 
 judge:
   provider: none        # none | static | openai | anthropic | bedrock | typesafe | classifier
