@@ -418,6 +418,9 @@ GROUP BY 1 ORDER BY n DESC, 1 LIMIT 20;
 -- the cursor is stable across inserts.
 SELECT a.id, a.name, a.modes, a.summary, a.quarantine_state, a.created_at, a.builtin,
        h.handle AS namespace,
+       -- The publishing organization's logo key, for the badge beside its
+       -- name on a hit; NULL for a person's namespace.
+       o.logo_object_key,
        coalesce(d.installs, 0)::bigint AS installs
 FROM agents a
 JOIN handles h ON h.id = a.namespace_id

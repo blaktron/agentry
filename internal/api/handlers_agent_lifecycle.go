@@ -341,10 +341,14 @@ func (s *Server) ListAgentsByTag(w http.ResponseWriter, r *http.Request, tag str
 	for _, row := range rows {
 		installs := int(row.Installs)
 		qs := SearchHitQuarantineState(row.QuarantineState)
-		hits = append(hits, SearchHit{
+		hit := SearchHit{
 			Namespace: row.Namespace, Name: row.Name, Modes: apiModes(row.Modes),
 			Summary: row.Summary, Installs30d: &installs, QuarantineState: &qs, Builtin: row.Builtin,
-		})
+		}
+		if u := logoURL(row.Namespace, row.LogoObjectKey); u != "" {
+			hit.LogoUrl = &u
+		}
+		hits = append(hits, hit)
 	}
 	page := TagPage{Tag: normalized, Results: hits}
 	if len(rows) == limit {
