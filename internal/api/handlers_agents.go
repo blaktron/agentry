@@ -232,6 +232,7 @@ func (s *Server) ListAgents(w http.ResponseWriter, r *http.Request, params ListA
 	// A pending member holds nothing and sees nothing. Per-
 	// agent grant holders are not in the listing either: conservative.
 	includePrivate := false
+	nsRole := auth.AgentRoleNone
 	if h, err := s.q().GetHandle(r.Context(), params.Namespace); err == nil {
 		// A suspended or erased organization's namespace is absent to
 		// everyone; the query says the same on its own.
@@ -245,7 +246,8 @@ func (s *Server) ListAgents(w http.ResponseWriter, r *http.Request, params ListA
 			}
 		}
 		if !p.Anonymous {
-			includePrivate = auth.NamespaceDerivedAgentRole(p, h.Kind, h.ID, p.Role(h.ID)) != auth.AgentRoleNone
+			nsRole = auth.NamespaceDerivedAgentRole(p, h.Kind, h.ID, p.Role(h.ID))
+			includePrivate = nsRole != auth.AgentRoleNone
 		}
 	}
 	lp := storegen.ListAgentsByNamespaceParams{Handle: params.Namespace, IncludePrivate: includePrivate}
@@ -306,6 +308,15 @@ func (s *Server) ListAgents(w http.ResponseWriter, r *http.Request, params ListA
 					Available: row.OriginPublic != nil && *row.OriginPublic,
 				}
 			}
+		}
+		// pipelineSkip is read by the callers who hold maintain, as on the
+		// single read. The role derived from the namespace stands in for the
+		// agent's own, so a caller who holds maintain only through a grant on
+		// one agent does not see it here.
+		res := auth.AgentResource{Public: row.Visibility == "public", EffectiveRole: nsRole}
+		if auth.CheckAgent(p, res, auth.ActAgentMaintain) == nil {
+			ps := row.PipelineSkip
+			a.PipelineSkip = &ps
 		}
 		if row.Visibility == "public" {
 			n := int(row.ForkCount)

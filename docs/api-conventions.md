@@ -218,6 +218,12 @@ anonymous traffic, and burst and sustained budgets are separate. The
 model-input routes draw from a budget of their own per caller, a staff
 member or one hosted job ([model-input.md](model-input.md)).
 
+A `429 rate-limited` problem from those two budgets says which one ran out in
+its `class` member: `authed` for the account's own limit, `anonymous` for the
+per-address limit on requests with no valid credential. A signed-in client
+that reads `anonymous` was treated as signed out: its session is no longer
+valid. Other `429` answers carry no `class`.
+
 Self-hosters behind a load balancer must configure trusted proxies or all
 anonymous traffic shares one bucket. See
 [self-hosting.md](self-hosting.md#running-behind-a-proxy).

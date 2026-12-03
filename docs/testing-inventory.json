@@ -1173,6 +1173,7 @@
             "TestAValueOutsideAnEnumIsRefused",
             "TestSearchFacets",
             "TestRateLimitHeadersOnEveryResponse",
+            "TestRateLimitedProblemNamesItsClass",
             "TestIdempotencyKeyReplaysAndConflicts",
             "TestCursorPagingEmitsLinkHeader",
             "TestReviewSurfaceRequiresReviewActScope",
@@ -2056,7 +2057,8 @@
           "tests": [
             "TestPipelineSkipIsRefusedWhereItMustBe",
             "TestAnUnscannedSubmissionIsPublishedWithoutTheGate",
-            "TestTheFlagAndPublicNeverMeetInARow"
+            "TestTheFlagAndPublicNeverMeetInARow",
+            "TestTheListingServesPipelineSkipToMaintainersOnly"
           ],
           "fuzz": [],
           "benchmarks": [],

@@ -93,8 +93,12 @@ Prepares a machine for QuickAgent runs — re-runnable, idempotent:
    sign-ins](#model-sign-ins), which sign in through your browser; they apply
    to local runs only, and setup then prepares the image of the harness that
    choice needs instead of docker-agent's.
-2. Stands up the **docker-mcp-gateway plane**: verifies the
-   [container engine](#container-engines), pulls the pinned gateway and harness images, and builds the
+2. Stands up the **MCP gateway plane**: verifies the
+   [container engine](#container-engines), pulls the gateway image
+   `images.gateway` pins and the harness image, both from Agentry's
+   mirrors on `ghcr.io/blaktron` by default ([the operator
+   policy](#the-operator-policy-agentryrunnerpolicyyaml) can name any
+   registry), and builds the
    local runner image from the CLI's embedded, stdlib-only build context
    (`--skip-images` configures policy only). The harness image is the one
    runs on this model use: docker-agent's, a model sign-in's, or none when
@@ -1560,7 +1564,7 @@ only its own secret values, and its plain `env` map (manifest v2; see the
 starts with — alongside the agentry tools server. A server's declared hosts
 are reached through the gateway's per-host TCP relays on its relay
 network; nothing else resolves from the server. The pinned
-docker/mcp-gateway gives that network one fixed name, and how the runner
+gateway image (`images.gateway`) gives that network one fixed name, and how the runner
 keeps it a run's own depends on where it runs:
 
 - **Where the run's docker filter runs (Linux, and Docker Desktop on macOS
@@ -1585,6 +1589,25 @@ keeps it a run's own depends on where it runs:
 
 Either way the relays the run's gateway started are removed at teardown
 by the names the gateway's log gave them.
+
+Declared npm servers install and run on the policy's `images.nodeRuntime`,
+which defaults to Node 26 (`ghcr.io/blaktron/agentry-node-alpine:26-alpine`,
+pinned by digest; CLI v0.6.1009 or later). A policy file that still names a default an earlier CLI
+wrote (`node:22-alpine`, or the `22-alpine` or `24-alpine` tag of
+`agentry-node-alpine`) loads as the current default; any other value is yours and is kept.
+Before it installs an npm server, the runner (CLI v0.6.56 or later) reads the pinned package's
+`engines.node` and checks it against the Node of that runtime image, with the
+semver module npm itself uses. A package that names no `engines.node` passes.
+A package whose range excludes that Node, or is not a range npm can read, is
+refused before anything is installed: the install fails with the message
+`<server> requires Node <range> (its engines.node), and this runtime image
+runs Node <version>; it would install and then fail its tool calls`, naming
+`images.nodeRuntime` as the setting that changes the runtime, and the
+receipt's reason code is `mcp-runtime-excluded`. The check is the runner's own
+because npm only warns (`EBADENGINE`): a server built for a newer Node would
+install, start and then fail every tool call. If the range cannot be checked
+(an unreadable `package.json`, or an image whose npm has no semver module),
+the install fails with the reason `runtime-check` and nothing is installed.
 
 A changed `env` value is a
 change to the server: the install-state diff reports it and asks for
@@ -2021,7 +2044,7 @@ its digest, so a run record says which file a run obeyed.
 | `harness.<adapter>.signInTokenRoute` | `auth-command` (the default) or `restart`: how a ChatGPT plan's token reaches Codex ([below](#a-chatgpt-plan)) |
 | `harness.<adapter>.path` | the executable a host-run harness adapter uses instead of looking it up on `PATH` |
 | `harness.<adapter>.baseUrl` / `.model` / `.apiKeyEnv` | the model endpoint that adapter is given, in its own vendor's terms (a block that names a `model` reads as a saved model of its own, named for the adapter, on the provider the model block or the default is on; its key fields apply only to runs on that provider) — a host-run harness speaks its vendor's API, which is not always the one `model.*` describes. The host must also be in `model.proxyAllow` or the run's proxy denies it (`agentry doctor --adapter <name>` says so before a run finds out). |
-| `images.nodeRuntime` / `images.pythonRuntime` | pinned runtime images that install and run declared npm/PyPI MCP servers |
+| `images.nodeRuntime` / `images.pythonRuntime` | pinned runtime images that install and run declared npm/PyPI MCP servers. `nodeRuntime` defaults to Node 26, and an npm server whose `engines.node` excludes that Node is refused before install ([declared MCP servers](#declared-mcp-servers)); a file that names an earlier generated default loads as the current one |
 | `images.pythonFallbackRuntime` | the pinned Python image used instead of `images.pythonRuntime` for a PyPI server whose `requires_python` excludes the default's Python (by default Python 3.14); a policy that sets its own `images.pythonRuntime` gets exactly that image and no fallback |
 | `images.unsafe` | the base of the desktop's Unsafe Mode exec images: `agentry-unsafe-kali`, Kali Linux with a command index and an extras list, pinned by digest (Unsafe Mode refuses a base without `@sha256:` when it loads it). Unset, the CLI's pinned default is used and moves with the CLI. It names an image and turns nothing on: only the desktop's Unsafe Mode switch uses it, for runs on that computer, and no policy key or `agentry run` flag enables Unsafe Mode ([Unsafe Mode](agentry/unsafe-mode.md)) |
 | `images.files` | the files image a run's files are read and checked in, pinned by digest (the default is the one the CLI release names) ([running with files](#running-with-files)) |
@@ -2034,7 +2057,7 @@ its digest, so a run record says which file a run obeyed.
 | `hosts.allow` / `hosts.deny` | IPv4 networks in CIDR form that narrow the addresses a target host may be at: with `allow` set an address must be in one, and one in `deny` is refused either way ([below](#the-hosts-lists-hosts)) |
 | `images.clamavSignatures` | the ClamAV signature bundle, `<registry>/<repository>:<tag>` (default `ghcr.io/blaktron/agentry-clamav-db:latest`); a mirror must carry the publishing workflow's signature |
 | `hybridAnalysis.apiKeyEnv` / `hybridAnalysis.apiKeySource` | your Hybrid Analysis key for the hash lookup: the variable that holds it (default `HYBRID_API_KEY`), which wins when it is set; with `apiKeySource: keyring`, the keychain entry `provider:hybrid-analysis` when it is not; with no key nothing is looked up |
-| `docker.runtime` | the daemon-registered OCI runtime the containers holding the QuickAgent's code are created with (unset: the daemon's default) — below |
+| `docker.runtime` | the daemon-registered OCI runtime a run's containers are created with: the agent, the session store's one-shot, the MCP server installer, the gateway's health probe, and through the run's docker filter the tools server and the declared MCP servers; the llm-proxy, the install proxy and the relays too with `docker.resolvers` (unset: the daemon's default) — below |
 | `docker.gatewayRuntime` | the daemon-registered runtime the gateway alone is created with: a second registration of gVisor with `--host-uds=open` (unset: the daemon's default; needs `docker.runtime`) — below |
 | `docker.resolvers` | at most three IPv4 name servers of the host's that the built-in Drafter's web tools, and under `docker.runtime` the llm-proxy, the MCP server install proxy and the relays, resolve through (unset: docker's DNS) — below |
 | `docker.limits.memory` / `docker.limits.cpus` / `docker.limits.pids` | the memory, whole CPUs and processes each of a run's containers may use (defaults `2g`, `1`, `512`) — below |
@@ -2051,11 +2074,16 @@ docker:
 
 `docker.runtime` names a runtime the docker daemon has registered — gVisor's
 `runsc`, or any name `docker run --runtime` takes — and the runner creates the
-containers that hold **the QuickAgent's code** with it: the agent container,
-an interactive session's agent and the one-shot that gives it the session
-store, and the MCP server installer that builds a declared server's dependency
-closure. Unset, the shipped default, every container takes the daemon's own
-default and the receipt says nothing about a runtime.
+containers that run the QuickAgent's code, and most of the run's other
+containers, with it. Always under the runtime: the agent container, an
+interactive session's agent and the one-shot that gives it the session store,
+the MCP server installer that builds a declared server's dependency closure,
+and the gateway's health probe. Through the run's docker filter, the tools
+server and the declared MCP servers the gateway launches. Four classes take the
+daemon's default unless a setting moves them, each for the reason given below:
+the llm-proxy, the MCP server install proxy, the relays and the gateway. Unset,
+the shipped default, every container takes the daemon's own default and the
+receipt says nothing about a runtime.
 
 The agent container is the harness itself: with the default adapter it runs
 the docker-agent image under `runsc` like the rest of the QuickAgent's code,
@@ -2063,12 +2091,15 @@ and the receipt's `capabilities_enforced.runtime` names it ("the agent
 container (the QuickAgent's code)") with the runtime the engine reported back
 for it before it started.
 
-The runtime also holds the gateway's health probe and,
-through the run's docker filter, the tools server and the declared MCP servers
-the gateway launches. A sandboxed runtime's own network stack does not reach
+The docker filter runs on Linux, macOS and Windows (on a daemon in a virtual
+machine, Docker Desktop among them, as a container beside the gateway). On any
+other platform the tools server and the declared MCP servers take the daemon's
+default. A sandboxed runtime's own network stack does not reach
 docker's embedded DNS at `127.0.0.11`, so the containers under it find the
 ones they talk to through `/etc/hosts` entries pinned from the containers'
-addresses. The runtime is enforced, never assumed: each container that must
+addresses: the gateway's and the llm-proxy's for the agent and the health probe,
+the install proxy's for the installer, and each server's relay links for the
+tools server and the declared servers. The runtime is enforced, never assumed: each container that must
 run under it is created, its runtime read back from the engine (`docker
 inspect`, or `podman inspect` on podman), and started only when the engine
 gave it the runtime asked for; a container the engine put under another
@@ -2144,9 +2175,10 @@ the run's own, and the docker filter binds it read-only at `/etc/resolv.conf`
 in the web tools' server or the `"*"` tools server and, under the runtime,
 in each relay. The runner
 binds it into the llm-proxy too, and the install proxy gets one of its own.
-That server takes no DNS setting, hosts
-entry, volume or tmpfs of the gateway's, and nothing under `/etc` but its
-tools spec.
+The gateway may give that server no DNS
+setting or hosts entry. It may declare no volume, tmpfs, mount or bind at or
+under `/etc`, or over the root, except the tools spec; elsewhere the ordinary
+storage rules apply.
 
 Name the host's upstream name servers: at most three, IPv4 (the run's web
 network has none of IPv6), never a loopback stub such as systemd-resolved's
