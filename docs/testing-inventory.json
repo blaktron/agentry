@@ -714,6 +714,7 @@
             "TestModelInputSearchReturnsOnlyScannedResults",
             "TestModelInputSearchFailuresSpendNothing",
             "TestModelInputCallers",
+            "TestModelInputScanParts",
             "TestModelInputJobCredentialsNeedAnExtension",
             "TestModelInputBudgets",
             "TestModelInputAddressBudget"
