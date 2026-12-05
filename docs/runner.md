@@ -821,7 +821,13 @@ done, and writes a draft. It never submits anything.
   holds no Jev key, no search key and no registry credential. `web_read`
   makes GET requests only, over http and https on ports 80 and 443, to
   public addresses only, checked at every connection and redirect hop, sends
-  no cookie or credential, and returns at most 32 KiB of a page's text.
+  no cookie or credential, and returns at most one tool result of a page's
+  text (the run's page, [below](#one-tool-result-at-a-time-pages), and never
+  more than 1 MiB). A longer page ends with the offset to read on from, and
+  `web_read` takes it as `offset`. AI Review reads a text past 64 KiB in
+  parts of 64 KiB, and the model gets it only when every part passed; on a
+  hosted build the parts of one page are one page read. Before CLI v0.7.67
+  a page was at most 32 KiB.
   `web_search` needs a search provider of your own in the policy's
   `webSearch` block, each with its own key: `brave` (`$BRAVE_API_KEY`),
   `tavily` (`$TAVILY_API_KEY`), `exa` (`$EXA_API_KEY`), `perplexity`
@@ -3777,24 +3783,46 @@ agentry-cli v0.6.95 every result of the runner's own tools fits a
 **result budget**, the run's harness's limit less a margin, which the plan compiles into the
 tools spec:
 
-| Harness (adapter) | One tool result holds at most | The harness's own limit, measured from its pinned release |
-|---|---|---|
-| `docker-agent` | 48 KiB and 1,900 lines | 50 KiB or 2,000 lines, then the last 50 KiB is kept |
-| The Agentry harness (`agentry-harness`) | 48 KiB and 1,900 lines | the run's page itself: a result past it keeps its start, cut after a whole line, and ends with a notice that gives both sizes |
-| Claude Code (`claude`, `claude-image`) | 46 KiB and 1,900 lines | 50,000 characters, then the result is saved to a file the agent cannot open |
-| Copilot (`copilot-image`) | 19 KiB and 1,900 lines | 20,480 bytes, then the result is saved to a file and 500 characters shown |
-| Codex (`codex`, `codex-image`) | 20 KiB and 1,900 lines | 48,000 bytes, set by the runner in the model catalog it gives Codex, the middle cut out; an input tool's result is sent as escaped JSON, which can double it |
+| Harness (adapter) | One tool result holds at most, with no window known | The harness's own limit, measured from its pinned release | How the run raises it |
+|---|---|---|---|
+| `docker-agent` | 48 KiB and 1,900 lines | 50 KiB or 2,000 lines, then the last 50 KiB is kept | `DOCKER_AGENT_TOOL_RESULT_MAX_BYTES` and `_MAX_LINES` in the harness's environment, which Agentry's build of docker-agent reads |
+| The Agentry harness (`agentry-harness`) | 48 KiB and 1,900 lines | the run's page itself: a result past it keeps its start, cut after a whole line, and ends with a notice that gives both sizes | it is the page |
+| Claude Code (`claude`, `claude-image`) | 46 KiB and 1,900 lines | 50,000 characters, then the result is saved to a file the agent cannot open | each tool's `_meta` key `anthropic/maxResultSizeChars`, which Claude Code holds to 500,000 characters, and `MAX_MCP_OUTPUT_TOKENS` |
+| Copilot (`copilot-image`) | 19 KiB and 1,900 lines | 20,480 bytes, then the result is saved to a file and 500 characters shown | the session's `largeOutput.maxSizeBytes` |
+| Codex (`codex`, `codex-image`) | 20 KiB and 1,900 lines | 48,000 bytes, set by the runner in the model catalog it gives Codex, the middle cut out; an input tool's result is sent as escaped JSON, which can double it | the catalog's limit, the same multiple of the page |
 
-**The page and the model's window** (CLI v0.7.20 or later). Where
-`model.contextWindow` records the model's window, the budget is also held
-to a sixteenth of it, at four bytes a token, in whole KiB and never under
-16 KiB: a 262,144-token window keeps docker-agent's 48 KiB, a
-131,072-token window gets 32 KiB, and a 32,768-token window 16 KiB. On a
-model server of your own (`custom`, or `openai` with a `baseUrl`) with no
-window recorded, the budget is 32 KiB, unless the run finds the window by
-asking the server (CLI v0.7.28 or later; [`agentry setup`](#agentry-setup)). The line count stays the harness's.
+**The page and the model's window** (CLI v0.7.67 or later). Where the
+model's window is known, one tool result holds a fifth of it, at four bytes
+a token, in whole KiB, never under 16 KiB, and never over 480 KiB under
+Claude Code (its 500,000-character limit) or 8 MiB under any harness. Past
+the harness's own limit, the run raises that limit to pass the page whole
+(the table's last column); within it, the run's harness configuration is as
+before. The line count grows with the page past 48 KiB, at 1,900 lines to
+48 KiB. A 1,000,000-token window gives 781 KiB and 30,914 lines, a
+262,144-token window 204 KiB, a 131,072-token window 102 KiB, and a
+32,768-token window 25 KiB.
+
+The window is `model.contextWindow` where the policy records it, and
+otherwise, for a hosted model, the window the CLI's bundled model catalogue
+(from models.dev) gives the model's name; a model on a registry's endpoint
+is looked up by its OpenRouter name. A hosted model the catalogue does not
+know keeps the harness's budget in the table. On a model server of your own
+(`custom`, or `openai` with a `baseUrl`) with no window recorded, the budget
+is 32 KiB, unless the run finds the window by asking the server (CLI v0.7.28
+or later; [`agentry setup`](#agentry-setup)). A Copilot model is never in the
+catalogue, so a Copilot run keeps 19 KiB unless the policy records a window.
 The System Prompt and the receipt's `toolResults` line state the run's
 budget and what set it.
+
+The tools' own caps grow with the page: `fs_read`'s and the other read
+tools' 256 KiB a call, `fetch`'s 512 KiB reply and `run_command`'s 256 KiB
+of output are never below it, unless the policy sets them. A large page
+fills a window sooner: on a small window a turn that reads several pages at
+once can reach the window before the harness compacts, and docker-agent then
+compacts on the server's refusal (below).
+
+Before CLI v0.7.67 the page was never past the harness's budget in the
+table, and from v0.7.20 it was held to a sixteenth of a recorded window.
 
 Under docker-agent, the run's config also sets three of docker-agent's own
 limits, none of which needs the window:
@@ -7046,7 +7074,8 @@ do:
   and its browser profile goes with it.
 - **What it reads.** The rendered page's text goes through the same AI
   Review as a plain read before the model sees it, and is cut to the same
-  32 KiB. A render is one of the build's page reads.
+  one tool result, read on from an offset. A render is one of the build's
+  page reads.
 - **What it never does.** The model never drives the browser and has no
   `browser_*` tool: nothing clicks, types, fills a form, uploads a file,
   takes a secret or keeps a cookie from one page to the next.
