@@ -46,8 +46,14 @@ carrying a session and a job credential together is 400.
 
 The request is `{"source": …, "text": …}`. `source` says what the text
 is: `description`, `search_result`, `page`, `registry` or `input_file`.
-`text` is at most 65,536 bytes of UTF-8 (eight chunks); a longer text is
-sent in parts. A larger one is `413 model-input-too-large`.
+`text` is at most 65,536 bytes of UTF-8 (eight chunks); a larger one is
+`413 model-input-too-large`. A longer text is sent in parts, each its own
+request numbered by `part`, from 1 to 64; a request with no `part` is
+part 1. Each part is scanned and answered on its own, and a caller gives
+the text to a model only when every part passed. The first part is a new
+text, so a job's caps count it as one (a draft's page read, say); a later
+part is admitted as part of the text before it, within a bound of the
+job's own on parts. A `part` outside 1 to 64 is `422`.
 
 The text is cut into 8 KiB chunks at line ends where it can be (never
 inside a character), and every chunk is asked the **model-input question

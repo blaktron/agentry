@@ -3310,6 +3310,9 @@ type ModelInputScanFlagged string
 
 // ModelInputScanRequest defines model for ModelInputScanRequest.
 type ModelInputScanRequest struct {
+	// Part Which part of one longer text this is, from 1. A text sent in parts is one operation: its first part is admitted as a new text, and each later part (2 and up) as a part of the text before it, within the caller's bound on parts. Absent means 1.
+	Part *int `json:"part,omitempty"`
+
 	// Source What the text is: a person's description, one web search result, a web page's text, an answer from the registry's public API, or a hosted run's input file as decoded text. It rides beside the text in the judge's state; nothing of the text reaches a question.
 	Source ModelInputSource `json:"source"`
 
