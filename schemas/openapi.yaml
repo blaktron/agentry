@@ -7294,6 +7294,15 @@ components:
           description: >-
             The text as the model would read it, at most 65,536 bytes of
             UTF-8 (eight chunks); a longer text is sent in parts.
+        part:
+          type: integer
+          minimum: 1
+          maximum: 64
+          description: >-
+            Which part of one longer text this is, from 1. A text sent in
+            parts is one operation: its first part is admitted as a new
+            text, and each later part (2 and up) as a part of the text
+            before it, within the caller's bound on parts. Absent means 1.
     ModelInputChunk:
       type: object
       required: [index, bytes, verdict]
