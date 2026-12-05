@@ -661,7 +661,7 @@ func TestModelInputCallers(t *testing.T) {
 		t.Fatalf("recorded: %+v %+v", callers.usesJob, callers.uses)
 	}
 	// ...and it was admitted as a scan of this source and this many bytes.
-	if c := callers.calls[0]; c.Op != api.ModelInputOpScan || c.Source != "page" || c.Bytes != len("ok") || c.Count != 0 {
+	if c := callers.calls[0]; c.Op != api.ModelInputOpScan || c.Source != "page" || c.Bytes != len("ok") || c.Count != 0 || c.Part != 1 {
 		t.Fatalf("admitted as: %+v", c)
 	}
 	callers.mu.Unlock()
@@ -776,6 +776,52 @@ func TestModelInputCallers(t *testing.T) {
 	}
 	if jobLines != 9 || staffLines != 1 {
 		t.Fatalf("%d job call lines and %d staff call lines: %s", jobLines, staffLines, logs.String())
+	}
+}
+
+// TestModelInputScanParts: a long text's parts are numbered, and the
+// extension admits each with its number, so a job's caps can count a text
+// once; a number out of range is refused before anything is admitted.
+func TestModelInputScanParts(t *testing.T) {
+	callers := &fakeCallers{jobs: map[string]string{"agyj_valid": "01job"}}
+	env := newTestEnvWith(t, func(s *api.Server) {
+		s.SetModelInputScanner(judge.NewModelInputScanner(&fakeJudge{}))
+		s.SetModelInputCallers(callers)
+	})
+	job := map[string]string{"X-Agentry-Job-Token": "agyj_valid"}
+	for _, c := range []struct {
+		part        any
+		want, part2 int
+	}{
+		{nil, http.StatusOK, 1},
+		{1, http.StatusOK, 1},
+		{2, http.StatusOK, 2},
+		{64, http.StatusOK, 64},
+		{0, http.StatusUnprocessableEntity, 0},
+		{65, http.StatusUnprocessableEntity, 0},
+		{-1, http.StatusUnprocessableEntity, 0},
+	} {
+		body := map[string]any{"source": "page", "text": "ok"}
+		if c.part != nil {
+			body["part"] = c.part
+		}
+		callers.mu.Lock()
+		before := len(callers.calls)
+		callers.mu.Unlock()
+		res := env.doWithHeaders(anonymous, http.MethodPost, "/api/v1/model-input/scan", body, job)
+		readBody(t, res, nil)
+		if res.StatusCode != c.want {
+			t.Fatalf("part %v: %d, want %d", c.part, res.StatusCode, c.want)
+		}
+		callers.mu.Lock()
+		calls := callers.calls[before:]
+		callers.mu.Unlock()
+		switch {
+		case c.want != http.StatusOK && len(calls) != 0:
+			t.Fatalf("part %v was refused after it was admitted: %+v", c.part, calls)
+		case c.want == http.StatusOK && (len(calls) != 1 || calls[0].Part != c.part2):
+			t.Fatalf("part %v was admitted as %+v, want part %d", c.part, calls, c.part2)
+		}
 	}
 }
 

@@ -38,8 +38,10 @@ const (
 	// and the principal middleware never reads it.
 	jobTokenHeader = "X-Agentry-Job-Token"
 	// modelInputMaxBytes is the most text one scan takes: eight chunks. A
-	// page is at most four; a longer input is sent in parts.
+	// longer text is sent in parts (modelInputMaxParts of them at most).
 	modelInputMaxBytes = 8 * judge.ChunkSize
+	// modelInputMaxParts is the most parts one text is sent in: 4 MiB.
+	modelInputMaxParts = 64
 	// modelInputTimeout bounds one call: a chunk the judge has not answered
 	// by then is not scanned, and a caller withholds it.
 	modelInputTimeout = 45 * time.Second
@@ -87,6 +89,10 @@ type ModelInputCall struct {
 	// Count the search's result count.
 	Bytes int
 	Count int
+	// Part is a scan's part of one longer text, from 1: the first part
+	// is a new text, and a later one (2 and up) part of the text before
+	// it, which a job's caps count with that text and bound on their own.
+	Part int
 }
 
 // ModelInputUse is what one admitted call spent, for the record against
@@ -364,7 +370,15 @@ func (s *Server) ScanModelInput(w http.ResponseWriter, r *http.Request) {
 	}
 	if len(req.Text) > modelInputMaxBytes {
 		writeProblemWith(w, r, http.StatusRequestEntityTooLarge, "model-input-too-large", "Text too long",
-			fmt.Sprintf("One scan takes at most %d bytes of text. Send a longer text in parts.", modelInputMaxBytes), map[string]any{"max": modelInputMaxBytes})
+			fmt.Sprintf("One scan takes at most %d bytes of text. Send a longer text in parts, numbering each with part.", modelInputMaxBytes), map[string]any{"max": modelInputMaxBytes})
+		return
+	}
+	part := 1
+	if req.Part != nil {
+		part = *req.Part
+	}
+	if part < 1 || part > modelInputMaxParts {
+		problemValidation(w, r, fmt.Sprintf("The part must be from 1 to %d.", modelInputMaxParts))
 		return
 	}
 	// A route that cannot run refuses before the job is admitted, so the
@@ -374,7 +388,7 @@ func (s *Server) ScanModelInput(w http.ResponseWriter, r *http.Request) {
 		s.problemModelInputOff(w, r)
 		return
 	}
-	if caller, ok = s.admitModelInput(w, r, caller, ModelInputCall{Op: ModelInputOpScan, Source: src, Bytes: len(req.Text)}); !ok {
+	if caller, ok = s.admitModelInput(w, r, caller, ModelInputCall{Op: ModelInputOpScan, Source: src, Bytes: len(req.Text), Part: part}); !ok {
 		return
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), modelInputTimeout)
