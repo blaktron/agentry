@@ -26,6 +26,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"golang.org/x/crypto/ssh"
@@ -52,6 +53,10 @@ type SSHServer struct {
 	// resolveKey is the credential lookup, a fingerprint to its principal;
 	// the database in production, faked in tests that count it.
 	resolveKey func(ctx context.Context, fingerprint string) (*auth.Principal, error)
+	// offers counts the public keys looked up on each open connection,
+	// by the connection's remote address, so one connection cannot look up
+	// more than sshMaxAuthTries keys however the library counts queries.
+	offers sync.Map
 }
 
 // sshMaxAuthTries bounds public-key attempts per connection.
@@ -116,6 +121,10 @@ func (h *Handler) NewSSHServer(addr, hostKeyFile string) (*SSHServer, error) {
 		PublicKeyCallback: func(conn ssh.ConnMetadata, key ssh.PublicKey) (*ssh.Permissions, error) {
 			// An error here reaches the client only as the generic
 			// authentication failure; the log line is the record.
+			n, _ := s.offers.LoadOrStore(conn.RemoteAddr().String(), new(atomic.Int32))
+			if n.(*atomic.Int32).Add(1) > sshMaxAuthTries {
+				return nil, errors.New("too many keys offered on one connection")
+			}
 			if !h.admitKeyOffer(conn.RemoteAddr()) {
 				return nil, errors.New("key offers over budget")
 			}
@@ -206,6 +215,7 @@ func (s *SSHServer) handleConn(ctx context.Context, nc net.Conn) {
 		}
 		nc = pc
 	}
+	defer s.offers.Delete(nc.RemoteAddr().String())
 	sconn, chans, reqs, err := ssh.NewServerConn(nc, s.config)
 	if err != nil {
 		return
