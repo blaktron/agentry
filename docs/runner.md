@@ -821,7 +821,13 @@ done, and writes a draft. It never submits anything.
   holds no Jev key, no search key and no registry credential. `web_read`
   makes GET requests only, over http and https on ports 80 and 443, to
   public addresses only, checked at every connection and redirect hop, sends
-  no cookie or credential, and returns at most 32 KiB of a page's text.
+  no cookie or credential, and returns at most one tool result of a page's
+  text (the run's page, [below](#one-tool-result-at-a-time-pages), and never
+  more than 1 MiB). A longer page ends with the offset to read on from, and
+  `web_read` takes it as `offset`. AI Review reads a text past 64 KiB in
+  parts of 64 KiB, and the model gets it only when every part passed; on a
+  hosted build the parts of one page are one page read. Before CLI v0.7.67
+  a page was at most 32 KiB.
   `web_search` needs a search provider of your own in the policy's
   `webSearch` block, each with its own key: `brave` (`$BRAVE_API_KEY`),
   `tavily` (`$TAVILY_API_KEY`), `exa` (`$EXA_API_KEY`), `perplexity`
@@ -7068,7 +7074,8 @@ do:
   and its browser profile goes with it.
 - **What it reads.** The rendered page's text goes through the same AI
   Review as a plain read before the model sees it, and is cut to the same
-  32 KiB. A render is one of the build's page reads.
+  one tool result, read on from an offset. A render is one of the build's
+  page reads.
 - **What it never does.** The model never drives the browser and has no
   `browser_*` tool: nothing clicks, types, fills a form, uploads a file,
   takes a secret or keeps a cookie from one page to the next.
