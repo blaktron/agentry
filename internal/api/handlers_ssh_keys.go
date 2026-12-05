@@ -71,7 +71,10 @@ func (s *Server) AddSshKey(w http.ResponseWriter, r *http.Request) {
 		fields = append(fields, FieldError{Field: "title", Message: "Must be 1-120 characters."})
 	}
 	keyType, canonical, fp, err := auth.ParseSSHPublicKey(req.PublicKey)
-	if err != nil {
+	if f := strings.Fields(req.PublicKey); len(f) > 0 && f[0] == "ssh-dss" {
+		// The SSH library no longer parses DSA keys, so the line is named by its type.
+		fields = append(fields, FieldError{Field: "publicKey", Message: "This server does not accept DSA keys."})
+	} else if err != nil {
 		fields = append(fields, FieldError{Field: "publicKey", Message: "Must be an OpenSSH public key line."})
 	} else if keyType == "ssh-dss" {
 		fields = append(fields, FieldError{Field: "publicKey", Message: "This server does not accept DSA keys."})

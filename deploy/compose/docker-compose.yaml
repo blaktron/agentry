@@ -46,7 +46,7 @@ x-logging: &rotated
 services:
   postgres:
     logging: *rotated
-    image: postgres:18.6@sha256:979bccfde35445db618c65107d27d08c6c21339d8dc3ad4c830c6633947be0e4
+    image: postgres:18.7@sha256:64c8b0d31e4ab6ea665e8426ea406a94bf52de3c05b3a4a8bf713704eefa9328
     restart: unless-stopped
     environment:
       POSTGRES_USER: agentry
@@ -110,7 +110,7 @@ services:
 
   mailpit:
     logging: *rotated
-    image: axllent/mailpit:v1.32.0@sha256:0790692be935ea4420d085694f7985b1f692ca6a8771ab0e0bd8ba75ac180498
+    image: axllent/mailpit:v1.34.1@sha256:1c0beb8db617aa61841cfcbb166529a6c246f606059038e3b0bf08d609fbfb3d
     restart: unless-stopped
     ports:
       - "${AGENTRY_BIND:-127.0.0.1}:1025:1025"   # SMTP
@@ -352,7 +352,7 @@ services:
   edge:
     logging: *rotated
     profiles: ["server"]
-    image: nginx:1.31.8-alpine@sha256:785835ea65db4bba6f021acc0f3be91b0fef76a53fe41f8588c6698d2aed0606
+    image: nginx:1.31.10-alpine@sha256:7fc0fb4af7bf006aeb31aea88069976060f8f0a0a86b667126742cc17f4e31ae
     restart: unless-stopped
     # Two networks: the stack's, to reach the services it fronts, and
     # `ingress`, shared with cloudflared alone. The edge trusts a visitor
@@ -390,7 +390,7 @@ services:
   cloudflared:
     logging: *rotated
     profiles: ["tunnel"]
-    image: cloudflare/cloudflared:2026.10.7@sha256:4955524aeaa379e154023d5a027c250f7b35041a2e7e950cf13f144bc9b9c5ba
+    image: cloudflare/cloudflared:2026.12.0@sha256:cfe98613e211b393c5dd7dfd7adc4d302a16d87d7601b5f193edf343cc1e0254
     restart: unless-stopped
     command: tunnel --no-autoupdate run
     environment:
