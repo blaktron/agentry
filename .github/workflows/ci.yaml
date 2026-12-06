@@ -68,7 +68,7 @@ jobs:
     timeout-minutes: 35
     services:
       postgres:
-        image: postgres:18
+        image: postgres:19
         env:
           POSTGRES_USER: agentry
           POSTGRES_PASSWORD: agentry
