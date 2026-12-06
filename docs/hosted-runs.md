@@ -1558,19 +1558,27 @@ job. The server holds them as `AGENTRY_RUNS_HOST_REGISTRY_TOKEN` (a registry
 token with `agent:read`, which the CLI installs releases with),
 `_MODEL`, `_MODEL_BASE_URL` and `_MODEL_API_KEY`, all set or none, with
 `AGENTRY_RUNS_HOST_MODEL_PROVIDER` (`openai` when unset), and optionally
-`AGENTRY_RUNS_HOST_HYBRID_API_KEY`, the platform's Hybrid Analysis key,
-which is refused when it is set alone. On each pass they go to every host
+`AGENTRY_RUNS_HOST_HYBRID_API_KEY`, the platform's Hybrid Analysis key, and
+`AGENTRY_RUNS_HOST_MODEL_CONTEXT_WINDOW`, the platform model's context window
+in tokens (1,024 to 2^30), each refused when it is set alone. On each pass they go to every host
 whose held settings differ. The host proves the token with an
 `agentry login` before it changes anything, keeps the settings `0600` beside
-its key, and gives them to the next job, never to one in flight. The model
+its key, and gives them to the next job, never to one in flight. The context
+window goes into each run's policy as `model.contextWindow`, so the run's
+tool-result page is a fifth of it and the harness compacts against it. A
+model server of your own is in no model catalogue, so without the setting
+its runs keep the 32 KiB page of a model whose window is not recorded. The
+window belongs to the deployment's model: when staff choose another hosted
+model, none is pushed, and the CLI takes that model's window from its
+catalogue where it has one. The model
 key reaches the CLI only under the provider's own variable name, and the
 Hybrid Analysis key only as `HYBRID_API_KEY`; both are removed from every
 line that leaves the host. Each push is audited as
 `runs.host_settings_pushed` with a digest of the values, never a value. A key
 changed in the server's environment reaches every host on the next pass,
 with no restart of the host. A host can instead be configured from its own environment
-(`AGENTRY_RUNHOST_REGISTRY_TOKEN`, `_MODEL_*`), and the first push replaces
-that.
+(`AGENTRY_RUNHOST_REGISTRY_TOKEN`, `_MODEL_*`, and optionally
+`AGENTRY_RUNHOST_MODEL_CONTEXT_WINDOW`), and the first push replaces that.
 
 ### Agentry's CA and enrolment
 
@@ -1782,6 +1790,7 @@ destroyed ([what erasure does](#the-output-encrypted-to-the-person-who-ran-it)).
 | `AGENTRY_RUNS_HOST_REGISTRY_TOKEN`, `AGENTRY_RUNS_HOST_MODEL`, `AGENTRY_RUNS_HOST_MODEL_BASE_URL`, `AGENTRY_RUNS_HOST_MODEL_API_KEY` | none | the settings pushed to every host ([the host's settings](#the-hosts-settings)), all or none; none pushes nothing |
 | `AGENTRY_RUNS_HOST_MODEL_PROVIDER` | `openai` | the model's provider, pushed with those settings |
 | `AGENTRY_RUNS_HOST_HYBRID_API_KEY` | none | the platform's Hybrid Analysis key, pushed with those settings and refused without them |
+| `AGENTRY_RUNS_HOST_MODEL_CONTEXT_WINDOW` | none | the platform model's context window in tokens, pushed with those settings and refused without them; each run's tool-result page is a fifth of it |
 | `AGENTRY_RUNS_SESSIONS` | off | whether this deployment runs [hosted sessions](#a-hosted-session); they also need sandbox hosts |
 | `AGENTRY_RUNS_SESSION_FREE_MINUTES` | `10` | a session's free minutes of server time |
 | `AGENTRY_RUNS_SESSION_MINUTE_CREDITS` | `50` | what each minute after the free ones costs; must be positive |
