@@ -6124,9 +6124,9 @@ provider went), `credential`, and for a sign-in or connected account `signIn`
 
 | Command | Does |
 |---|---|
-| `models list` | the saved models, `*` marking the default, each with its provider, model id and context window; then how many of 10 |
+| `models list` | the saved models, `*` marking the default, each with its provider, model id and context window, and its summary size where one is set ("summarised at N"); then how many of 10 |
 | `models add <name> --provider <id> --model <model id> [--default] [--context-window N] [--compact-at N] [--yes]` | checks the model, then saves it; `--default` makes it the default; `--compact-at` sets [when the conversation is summarised](#when-the-conversation-is-summarised-on-the-agentry-harness) on the Agentry harness (CLI v0.7.68 or later) |
-| `models edit <name> [--name NEW] [--provider <id>] [--model <model id>] [--context-window N] [--compact-at N] [--yes]` | changes a saved model and keeps its id, so whatever names it stays on it; a new provider or model id is checked first; `--compact-at 0` clears the summary's size |
+| `models edit <name> [--name NEW] [--provider <id>] [--model <model id>] [--context-window N] [--compact-at N] [--yes]` | changes a saved model and keeps its id, so whatever names it stays on it; a new provider or model id is checked first; `--compact-at 0` clears the summary size, and a move to a model whose window is smaller than it clears it and says so |
 | `models default <name>` | makes a saved model the default |
 | `models check <name> [--yes]` | checks a saved model again, as a save does, and changes nothing |
 | `models remove <name> [--move-to <name>]` | removes a saved model |
@@ -7378,7 +7378,7 @@ key variable's **name** only.
 | `uninstall ns/name [--plan] --json` | `ref`, `plan`, `installs[]`, `profiles[]`, `keptProfiles[]` (under `--keep-mcp`), `consentRecord` — with `--plan`, what would be removed and nothing removed |
 | `list [--check] --json` | `path` (the state file), `records[]` (each `installed.yaml` record plus `present`: its directory exists; with `--check`, `latest`, `updateAvailable` and `checkError` per record) |
 | `validate DIR --json` | `passed`, `manifest`, `issues[]` (`rule`, `severity`, `path`, `message`), `inventory[]`, `findings[]` (`ruleId`, `scanner`, `severity`, `confidence`, `title`, `filePath`, `lineStart`, `lineEnd`, `excerpt`, `detail`), `readErrors[]`, `fileCount`, `bundle`, `counts`, `strict`; the report prints and the exit is 1 when it failed |
-| `models list --json` | `default` (the default's id), `max` (10), `models[]` (`id`, `name`, `provider`, `model`, `contextWindow`, `default`, and, for a model on a server of your own, `endpoint`: what [the check](#the-check-of-a-server-of-your-own) found, with `structuredOutput`; CLI v0.7.66 or later) |
+| `models list --json` | `default` (the default's id), `max` (10), `models[]` (`id`, `name`, `provider`, `model`, `contextWindow`, `compactAt` (CLI v0.7.68 or later), `default`, and, for a model on a server of your own, `endpoint`: what [the check](#the-check-of-a-server-of-your-own) found, with `structuredOutput`; CLI v0.7.66 or later) |
 | `models add\|edit\|default --json` | the saved model as saved (as one entry of `models[]`, with `resolved`, the id a Claude alias resolved to at the check) |
 | `models check <name> --json` | `ok`, `model` (as above, with `resolved`), `contextWindow` (what an endpoint of your own reported), `warning`, and for a server of your own `endpoint` (CLI v0.7.66 or later) |
 | `runs --json` | `dir` (the output directory read) and `runs[]`, each with its outcome, its exit class's meaning and its retry hint |
