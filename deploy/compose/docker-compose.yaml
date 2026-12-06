@@ -46,7 +46,7 @@ x-logging: &rotated
 services:
   postgres:
     logging: *rotated
-    image: postgres:18.7@sha256:64c8b0d31e4ab6ea665e8426ea406a94bf52de3c05b3a4a8bf713704eefa9328
+    image: postgres:19.0@sha256:4ea94de574c17f0372722806c949757050fbb1cd7648410fe45d6bba275cc00e
     restart: unless-stopped
     environment:
       POSTGRES_USER: agentry
@@ -55,14 +55,14 @@ services:
     ports:
       - "${AGENTRY_BIND:-127.0.0.1}:5432:5432"
     volumes:
-      # The PostgreSQL 18 image keeps its cluster in /var/lib/postgresql/18/docker
+      # The PostgreSQL 19 image keeps its cluster in /var/lib/postgresql/19/docker
       # and declares /var/lib/postgresql as its volume, so the mount is that
       # directory. The volume has a new name on purpose: a volume that holds an
       # older major's cluster at its root would be mounted here without error
       # and the server would initialise an empty cluster beside it. An old
-      # volume is moved by dump and restore (docs/self-hosting.md, "Upgrading
-      # PostgreSQL"); it is never mounted here.
-      - pgdata18:/var/lib/postgresql
+      # volume is moved by dump and restore (docs/self-hosting.md, "Moving a compose
+      # stack to a newer PostgreSQL"); it is never mounted here.
+      - pgdata19:/var/lib/postgresql
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U agentry -d agentry_dev"]
       interval: 5s
@@ -419,7 +419,7 @@ networks:
         - subnet: ${AGENTRY_INGRESS_SUBNET:-172.16.255.240/28}
 
 volumes:
-  pgdata18:
+  pgdata19:
   miniodata:
   gitdata:
   # Mounted at /data/storage: the audit stream's files.
