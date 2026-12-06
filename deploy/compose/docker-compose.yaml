@@ -83,7 +83,7 @@ services:
     # health check and the bucket bootstrap below use, and runs as uid 65532,
     # so a volume that an image running as root wrote needs a one-time chown
     # (docs/self-hosting.md, "What the stack exposes").
-    image: &minio-image ghcr.io/blaktron/agentry-minio:latest@sha256:3b6e40c30ecd5cea627e382ff0b82ca841f58c52294578787043ee80c8ef7c82
+    image: &minio-image ghcr.io/blaktron/agentry-minio:latest@sha256:7cba7a29c46ea160cf4680fec4071732fb46837c2ef403bd322cd8ed8a7c2589
     restart: unless-stopped
     command: server /data --console-address ":9001"
     environment:
