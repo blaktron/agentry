@@ -2144,6 +2144,7 @@ its digest, so a run record says which file a run obeyed.
 | `model.contextWindow` | the model's context window in tokens, 1,024 to 2^30 (CLI v0.7.9 or later): the harness compacts the conversation as it nears it, and a model the harness cannot look up without it fails once the endpoint refuses the conversation as too long. Unset, the harness looks the model up itself. `agentry setup` fills it for a model server of your own ([above](#agentry-setup)); where set, it wins over the harness's own figure. From CLI v0.7.20 it also sizes a run's pages ([pages](#one-tool-result-at-a-time-pages)). From CLI v0.7.28, a run on a model server of your own with none here asks the server for it, for that run only |
 | `model.sampling` | (CLI v0.7.53 or later) the sampling for a model on a server of your own, each key optional: `temperature` (0 to 2), `topP` (0 to 1), `topK` (0 to 100,000), `minP` (0 to 1), `presencePenalty` (-2 to 2), `repetitionPenalty` (0 to 2). Each key you set replaces the one from [the model's family](#the-models-settings-on-a-server-of-your-own); the rest keep theirs. Hosted models ignore it |
 | `model.maxOutputTokens` | (CLI v0.7.53 or later) the longest one answer may be, in tokens, for a model on a server of your own. It replaces the cap from the model's family, and sets one where the family has none |
+| `model.compactAt` | (CLI v0.7.68 or later) the size of the conversation, in tokens, at which the Agentry harness summarises it when that comes before its share of the window, on any provider: 16,384 up to `contextWindow` where that is known. Unset, the share alone ([when it is summarised](#when-the-conversation-is-summarised-on-the-agentry-harness)). A version 2 policy's saved model has its own `compactAt` |
 | `model.effort` | (CLI v0.7.66 or later) how hard a hosted model reasons before it answers, on the Agentry harness: `low`, `medium`, `high` (the default), `xhigh` or `max`; a model is sent the highest level it takes that is not above this one ([reasoning effort](#reasoning-effort)). A version 2 policy's saved model has its own `effort` |
 | `model.apiKeyKind` | (version 1; a provider's `apiKeyKind` in version 2) what pays for the model: `api` (the default), `subscription`, or a [model sign-in](#the-credential-kinds) kind: `chatgpt-plan`, `claude-signin`, `copilot-signin` (setup writes these) |
 | `model.proxyAllow` | (version 1; a provider's `proxyAllow` in version 2) host:port list — the agent container's **only** egress; a model sign-in kind fixes it to the vendor's hosts |
@@ -5534,12 +5535,17 @@ and at whether another run shares the server's slot.
 Earlier releases answer only the same call five times in a row, or a round
 of two to four calls three times, with the message alone, however often.
 
-**The summary's size on a server of your own.** From the same release a
-conversation on a model server of your own is summarised when it reaches
-160,000 tokens, or the share of the window above, whichever is smaller. A
-local server may report a window of a million tokens, and a conversation
-that large makes every request slow long before it is full. Hosted models
-keep the share of their window alone.
+#### When the conversation is summarised, on the Agentry harness
+
+From CLI v0.7.68 a conversation is summarised at
+the share of the model's window above: 70% on a model server of your own,
+80% on a hosted model. CLI v0.7.64 to v0.7.67 summarised a conversation on a
+server of your own at 160,000 tokens when that came first. To have a long
+conversation summarised sooner, for cost or speed, give the saved model a
+size of its own: `agentry models edit <name> --compact-at <tokens>`
+(`compactAt` in the policy, 16,384 tokens up to the model's window; `0`
+clears it). The conversation is then summarised at that size or the share,
+whichever comes first, on any provider. Docker Agent does not read it.
 
 #### Several calls in one reply, on the Agentry harness
 
@@ -6118,9 +6124,9 @@ provider went), `credential`, and for a sign-in or connected account `signIn`
 
 | Command | Does |
 |---|---|
-| `models list` | the saved models, `*` marking the default, each with its provider, model id and context window; then how many of 10 |
-| `models add <name> --provider <id> --model <model id> [--default] [--context-window N] [--yes]` | checks the model, then saves it; `--default` makes it the default |
-| `models edit <name> [--name NEW] [--provider <id>] [--model <model id>] [--context-window N] [--yes]` | changes a saved model and keeps its id, so whatever names it stays on it; a new provider or model id is checked first |
+| `models list` | the saved models, `*` marking the default, each with its provider, model id and context window, and its summary size where one is set ("summarised at N"); then how many of 10 |
+| `models add <name> --provider <id> --model <model id> [--default] [--context-window N] [--compact-at N] [--yes]` | checks the model, then saves it; `--default` makes it the default; `--compact-at` sets [when the conversation is summarised](#when-the-conversation-is-summarised-on-the-agentry-harness) on the Agentry harness (CLI v0.7.68 or later) |
+| `models edit <name> [--name NEW] [--provider <id>] [--model <model id>] [--context-window N] [--compact-at N] [--yes]` | changes a saved model and keeps its id, so whatever names it stays on it; a new provider or model id is checked first; `--compact-at 0` clears the summary size, and a move to a model whose window is smaller than it clears it and says so |
 | `models default <name>` | makes a saved model the default |
 | `models check <name> [--yes]` | checks a saved model again, as a save does, and changes nothing |
 | `models remove <name> [--move-to <name>]` | removes a saved model |
@@ -7372,7 +7378,7 @@ key variable's **name** only.
 | `uninstall ns/name [--plan] --json` | `ref`, `plan`, `installs[]`, `profiles[]`, `keptProfiles[]` (under `--keep-mcp`), `consentRecord` — with `--plan`, what would be removed and nothing removed |
 | `list [--check] --json` | `path` (the state file), `records[]` (each `installed.yaml` record plus `present`: its directory exists; with `--check`, `latest`, `updateAvailable` and `checkError` per record) |
 | `validate DIR --json` | `passed`, `manifest`, `issues[]` (`rule`, `severity`, `path`, `message`), `inventory[]`, `findings[]` (`ruleId`, `scanner`, `severity`, `confidence`, `title`, `filePath`, `lineStart`, `lineEnd`, `excerpt`, `detail`), `readErrors[]`, `fileCount`, `bundle`, `counts`, `strict`; the report prints and the exit is 1 when it failed |
-| `models list --json` | `default` (the default's id), `max` (10), `models[]` (`id`, `name`, `provider`, `model`, `contextWindow`, `default`, and, for a model on a server of your own, `endpoint`: what [the check](#the-check-of-a-server-of-your-own) found, with `structuredOutput`; CLI v0.7.66 or later) |
+| `models list --json` | `default` (the default's id), `max` (10), `models[]` (`id`, `name`, `provider`, `model`, `contextWindow`, `compactAt` (CLI v0.7.68 or later), `default`, and, for a model on a server of your own, `endpoint`: what [the check](#the-check-of-a-server-of-your-own) found, with `structuredOutput`; CLI v0.7.66 or later) |
 | `models add\|edit\|default --json` | the saved model as saved (as one entry of `models[]`, with `resolved`, the id a Claude alias resolved to at the check) |
 | `models check <name> --json` | `ok`, `model` (as above, with `resolved`), `contextWindow` (what an endpoint of your own reported), `warning`, and for a server of your own `endpoint` (CLI v0.7.66 or later) |
 | `runs --json` | `dir` (the output directory read) and `runs[]`, each with its outcome, its exit class's meaning and its retry hint |
