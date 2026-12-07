@@ -2709,7 +2709,7 @@ by its path inside the archive: `bundle.zip/notes/memo.docx`.
 | Tool | Answers |
 |---|---|
 | `list_inputs` | one file a line: its path, type, size, whether it was read (`read`, `unread: <reason>`, `unpacked` or `unpacked in part: <reason>` for an archive), the size of its text, and the views it can be read in, the default first; a long listing stops at [one tool result](#one-tool-result-at-a-time-pages) and says the entry `offset` to read on from |
-| `read_input` | one file in one view, a page at a time (`offset`, `maxBytes`), each page within [one tool result](#one-tool-result-at-a-time-pages) and saying where the next begins; for a file with no view, the reason. `paths` reads up to 10 files in one call ([several items](#several-items-in-one-call)) |
+| `read_input` | one file in one view, a page at a time (`offset`, `maxBytes`), each page within [one tool result](#one-tool-result-at-a-time-pages) and saying where the next begins; for a file with no view, the reason. |
 | `search_inputs` | the lines that hold a word or phrase, regardless of case, as `path:line: excerpt` (20 by default, 100 at most, fewer when they would pass one tool result, with a count of those left out) |
 | `grep`, `glob` (path `/inputs`) | the inputs searched by regular expression, or listed by a path pattern; a search reads each input in the view `read_input` gives it ([searching files](#searching-files-grep-and-glob)) |
 
@@ -3579,8 +3579,7 @@ reaches it through four tools, and keeps its checklist there (below):
 - `scratch_list` lists a folder in it, from an entry `offset` when a long
   listing stopped at one tool result;
 - `scratch_read` reads a file a page at a time (`offset`, `maxBytes`), each
-  page saying where the next begins; `paths` reads up to 10 files in one call
-  ([several items](#several-items-in-one-call)). It has `read_input`'s two views:
+  page saying where the next begins. It has `read_input`'s two views:
   a text file is read as text, and a binary file (an
   image, a PDF, an archive) as pages of base64 with its size and detected
   type. With no `view` the file decides; `view: "text"` on a binary file
@@ -3930,21 +3929,12 @@ change in a harness (Claude Code's `MAX_MCP_OUTPUT_TOKENS`, Copilot's
 `COPILOT_LARGE_OUTPUT_THRESHOLD_BYTES`) are outside what the budget
 assumes.
 
-### Several items in one call
+### Tool arguments since CLI v0.7.66
 
-CLI v0.7.66 or later. `fs_read`, `scratch_read`, `read_input`, `grep` and
-`fetch` each take a list beside their single argument, so a model that makes
-one call a reply can still ask for several things in it: `paths` (for the
-three reads), `patterns` (for `grep`) or `urls` (for `fetch`), with up to 10
-items.
-
-- Each item is handled as the single argument would be, with the same access
-  and network rules, and is answered under its own heading.
-- An item that fails is shown as that item's error, and the call fails only
-  when every item does.
-- When the list does not fit in one result, the result names the items it
-  left out.
-- A `fetch` list uses GET or HEAD only, and `saveTo` takes a single `url`.
+CLI v0.7.66 to v0.7.69 also let `fs_read`, `scratch_read`, `read_input`,
+`grep` and `fetch` take a list of up to 10 items (`paths`, `patterns` or
+`urls`) beside their single argument. Later releases take the single
+argument alone.
 
 The search tools name their result count alike: `knowledge_search`'s `limit`
 and `web_search`'s `count` are now `maxResults`, and the old names are still
@@ -5005,9 +4995,7 @@ text the gateway scans.
   answer's first line says, and a `context` with no `output` shows the
   content; earlier releases refuse both;
 - `maxResults` and `offset`, for paging;
-- `view`, over the inputs alone: `text` or `original`;
-- `patterns`, in place of `pattern`, for up to 10 patterns in one call
-  (CLI v0.7.66 or later, [several items](#several-items-in-one-call)).
+- `view`, over the inputs alone: `text` or `original`.
 
 **`glob`** takes `pattern`, a glob relative to `path` (`**/*.md`, `*.csv`,
 `wiki/**/billing*`: `*` within a folder, `**` across folders), `path`,
