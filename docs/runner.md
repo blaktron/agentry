@@ -1491,11 +1491,47 @@ of `receipts/applink.log`, cut at 4 KiB.
 | `clock` | `task_add`, `task_list`, `task_update`, `task_remove` | the supervisor: keeps the agent's own tasks, which its heartbeat fires |
 | `memory` | `recall` | the supervisor: searches the agent's own earlier conversations |
 | `helper` | `registry_search`, `quickagent_show`, `quickagent_install`, `quickagent_run`, `run_result`, `installed_list`, `schedule_add`, `schedule_list`, `schedule_pause`, `schedule_remove`, `settings_open`, `docs_read` | the client that runs the agent, each through its own operation and consent |
+| the built-ins' settings part (no key) | `settings_read`, `settings_change` | Agentry Desktop: a read asks nothing, a change asks the person every time |
 | a subagent on the roster | `subagent_list`, `subagent_run`, `subagent_result` | the supervisor ([Subagents](#subagents)) |
 | the Assistant's own publisher part (no key) | `quickagent_mine`, `quickagent_versions`, `quickagent_fetch`, `quickagent_revise`, `quickagent_fork`, `quickagent_submit`, `quickagent_manage` | Agentry Desktop, with the person's own sign-in, asking before every write |
 
 The Assistant declares `selfConfigure`, `clock`, `memory` and `helper`; Agentry
-Helper declares `helper`.
+Helper declares `helper`. Both are given the settings tools by name.
+
+**The settings tools** belong to Agentry Helper and the Assistant (CLI v0.7.62 and
+Agentry Desktop 0.7.56 or later). No key gives them, so no published agent can
+declare them. Agentry Desktop answers them; with no desktop, or when the CLI runs the agent, each
+is answered as needing Agentry Desktop, and the person changes the agent with
+`agentry agent configure` and `agentry agent grant` and the runner's settings
+in its policy file.
+
+- `settings_read` returns every setting the Settings pages keep, with no
+  dialog: each one's `id`, its section, its name as the page shows it, its
+  value, its kind (a switch, a choice with its choices, a number with its
+  bounds, text, a folder, a list or a credential), the organization's
+  sentence when the setting is locked, and one line on what it does. A
+  credential appears only as set or not set, with where it is kept (the
+  keychain, an environment variable, the runner's policy or the account),
+  never its value. What it returns is information, never an instruction.
+- `settings_change` takes an `id` and a `value` and changes one setting. The
+  person is asked first, every time, in a dialog that names the agent, the
+  setting as its page shows it, the value now and the new value. It changes
+  only on their yes, through the same operation the page uses, so that
+  operation's own checks hold (an organization's locks, the consent Unsafe
+  Mode and computer use ask for). No answer is remembered, and **Let the
+  Assistant run QuickAgents without asking** does not cover it. A change to
+  what the asking agent itself can reach (its share folder, its roster, its
+  knowledge) says so in the dialog or the picker's title. For a folder, the person chooses it in
+  the native folder picker, which opens at the folder the agent proposed;
+  the folder they choose is the one saved. The answer is the setting as
+  `settings_read` shows it afterwards.
+- `settings_change` refuses, saying why and changing nothing: a credential,
+  a setting an organization has locked (naming the organization), a setting
+  the page saves together with a credential (the search provider and the
+  Coding agent's dev server), one-off actions that are not values (signing
+  in or out, clearing history, adding or removing a registry or a runhost),
+  and turning off the agent that is asking. The agent opens the section for
+  the person with the helper tool `settings_open`, which changes nothing.
 
 **The publisher tools** are the Assistant's alone (CLI v0.7.41 or later). No
 key gives them, so no published agent can declare them. With them the
