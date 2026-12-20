@@ -2,7 +2,7 @@
 
 ## Prerequisites
 
-- Go at `go.mod`'s `go` line, 1.27.4 today (`brew install go`; an older `go`
+- Go at `go.mod`'s `go` line, 1.27.5 today (`brew install go`; an older `go`
   fetches that toolchain itself). There is no JavaScript build: the server's
   own pages are Go templates.
 - Docker (preferred) **or** PostgreSQL 19 locally (`brew install postgresql@19`);
