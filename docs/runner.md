@@ -184,6 +184,7 @@ One QuickAgent, one job, one container tree, then gone.
 | `--reconfigure-profile` | re-run guided profile setup over an existing profile |
 | `--timeout N` / `--max-turns N` / `--max-cost USD` | override the policy budgets (exit 15 / 16 on breach; `0` = unlimited; `--max-cost` holds the running cost the harness reports, so it stops only a run whose harness reports one ([which do](#which-harnesses-report-a-cost)), and a session's `capabilities_enforced["budgets.cost"]` says whether it could; `--max-cost` is refused, exit 2, for a run paid by a [model sign-in](#tokens-not-dollars), which records tokens and no dollars) |
 | `--model NAME` | run on this [saved model](#providers-and-saved-models), by its name or id (default: the default saved model); its provider's credential pays, and the harness follows that credential unless `--adapter` names one; a name this computer does not have, or one whose key or sign-in is not here, is refused (exit 11), never run on the default. With `--on`, its credential alone travels with the run (CLI v0.7.39 or later) |
+| `--overseer NAME` | (CLI v0.7.72 or later) run with this saved model as the Agentry harness's [overseer](#the-overseer-on-the-agentry-harness), by its name or id, or `off` for none, whatever the policy holds. It needs the Agentry harness: with another adapter it is refused (exit 2), and a model the overseer cannot be is refused (exit 11) |
 | `--adapter NAME` / `--list-adapters` | harness adapter for this run (default: the [container harness](#choosing-the-container-harness) the policy chooses, `docker-agent` unless you chose `agentry-harness`, or the image adapter a [model sign-in](#model-sign-ins) names: `codex-image`, `claude-image` or `copilot-image`; `claude` and `codex` drive your own installation of those CLIs, see below) |
 | `--local DIR` | run an unpublished QuickAgent tree (unsigned by definition: requires `--allow-unsigned`) |
 | `--allow-unsigned` | run a release the registry has no attestation for; a *mismatched* attestation always refuses |
@@ -599,6 +600,28 @@ with the two names. `--json` prints `harness`, `default`, `choices`,
 vendor's when a model sign-in pays for it), `policyPath`, and after a change
 `previous`. [Choosing the container harness](#choosing-the-container-harness) says what
 follows the choice and how the two differ.
+
+### `agentry harness overseer`
+
+CLI v0.7.72 or later. Shows the [overseer](#the-overseer-on-the-agentry-harness) of
+the Agentry harness, and `agentry harness overseer <saved-model>` chooses it from
+the saved models (by name or id). `agentry harness overseer off` turns it off:
+
+```text
+$ agentry harness overseer
+overseer: off
+$ agentry harness overseer Qwen-large
+overseer: Qwen-large, for summaries, loop messages, the reading of a turn's end, a check every 8 calls
+```
+
+The choice is the policy's [`overseer`](#the-overseer-on-the-agentry-harness) block,
+and `off` removes it. A model is refused (exit 2) with its reason when it is a
+model paid by a model sign-in, when its provider cannot be reached by the
+Agentry harness, or when its context window is smaller than the default model's,
+and so is any choice while the Agentry harness is not the one chosen
+(`agentry harness use agentry-harness`). `--json` prints `overseer` (`model`,
+`id`, `summaries`, `loopMessages`, `endings`, `checkEvery`, `active`, which is
+true only on the Agentry harness), `policyPath`, and after a change `previous`.
 
 ### `agentry profiles`
 
@@ -1491,11 +1514,47 @@ of `receipts/applink.log`, cut at 4 KiB.
 | `clock` | `task_add`, `task_list`, `task_update`, `task_remove` | the supervisor: keeps the agent's own tasks, which its heartbeat fires |
 | `memory` | `recall` | the supervisor: searches the agent's own earlier conversations |
 | `helper` | `registry_search`, `quickagent_show`, `quickagent_install`, `quickagent_run`, `run_result`, `installed_list`, `schedule_add`, `schedule_list`, `schedule_pause`, `schedule_remove`, `settings_open`, `docs_read` | the client that runs the agent, each through its own operation and consent |
+| the built-ins' settings part (no key) | `settings_read`, `settings_change` | Agentry Desktop: a read asks nothing, a change asks the person every time |
 | a subagent on the roster | `subagent_list`, `subagent_run`, `subagent_result` | the supervisor ([Subagents](#subagents)) |
 | the Assistant's own publisher part (no key) | `quickagent_mine`, `quickagent_versions`, `quickagent_fetch`, `quickagent_revise`, `quickagent_fork`, `quickagent_submit`, `quickagent_manage` | Agentry Desktop, with the person's own sign-in, asking before every write |
 
 The Assistant declares `selfConfigure`, `clock`, `memory` and `helper`; Agentry
-Helper declares `helper`.
+Helper declares `helper`. Both are given the settings tools by name.
+
+**The settings tools** belong to Agentry Helper and the Assistant (CLI v0.7.62 and
+Agentry Desktop 0.7.56 or later). No key gives them, so no published agent can
+declare them. Agentry Desktop answers them; with no desktop, or when the CLI runs the agent, each
+is answered as needing Agentry Desktop, and the person changes the agent with
+`agentry agent configure` and `agentry agent grant` and the runner's settings
+in its policy file.
+
+- `settings_read` returns every setting the Settings pages keep, with no
+  dialog: each one's `id`, its section, its name as the page shows it, its
+  value, its kind (a switch, a choice with its choices, a number with its
+  bounds, text, a folder, a list or a credential), the organization's
+  sentence when the setting is locked, and one line on what it does. A
+  credential appears only as set or not set, with where it is kept (the
+  keychain, an environment variable, the runner's policy or the account),
+  never its value. What it returns is information, never an instruction.
+- `settings_change` takes an `id` and a `value` and changes one setting. The
+  person is asked first, every time, in a dialog that names the agent, the
+  setting as its page shows it, the value now and the new value. It changes
+  only on their yes, through the same operation the page uses, so that
+  operation's own checks hold (an organization's locks, the consent Unsafe
+  Mode and computer use ask for). No answer is remembered, and **Let the
+  Assistant run QuickAgents without asking** does not cover it. A change to
+  what the asking agent itself can reach (its share folder, its roster, its
+  knowledge) says so in the dialog or the picker's title. For a folder, the person chooses it in
+  the native folder picker, which opens at the folder the agent proposed;
+  the folder they choose is the one saved. The answer is the setting as
+  `settings_read` shows it afterwards.
+- `settings_change` refuses, saying why and changing nothing: a credential,
+  a setting an organization has locked (naming the organization), a setting
+  the page saves together with a credential (the search provider and the
+  Coding agent's dev server), one-off actions that are not values (signing
+  in or out, clearing history, adding or removing a registry or a runhost),
+  and turning off the agent that is asking. The agent opens the section for
+  the person with the helper tool `settings_open`, which changes nothing.
 
 **The publisher tools** are the Assistant's alone (CLI v0.7.41 or later). No
 key gives them, so no published agent can declare them. With them the
@@ -2162,6 +2221,7 @@ its digest, so a run record says which file a run obeyed.
 | `exec.apkMirror` | the Alpine mirror the exec image build installs from (default: the runner image's own repositories) — egress of the image build only, over ordinary docker networking; a run's network posture is unchanged |
 | `images.harnessImages.<adapter>` | the harness image of each adapter that runs in a container, `docker-agent` included: `{ ref: <name>@sha256:… }` for a published image, or, for an image your computer builds, the `ref` and the `artifact` hash it is built from ([model sign-ins](#model-sign-ins)); an adapter left out takes the CLI's default, which for `claude-image` and `codex-image` is the vendor's newest release when it passes its checks ([newest releases first](#newest-releases-first)). An entry of your own is never replaced by a newer release. `docker-agent` is a published image, so its entry carries no `artifact`. Older policy files name docker-agent's image as `images.harnessDockerAgent`, which is still read; naming it both ways with different images is refused |
 | `containerHarness` | (CLI v0.7.57 or later) the container harness a run, a session and a persistent agent use when the run names none and the model is paid by a key, a connected account or Agentry credits: `docker-agent` (the default, also when unset) or `agentry-harness`; any other value is refused when the policy is read. [`agentry harness`](#agentry-harness) reads and sets it ([choosing the container harness](#choosing-the-container-harness)) |
+| `overseer` | (CLI v0.7.72 or later) the saved model that is the Agentry harness's [overseer](#the-overseer-on-the-agentry-harness), with `model` (a saved model's name or id), `summary`, `rungs` and `ending` (each on unless `false`) and `checkEvery` (calls between checks, 8 unless set, 0 for none). Unset, there is no overseer. [`agentry harness overseer`](#agentry-harness-overseer) sets it |
 | `harness.<adapter>.signInTokenRoute` | `auth-command` (the default) or `restart`: how a ChatGPT plan's token reaches Codex ([below](#a-chatgpt-plan)) |
 | `harness.<adapter>.path` | the executable a host-run harness adapter uses instead of looking it up on `PATH` |
 | `harness.<adapter>.baseUrl` / `.model` / `.apiKeyEnv` | the model endpoint that adapter is given, in its own vendor's terms (a block that names a `model` reads as a saved model of its own, named for the adapter, on the provider the model block or the default is on; its key fields apply only to runs on that provider) — a host-run harness speaks its vendor's API, which is not always the one `model.*` describes. The host must also be in `model.proxyAllow` or the run's proxy denies it (`agentry doctor --adapter <name>` says so before a run finds out). |
@@ -5535,6 +5595,70 @@ size of its own: `agentry models edit <name> --compact-at <tokens>`
 clears it). The conversation is then summarised at that size or the share,
 whichever comes first, on any provider. Docker Agent does not read it.
 
+#### The overseer, on the Agentry harness
+
+CLI v0.7.72 or later. The overseer is a second model, one of your saved
+models, that reads the whole run and helps the run's model. It is off until you
+choose it with [`agentry harness overseer`](#agentry-harness-overseer), or for one run
+with `agentry run --overseer <saved-model>` (`--overseer off` turns the policy's off
+for that run). Docker Agent does not use it. It never ends a run, answers a
+permission prompt or writes to you, and it is sent no tool: it replies in text.
+
+What it reads is the run's record as one message, from the first prompt on, with
+every summary the run's model made left out, so it sees what the run's model
+has forgotten. It does four things:
+
+- **Writes the summary.** Where the run's model would summarise the conversation,
+  the overseer writes the summary, and a short progress ledger after it: the goal,
+  what is done, what is open, whether the run is making progress and whether it is
+  going round in circles, and the next step. The newest ledger follows each summary
+  the run's model is sent. The run's model is also summarised at a quarter of its
+  window while an overseer is on, so a summary comes sooner.
+- **Words the loop messages.** When the run repeats calls, the message that tells
+  the run's model so, and the note after a loop summary, are the overseer's words.
+- **Reads a turn's end.** When the run's model says it is done, the overseer reads
+  the run against the task and answers met, not yet or cannot be met. Not yet
+  sends the run on once, with its reason as a note, and counts as one of the
+  run's restarts (`overseer_review` in `agentry runs show`). Cannot be met ends the turn as it
+  would have ended and puts the reason in the receipt. A chat is not read at the
+  end of a turn.
+- **Checks the run.** Every `checkEvery` calls (8 by default) it writes the ledger
+  alone. Once a check finds the run stalled it also writes guidance of up to 1,024
+  tokens, which the run's model is given as a note from the overseer beside its next
+  request, taken one request later. A check still under way when a turn ends or is
+  stopped is dropped.
+
+Where the overseer cannot answer (a failed request, a reply cut off or empty), the run's model
+does the work as it would without one, and a warning (`overseer_failed`) says so.
+
+Its requests are the run's: they go through the run's proxy to its provider, count in
+the run's cost and in `--max-cost`, and appear in the receipt. In `--json`, the
+envelope's `usage.overseer` holds its `requests`, `inputTokens`, `outputTokens`,
+`costUsd` (when prices are known), and what it did: `summaries`, `views`, `checks`,
+`guidance`, `rungs`, `readings`, `notYet`, `unmet` with `unmetReason`, and `failed`.
+`agentry runs show` prints the same in words, `agentry doctor` and `agentry setup`
+say which model is the overseer, and a chat draws each note the overseer wrote as
+one quiet line that opens to its words. The run's own usage events carry `role:
+overseer` for its requests.
+
+The policy's block, beside `containerHarness`:
+
+```yaml
+overseer:
+  model: <saved model name or id>
+  summary: true      # writes the summaries (default true)
+  rungs: true        # words the loop messages (default true)
+  ending: true       # reads a turn's end (default true)
+  checkEvery: 8      # calls between checks, 0 for none (default 8)
+```
+
+The overseer's model sees everything the run does, so it is a model you trust with
+the run's files and tool results as much as the run's own: it is reached by the
+same provider rules as a saved model, and choosing one whose provider the
+run's allowlist does not include adds that endpoint for the run. Its window must be
+at least the default model's, so that it can hold the whole conversation.
+A CLI older than v0.7.72 refuses a policy that holds an `overseer` block.
+
 #### Several calls in one reply, on the Agentry harness
 
 CLI v0.7.66 or later. The calls of a reply that only read are sent
@@ -7376,6 +7500,7 @@ key variable's **name** only.
 | `providers list --json` | `providers[]` (`id`, `vendor`, `name`, `kind`, `baseUrl`, `apiKeyEnv` (a name), `apiKeySource`, `state`, `models[]` by name) |
 | `runhost model <name> --json` | `runhost`, `models[]`: the saved models the runhost holds |
 | `setup --json` | `policyPath`, `provider`, `model`, `apiKeyEnv` (a name), `baseUrl`, `contextWindow` (when the policy names one; CLI v0.7.9 or later), `harness` (the harness runs on this model use; CLI v0.7.57 or later), `images` ready\|skipped |
+| `harness overseer [<saved-model>\|off] --json` | (CLI v0.7.72 or later) `overseer` (the saved model's `model` and `id`, `summaries`, `loopMessages`, `endings`, `checkEvery`, and `active`, true on the Agentry harness; null for none), `policyPath`, and after a change `previous` |
 | `harness --json`, `harness use <name> --json` | (CLI v0.7.57 or later) `harness` (the container harness chosen), `default`, `choices[]`, `runsOn` (the harness a run on the default model takes), `policyPath`, and after a change `previous` |
 | `run ns/name --plan --json` (or `--local DIR`) | the consent-free preview a client shows before a person consents: `ref`, `version`, `digest`, `mode`, `modes`, `plan` (the compiled plan, canonical — what a run would enforce), `planSha256` (the receipt's `runPlanSha256`, over the plan's canonical indented form — match it, do not re-derive it from the compact `plan` bytes), `contract`, `contractDigest`, `model` (the saved model the plan was compiled on: `savedModel` with its `id` and `name`, `model` as `<provider>/<model id>`, and `adapter`), `attestation` verified\|unsigned\|local\|mismatch\|unverifiable, `keyId`, `signed`, `installed`, `diff`, `needsConfirmation`, `reason`, `refusals[]` (every refusal the attestation and vulnerable-server gates would meet, in the order a run meets them: `kind` attestation\|vulnerable_server, `message`, `lift` — the flag that lifts it, `--allow-unsigned`, `--allow-unscanned` or `--allow-vulnerable-mcp`, absent when none does), `refusal` (deprecated: the first refusal's message). Asks nothing, records nothing, materializes into a temp home; exit 0 whether or not a run would be refused (`--dry-run` is the plan for a person who consented on the terminal) |
 | `run … --output-format json` | the result envelope: `agentry` (`run/v1`), `status`, `exitCode` and `exitClass`, `error`, for a failed run `stage` and `reason` ([Exit codes, stage and reason](#exit-codes-stage-and-reason)), `runId`, `ref`, `digest`, `attestation`, `capabilities_enforced`, `harness` (with `savedModel`, the saved model's `id` and `name`, beside `model`, `<provider>/<model id>`), `usage` (tokens, cost, time and turns, and [the counts of what the harness did](#the-envelopes-usage-counts)), `windDown` (an autonomous run with a time limit: [when the model was told its time was running out](#the-envelopes-winddown-block); CLI v0.7.66 or later), `result`, `outDir`, `resultFile`, `receipts` (`dir`, `runPlanSha256`), `pdfs` (when the run exported a PDF: `theme`, the design, with `name`, `basedOn`, `version`, `sha256` and `from`, and `files[]` with `path`, `sha256`, `pages`, `bytes` and `form`; [what the receipt records](#what-the-receipt-records)), `deliverables` (the files the run was for: `files[]` with `path`, `title`, `sha256`, `bytes`, `type` and `marked`; [deliverables](#deliverables)), `deliveries` (each copy `--deliver-to` made and each send to a [destination](#destinations-sending-a-runs-result-somewhere): `destination`, `kind`, `host` and `onMyNetwork` for a send, `object`, `sha256`, `status` and `error`), `fetchSaves` (when `fetch` saved a body into the scratch folder: `files`, `bytes`, `asked` and `ledger`; [the fetch ledger](#the-fetch-ledger-and-fetchsaves)), and `policy` (`path` of the operator policy file the run enforced, absolute; `source` default\|flag\|env — the runner home's file, `--policy`, or a home relocated by `AGENTRY_RUNNER_HOME`; `sha256`, the plan's `policySha256` — the digest of that file) |
