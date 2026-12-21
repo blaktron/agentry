@@ -1765,7 +1765,7 @@ the kind's own hosts, up to the kind's size limit:
 | Slack | 25 MiB | 25 MiB |
 | Matrix | 25 MiB, and the homeserver's own limit | 25 MiB, and the homeserver's own limit |
 
-The supervisor stages it outside the share, places it with a safe name and
+The supervisor stages it outside the share, places it under a cleaned-up name and
 never overwrites one (`name (2).ext`), runs the share's check on the folder
 (ClamAV when `malwareCheck` is on) and reads the verdict. Only a file that
 passed is named in the turn; one that was found, unchecked or could not be
