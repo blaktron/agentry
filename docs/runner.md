@@ -1780,6 +1780,17 @@ of the hour's 60 and against 10 files an hour. Slack's manifest asks for the
 `files:read` and `files:write` scopes; an app made from an earlier manifest
 needs them added.
 
+#### In Agentry Desktop
+
+Agentry Desktop 0.7.57 or later has a Messengers card in the Configuration of
+the Assistant, the Coding agent and each installed persistent agent, for the
+four kinds above (CLI v0.7.72 or later; files and `messenger_send` need
+v0.7.73). Adding one asks for the credential in the app, which checks it with
+the service and keeps it in the system keychain and never shows it again; adding
+or switching one on asks for agreement in a dialog. The pairing code is 8
+characters and good for 10 minutes. Remove deletes the credential from the
+keychain and leaves the account on the service to the person.
+
 #### The receipt and the policy
 
 Each segment's `receipts/messengers.ndjson` has a line for every message
