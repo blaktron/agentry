@@ -699,6 +699,7 @@ has it. Installing a published agent needs CLI v0.6.1015 or later.
 | `grant <name> <entry> on\|off [--yes]` | switches a roster entry; a running agent takes it at its next turn | yes: the roster |
 | `configure <name> …` | name, personality, saved model, share folder, servers, packs, ports, dev server; flags below | yes: the roster |
 | `connect <name> [address] [--again\|--remove]` | signs in to the agent's remote servers that sign in by OAuth, with your own connection, on a terminal; `--again` makes a working one again, `--remove` removes them ([a persistent agent's connections](#a-persistent-agents-connections); CLI v0.7.53 or later) | no |
+| `messenger add\|pair\|list\|test\|remove <name> <kind>`, `messenger manifest slack` | sets up, pairs, lists, tests and removes the messengers an agent is reached on, and prints Slack's app manifest ([Messengers](#messengers); CLI v0.7.12 or later) | `list`, `add`, `pair` |
 | `reset <name> [--confirm NAME]` | puts the agent back to its defaults, stopping a running one first; asks for the agent's name, or takes `--confirm` with no terminal | no |
 
 `start` needs the agent enabled, the container engine available and the
@@ -1421,6 +1422,7 @@ agent's grant, packs, servers, subagents.
 | `server:<id>` | `server` | on when added | you |
 | `subagent:<ns>/<name>` | `subagent` | on | the release, or you |
 | `subagent:<ns>/<name>:ask` | `subagent` | off | you |
+| `messenger:<kind>` | `messenger` | on when added | you |
 
 An entry's state is `on`, `off`, `pending` (switched since the running segment
 started; the next turn applies it), `needs-sign-in` (a remote server that
@@ -1498,7 +1500,7 @@ it (CLI v0.7.19 or later).
 
 The app link is how an agent reaches the application that runs it. An agent
 has one when it declares a key that gives it a tool (`selfConfigure`, `clock`,
-`memory`, `helper` or `meetings`) or has a subagent, and its tool list holds
+`memory`, `helper` or `meetings`), has a subagent or has a messenger, and its tool list holds
 the tools of those keys and no others. The Assistant and Agentry Helper have
 one; the Coding agent has none. It is the
 runner image's `agentry-applink` MCP server, started by the gateway with no
@@ -1515,6 +1517,7 @@ of `receipts/applink.log`, cut at 4 KiB.
 | `memory` | `recall` | the supervisor: searches the agent's own earlier conversations |
 | `helper` | `registry_search`, `quickagent_show`, `quickagent_install`, `quickagent_run`, `run_result`, `installed_list`, `schedule_add`, `schedule_list`, `schedule_pause`, `schedule_remove`, `settings_open`, `docs_read` | the client that runs the agent, each through its own operation and consent |
 | the built-ins' settings part (no key) | `settings_read`, `settings_change` | Agentry Desktop: a read asks nothing, a change asks the person every time |
+| a messenger on the roster (CLI v0.7.73 or later) | `messenger_send` | the supervisor, to the person paired on that messenger alone ([Messengers](#messengers)) |
 | a subagent on the roster | `subagent_list`, `subagent_run`, `subagent_result` | the supervisor ([Subagents](#subagents)) |
 | the Assistant's own publisher part (no key) | `quickagent_mine`, `quickagent_versions`, `quickagent_fetch`, `quickagent_revise`, `quickagent_fork`, `quickagent_submit`, `quickagent_manage` | Agentry Desktop, with the person's own sign-in, asking before every write |
 
@@ -1610,6 +1613,193 @@ engine's own attach, to the supervisor's app link socket, never the owner
 socket. Only a tool call crosses: the relay refuses any other line and the
 bridge drops any other frame. `persistent.appLink.transport` says which ran;
 the relay's errors are in `receipts/applink-relay.log`.
+
+### Messengers
+
+A messenger is a messaging service a person talks to a persistent agent
+through, away from the computer that runs it: Telegram, Discord, Slack and
+Matrix. Each message the person sends there becomes a turn of the agent's one
+conversation, as if typed in Agentry, and the answer goes back to that chat.
+The Assistant, the Coding agent and every installed persistent agent can have
+one of each kind; Agentry Helper takes none. The set-up guides for each
+service are
+[Telegram](https://docs.secureagentry.net/agentry/messenger-telegram/),
+[Discord](https://docs.secureagentry.net/agentry/messenger-discord/),
+[Slack](https://docs.secureagentry.net/agentry/messenger-slack/) and
+[Matrix](https://docs.secureagentry.net/agentry/messenger-matrix/).
+
+| Kind | Needs CLI | The account | Reached over | One message holds | Encrypted end to end |
+|---|---|---|---|---|---|
+| `telegram` | v0.7.12 | a bot made with BotFather | `api.telegram.org` | 4,096 characters | no |
+| `discord` | v0.7.14 | a bot of the person's own application | `discord.com`, `gateway.discord.gg`, `cdn.discordapp.com`, `media.discordapp.net` | 2,000 characters | no |
+| `slack` | v0.7.14 | an app made from the manifest `agentry agent messenger manifest slack` prints | `slack.com`, `wss-primary.slack.com`, `wss-backup.slack.com`, `files.slack.com` | 4,000 characters | no |
+| `matrix` | v0.7.14 | an account on a homeserver the person names | that homeserver alone, a public `https://` address | 8,000 characters | no: the agent's account holds no encryption keys |
+
+No other service is built. A messenger on a [remote runhost](remote-runhosts.md)
+needs CLI v0.7.15 or later.
+
+#### Adding and pairing
+
+`agentry agent messenger add <name> <kind>` reads the credential without
+echoing it (Slack takes two tokens, an app-level `xapp-` token and a bot
+`xoxb-` token; Matrix takes an access token, or with `--homeserver` and
+`--user` a password it signs in with once and never keeps), checks it with the
+service from this computer, and asks the person to agree to the roster entry
+below. The credential is kept in the system keychain under
+`messenger:<agent>:<kind>`, never in `config.yaml`. `--yes` agrees without
+asking. One account reaches one agent: an account another agent of the runner
+home holds is refused. A Matrix homeserver must be a public `https://`
+address.
+
+`agentry agent messenger pair <name> <kind>` shows a code. The person sends it
+from their own account to the bot, app or account within ten minutes
+(`--no-wait` prints the code and returns; `--json` prints it as JSON). The
+code is taken once and only its SHA-256 digest is kept; five wrong codes close
+the pairing, and the role passes on at most three codes a minute. The agent
+must be running for the code to be taken. The sender of the right code is the
+paired person from then on, and `config.yaml` keeps that sender and chat
+beside the account's id and name, with no credential.
+
+Only the paired person reaches the agent there. A message from anyone else, in
+a group, a server channel or a Slack channel, with no text, or that is the
+service's own command is dropped and never answered, and each is a line of
+the receipt by reason alone. Nothing is approved from a messenger: when the
+agent asks for agreement to something, it tells the paired person that the
+agreement is asked in Agentry.
+
+| Command | Does |
+|---|---|
+| `messenger add <name> <kind> [--yes] [--homeserver URL] [--user ID]` | sets a messenger up, or sets its credential again, keeping its pairing when the account is the same |
+| `messenger pair <name> <kind> [--no-wait]` | shows the pairing code and waits for it |
+| `messenger list <name>` | each messenger's account, whether it is on, who is paired and the state of its connection; never a credential |
+| `messenger test <name> <kind>` | checks the credential and sends the paired person a test message, from the machine the agent runs on, without going through the messenger container |
+| `messenger remove <name> <kind>` | removes the entry, its pairing and its credential, and says how to delete the account on the service |
+| `messenger manifest slack [--name NAME]` | prints the Slack app manifest |
+
+Every one but `manifest` takes `--on <runhost>` (CLI v0.7.15 or later) and runs
+on that runhost over its agent verb, so the agent keeps its messengers
+connected while this computer is off. `add --on` reads and agrees to the
+credential here and sends it on the runhost's standard input; the runhost
+keeps it in its encrypted store, and a Matrix password signs in here, so the
+runhost gets the access token alone. `agentry agent show` lists the
+messengers. A command naming an agent that takes none, or a kind this build
+does not know, is refused as usage.
+
+#### The roster entry
+
+`messenger:<kind>` is a roster entry the person adds and never a release
+declares: kind `messenger`, granted by `you`, on when added. Its sentence says
+which service carries the messages and that it does not encrypt them end to
+end, so it can read what the person and the agent write, that only the paired
+account reaches the agent, that the agent may write first there a few messages
+an hour at most and to no one else, that files go both ways after a malware
+check, that nothing is approved there, and which hosts the credential's
+container reaches. A change to the sentence needs agreement again: since CLI
+v0.7.73 the sentence names writing first and files, so a messenger agreed to
+under the earlier one asks again. Switching the entry
+(`agentry agent grant <name> messenger:<kind> on|off`) starts or stops the
+messenger at once and restarts no segment.
+
+#### The messenger container
+
+The agent never holds the credential. The runner starts one container for
+each account for as long as the agent runs, across its segments, beside a
+relay of its own: the relay is the runner image's allowlisting proxy on an
+internal network, the only container with a leg out, and dials the kind's
+hosts alone and only public addresses. The role is nobody (uid 65534),
+read-only, every capability dropped, with no mount, volume, environment or
+published port; its credential arrives on its standard input. It talks to the
+supervisor over that same standard input and output, which carry messages,
+typing, files and delivery reports, and no command: nothing a message says can
+name a tool, a roster entry or a grant. A credential the service refuses ends
+the role, and the supervisor starts it again only after the credential is set
+again; any other end starts it again with a backoff from five seconds to five
+minutes. Under the policy's `docker.runtime` both containers run sandboxed.
+
+#### The conversation
+
+A message from the paired person joins the agent's one conversation as the
+person's own turn, framed as sent from that messenger. A message sent during a
+turn waits (at most 20), and the waiting ones go together as the next turn. A
+message the role passes on twice is one turn. `/stop` interrupts the turn in
+flight. The answer is masked whole, with the account's credential and the
+agent's stored secrets, before it is cut into parts of the service's message
+size, each in the service's own format (Telegram's HTML, Discord's and Slack's
+Markdown, Matrix's HTML), at most five parts, the last ending "The rest of
+this answer is in Agentry." when it is cut. At most 60 parts an hour are sent
+for an account; a whole answer is checked against that before any part goes.
+
+#### `messenger_send`
+
+An agent with a messenger has the app-link tool `messenger_send` (CLI v0.7.73
+or later), so it can write to the person first, for example to deliver what a
+task found. It takes `text` (at most 16 KiB), optionally `messenger` (the
+kind; left out, the one the person wrote from last or the first that runs)
+and optionally `file`, and nothing else. There is no recipient: the message
+goes to the person paired on that messenger and to no one else, and any other
+argument is refused.
+
+- At most 5 `messenger_send` calls a turn, besides the hour's 60 parts. When
+  the hour's parts are used the call is refused with the time room returns:
+  `not sent: Telegram allows 60 messages an hour and this hour's are used: room
+  comes at 14:05 (in 12m0s)`. A call is also refused when nobody is paired, when
+  the messenger is not running, and, with text alone, in a turn that is
+  answering a message from the same messenger, since the answer goes there
+  already.
+- The tool exists only while the agent has a messenger. Adding the first or
+  removing the last restarts the segment's tool list at the next turn.
+- The call waits up to 30 seconds for the service to take the message. A
+  service's refusal is the call's error, cut at 200 characters.
+
+#### Files
+
+(CLI v0.7.73 or later.) A file the paired person sends arrives in the agent's
+share folder under `inbox/<messenger>/`; with no share folder, it is not
+passed on. The container fetches it only from the paired sender and only from
+the kind's own hosts, up to the kind's size limit:
+
+| Kind | From the person | To the person |
+|---|---|---|
+| Telegram | 20 MiB | 50 MiB |
+| Discord | 25 MiB | 10 MiB |
+| Slack | 25 MiB | 25 MiB |
+| Matrix | 25 MiB, and the homeserver's own limit | 25 MiB, and the homeserver's own limit |
+
+The supervisor stages it outside the share, places it with a safe name and
+never overwrites one (`name (2).ext`), runs the share's check on the folder
+(ClamAV when `malwareCheck` is on) and reads the verdict. Only a file that
+passed is named in the turn; one that was found, unchecked or could not be
+placed is removed and the person is told only that it was not passed on. The
+bounds are 5 files a message, 30 an hour for an account, and an inbox of 2,000
+files or 1 GiB. A voice note arrives as an audio file and is not transcribed.
+
+`messenger_send` with `file` sends one regular, non-empty file from inside the
+share folder, with `text` as its caption, as a document, if its verdict is
+not "found". A reply may carry files this way. A file sent counts as one part
+of the hour's 60 and against 10 files an hour. Slack's manifest asks for the
+`files:read` and `files:write` scopes; an app made from an earlier manifest
+needs them added.
+
+#### The receipt and the policy
+
+Each segment's `receipts/messengers.ndjson` has a line for every message
+accepted, dropped or refused, every pairing, and every message sent, not sent
+or held back by the cap: `time`, `messenger`, `direction` (`in`, `out` or
+`none`), `outcome`, a `reason` of at most 200 characters, `parts`, `cut`,
+`files` and `bytes`, the `segment` and the `run`. A message the agent chose to
+write first has `via: "messenger_send"`. A line holds no message text and, for
+an unpaired sender, no name.
+
+The runner policy's `allowMessengers` (unset is true; `false` refuses every
+messenger) and `messengerKinds` (a list of the kinds allowed; unset allows all,
+and a policy naming a kind this build does not know is refused) say what a
+computer allows; an organization's `messengers` managed setting can lock
+them ([Managed settings](#managed-settings)). Where they forbid a kind, `add`
+is refused as usage and a running messenger of that kind does not start.
+
+From agentry-mcp 0.7.38 the read-only tool `agentry_agent_messengers` lists an
+agent's messengers (`messenger list --json`). Adding, pairing, testing and
+removing one stay in a terminal.
 
 ### The Coding agent's grant
 
@@ -2209,6 +2399,7 @@ its digest, so a run record says which file a run obeyed.
 | `model.proxyAllow` | (version 1; a provider's `proxyAllow` in version 2) host:port list — the agent container's **only** egress; a model sign-in kind fixes it to the vendor's hosts |
 | `allowWildcardEgress` | gates manifest `egress: "*"` (default false → refused, exit 11); where the docker filter runs, that tools server reaches out from a network of the run's own, and under `docker.runtime` it needs `docker.resolvers` or the plan is refused (exit 11; CLI v0.6.122 or later) — [below](#the-hosts-name-servers-dockerresolvers) |
 | `allowPersistentReleases` | `false` refuses `agentry agent install` and the start of every persistent agent but the three built into Agentry ([Installing, updating and uninstalling an agent](#installing-updating-and-uninstalling-an-agent)); unset or `true` allows them. `agentry setup` never writes it |
+| `allowMessengers`, `messengerKinds` | `allowMessengers: false` refuses every messenger of a persistent agent; `messengerKinds` lists the only kinds allowed (`telegram`, `discord`, `slack`, `matrix`). Unset allows all; an unknown kind is refused when the file is read ([Messengers](#messengers)) |
 | `secretSource.mode` (`env` \| `envFile`) + `secretSource.envFile` | fallback secret resolution behind profiles |
 | `budgets.timeoutSeconds` / `budgets.maxTurns` / `budgets.maxCostUsd` | default hard stops (cost `0` = unlimited) |
 | `sessions.idleTimeoutSeconds` / `sessions.maxWallSeconds` / `sessions.maxUserTurns` | interactive-session caps (shipped 900 s idle, 7200 s wall, 200 user turns); a manifest can only tighten the idle timeout |
