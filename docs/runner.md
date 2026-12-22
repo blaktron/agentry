@@ -1726,9 +1726,9 @@ the paired person.
   the agent running says so and points to `messenger list`.
 - **Connected** in `messenger list` means the role is connected to its
   signal-cli container, not necessarily that signal-cli is connected to Signal.
-- **Trust.** signal-cli trusts a contact's key on first use. If the paired
+- **Keys.** signal-cli accepts a contact's key on first use. If the paired
   person's safety number changes, a send fails with a message to link the device
-  again, and nothing is trusted silently.
+  again, and a changed key is never accepted silently.
 - **The image.** `images.signalCli` in the runner policy names it, pinned by
   digest and pulled by digest alone. It is signal-cli's own native Linux
   release (GPL-3.0; its libsignal is AGPL-3.0), run as a program of its own in
