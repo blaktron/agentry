@@ -1617,16 +1617,17 @@ the relay's errors are in `receipts/applink-relay.log`.
 ### Messengers
 
 A messenger is a messaging service a person talks to a persistent agent
-through, away from the computer that runs it: Telegram, Discord, Slack and
-Matrix. Each message the person sends there becomes a turn of the agent's one
+through, away from the computer that runs it: Telegram, Discord, Slack,
+Matrix and Signal. Each message the person sends there becomes a turn of the agent's one
 conversation, as if typed in Agentry, and the answer goes back to that chat.
 The Assistant, the Coding agent and every installed persistent agent can have
 one of each kind; Agentry Helper takes none. The set-up guides for each
 service are
 [Telegram](https://docs.secureagentry.net/agentry/messenger-telegram/),
 [Discord](https://docs.secureagentry.net/agentry/messenger-discord/),
-[Slack](https://docs.secureagentry.net/agentry/messenger-slack/) and
-[Matrix](https://docs.secureagentry.net/agentry/messenger-matrix/).
+[Slack](https://docs.secureagentry.net/agentry/messenger-slack/),
+[Matrix](https://docs.secureagentry.net/agentry/messenger-matrix/) and
+[Signal](https://docs.secureagentry.net/agentry/messenger-signal/).
 
 | Kind | Needs CLI | The account | Reached over | One message holds | Encrypted end to end |
 |---|---|---|---|---|---|
@@ -1634,8 +1635,9 @@ service are
 | `discord` | v0.7.14 | a bot of the person's own application | `discord.com`, `gateway.discord.gg`, `cdn.discordapp.com`, `media.discordapp.net` | 2,000 characters | no |
 | `slack` | v0.7.14 | an app made from the manifest `agentry agent messenger manifest slack` prints | `slack.com`, `wss-primary.slack.com`, `wss-backup.slack.com`, `files.slack.com` | 4,000 characters | no |
 | `matrix` | v0.7.14 | an account on a homeserver the person names | that homeserver alone, a public `https://` address | 8,000 characters | no: the agent's account holds no encryption keys |
+| `signal` | v0.7.74 | a device linked to a Signal account of the agent's own | `chat.signal.org`, `storage.signal.org`, `cdn.signal.org`, `cdn2.signal.org`, `cdn3.signal.org`, `cdsi.signal.org`, `svr2.signal.org`, `svrb.signal.org` | 2,000 characters, plain text | yes, to the linked device |
 
-No other service is built. A messenger on a [remote runhost](remote-runhosts.md)
+WhatsApp, iMessage, Teams, Google Chat and SMS are not built. A messenger on a [remote runhost](remote-runhosts.md)
 needs CLI v0.7.15 or later.
 
 #### Adding and pairing
@@ -1669,14 +1671,15 @@ agreement is asked in Agentry.
 
 | Command | Does |
 |---|---|
-| `messenger add <name> <kind> [--yes] [--homeserver URL] [--user ID]` | sets a messenger up, or sets its credential again, keeping its pairing when the account is the same |
+| `messenger add <name> <kind> [--yes] [--homeserver URL] [--user ID] [--link] [--device-name NAME]` | sets a messenger up, or sets its credential again, keeping its pairing when the account is the same; for Signal, `--link` links a device ([Signal](#signal)) |
 | `messenger pair <name> <kind> [--no-wait]` | shows the pairing code and waits for it |
 | `messenger list <name>` | each messenger's account, whether it is on, who is paired and the state of its connection; never a credential |
-| `messenger test <name> <kind>` | checks the credential and sends the paired person a test message, from the machine the agent runs on, without going through the messenger container |
-| `messenger remove <name> <kind>` | removes the entry, its pairing and its credential, and says how to delete the account on the service |
+| `messenger test <name> <kind>` | checks the credential and sends the paired person a test message, from the machine the agent runs on, without going through the messenger container; for Signal it checks the linked device's store and sends nothing |
+| `messenger remove <name> <kind>` | removes the entry, its pairing and its credential (for Signal, the device's keys too), and says how to delete the account on the service |
 | `messenger manifest slack [--name NAME]` | prints the Slack app manifest |
 
-Every one but `manifest` takes `--on <runhost>` (CLI v0.7.15 or later) and runs
+Every one but `manifest` takes `--on <runhost>` (CLI v0.7.15 or later; Signal
+refuses it, see [Signal](#signal)) and runs
 on that runhost over its agent verb, so the agent keeps its messengers
 connected while this computer is off. `add --on` reads and agrees to the
 credential here and sends it on the runhost's standard input; the runhost
@@ -1685,12 +1688,68 @@ runhost gets the access token alone. `agentry agent show` lists the
 messengers. A command naming an agent that takes none, or a kind this build
 does not know, is refused as usage.
 
+#### Signal
+
+(CLI v0.7.74 or later.) Signal has no token to paste. The account is a device
+that Agentry links to a Signal account of its own, which should be a spare
+account made for the agent: a linked device does not read the account's chat
+with itself, so an agent linked to the person's own account would never hear
+them. `agentry agent messenger add <name> signal --link [--device-name NAME]`
+runs signal-cli's link in a container of its own, draws the `sgnl://` link as a
+QR code in the terminal and prints the link as text (under `--json` they go to
+standard error, so standard output is the result alone), and waits up to five
+minutes for the person to scan it in Signal under Settings, Linked devices. The
+device is named `Agentry` unless `--device-name` says otherwise. Without
+`--link`, `add` for Signal is refused, and `--link` and `--device-name` are
+refused for the other kinds. The person then pairs their own account with
+`messenger pair` as for the other kinds, and the account that sent the code is
+the paired person.
+
+- **A volume of its own.** The device's keys are signal-cli's store, on a volume
+  of the container engine of the computer that runs the agent, one for each
+  linked device. Only the signal-cli container mounts it. It is not encrypted
+  at rest, because signal-cli has no at-rest encryption. The system keychain
+  holds the account's number and the volume's id, not the keys. Linking again
+  makes a new volume and removes the earlier one once the agent has moved to the
+  new device.
+- **What removes it.** `messenger remove`, and a reset that drops the agent's
+  messengers (Reset, and the Assistant's Reset agent); the Assistant's Reset
+  history keeps the messenger and its volume. When the container engine cannot
+  be reached the command says the keys remain. None of these unlinks the device
+  in Signal: the person removes it in Signal's list of linked devices.
+- **amd64 only.** signal-cli's image is built for amd64, and an engine of another
+  architecture is refused. The volume belongs to the engine that runs the agent,
+  so `--on <runhost>` is refused for Signal.
+- **`messenger test` sends nothing.** signal-cli holds its store open while the
+  agent runs and the store is open to one process at a time, so the command
+  checks that the store holds the account (with the agent stopped), and with
+  the agent running says so and points to `messenger list`.
+- **Connected** in `messenger list` means the role is connected to its
+  signal-cli container, not necessarily that signal-cli is connected to Signal.
+- **Trust.** signal-cli trusts a contact's key on first use. If the paired
+  person's safety number changes, a send fails with a message to link the device
+  again, and nothing is trusted silently.
+- **The image.** `images.signalCli` in the runner policy names it, pinned by
+  digest and pulled by digest alone. It is signal-cli's own native Linux
+  release (GPL-3.0; its libsignal is AGPL-3.0), run as a program of its own in
+  its own container, with nothing of it linked into the CLI. The image carries
+  the licence, the source at the pinned commit (`/usr/src/signal-cli`) and a
+  written source offer (`/usr/share/licenses/signal-cli`); the project is
+  at <https://github.com/AsamK/signal-cli> and the image's packaging at
+  <https://github.com/blaktron/agentry-dockerimages>.
+
+The set-up guide for a reader is
+[Signal](https://docs.secureagentry.net/agentry/messenger-signal/).
+
 #### The roster entry
 
 `messenger:<kind>` is a roster entry the person adds and never a release
 declares: kind `messenger`, granted by `you`, on when added. Its sentence says
-which service carries the messages and that it does not encrypt them end to
-end, so it can read what the person and the agent write, that only the paired
+which service carries the messages and, for the four token kinds, that it does
+not encrypt them end to end, so it can read what the person and the agent
+write (Signal's says they are encrypted to the linked device, which holds the
+keys on an unencrypted volume of the container engine, and that removing the
+messenger removes it), that only the paired
 account reaches the agent, that the agent may write first there a few messages
 an hour at most and to no one else, that files go both ways after a malware
 check, that nothing is approved there, and which hosts the credential's
@@ -1702,7 +1761,8 @@ messenger at once and restarts no segment.
 
 #### The messenger container
 
-The agent never holds the credential. The runner starts one container for
+The agent never holds the credential. (Signal's account is described after
+this paragraph.) The runner starts one container for
 each account for as long as the agent runs, across its segments, beside a
 relay of its own: the relay is the runner image's allowlisting proxy on an
 internal network, the only container with a leg out, and dials the kind's
@@ -1716,6 +1776,21 @@ the role, and the supervisor starts it again only after the credential is set
 again; any other end starts it again with a backoff from five seconds to five
 minutes. Under the policy's `docker.runtime` both containers run sandboxed.
 
+A Signal account runs three containers on the internal network. The relay runs
+in a routing mode: it reads the server name from the start of each TLS
+connection to port 443, refuses a connection with no name, an encrypted hello,
+an address as a name, a name that is not one of the kind's hosts, or one that
+resolves to a non-public address, before it sends a byte upstream, and
+otherwise copies the bytes both ways without decrypting them, because
+signal-cli does not use an HTTP proxy and checks Signal's own certificates. The
+signal-cli container holds the device's keys on its volume, with a read-only
+root (a memory-backed `/tmp` that allows execution, which its native library
+needs), every capability dropped, uid 10001 and host entries that send each of
+Signal's names to the relay; it serves JSON-RPC on a Unix socket in a volume it
+shares with the role. The role runs with no network and mounts only that socket's
+volume, uid 10001; it is given the account's number on its command line and
+never the keys.
+
 #### The conversation
 
 A message from the paired person joins the agent's one conversation as the
@@ -1725,7 +1800,7 @@ message the role passes on twice is one turn. `/stop` interrupts the turn in
 flight. The answer is masked whole, with the account's credential and the
 agent's stored secrets, before it is cut into parts of the service's message
 size, each in the service's own format (Telegram's HTML, Discord's and Slack's
-Markdown, Matrix's HTML), at most five parts, the last ending "The rest of
+Markdown, Matrix's HTML, Signal's plain text with a model's marks taken out), at most five parts, the last ending "The rest of
 this answer is in Agentry." when it is cut. At most 60 parts an hour are sent
 for an account; a whole answer is checked against that before any part goes.
 
@@ -1764,6 +1839,7 @@ the kind's own hosts, up to the kind's size limit:
 | Discord | 25 MiB | 10 MiB |
 | Slack | 25 MiB | 25 MiB |
 | Matrix | 25 MiB, and the homeserver's own limit | 25 MiB, and the homeserver's own limit |
+| Signal | 25 MiB | 25 MiB |
 
 The supervisor stages it outside the share, places it under a cleaned-up name and
 never overwrites one (`name (2).ext`), runs the share's check on the folder
@@ -1784,7 +1860,7 @@ needs them added.
 
 Agentry Desktop 0.7.57 or later has a Messengers card in the Configuration of
 the Assistant, the Coding agent and each installed persistent agent, for the
-four kinds above (CLI v0.7.72 or later; files and `messenger_send` need
+first four kinds above, not Signal, which is added in the terminal (CLI v0.7.72 or later; files and `messenger_send` need
 v0.7.73). Adding one asks for the credential in the app, which checks it with
 the service and keeps it in the system keychain and never shows it again; adding
 or switching one on asks for agreement in a dialog. The pairing code is 8
