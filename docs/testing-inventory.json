@@ -3001,7 +3001,16 @@
             "TestAKeySetIsNotTrustedPastADayWithoutARefresh",
             "TestTeamsActivityDatedInTheFutureIsDropped",
             "TestTeamsRepliesGoOnlyToTheConfiguredServiceHosts",
-            "TestServiceHostPatterns"
+            "TestServiceHostPatterns",
+            "TestARepairingAfterAnUnbindAndAClockSetBackStillTakes",
+            "TestAnOldTokenDoesNotSupersedeANewerPairingAfterARestartAndAClockSetBack",
+            "TestAReusedKeyNameDoesNotTakeTheOldKeysTokens",
+            "TestAKeyRemovedBetweenTheSignatureAndTheRegistrationIsNotLetIn",
+            "TestAShortClientNonceIsRefused",
+            "TestTheRestoreNoticeIsTriedAgainUntilTheMessengerTakesIt",
+            "TestAnUndeliverableRestoreNoticeDoesNotRefuseTheRestore",
+            "TestTheRestoreNoticeWaitsForTheGlobalLimiterInsteadOfDroppingIt",
+            "TestNoNoticeIsSentForABindingThatLeftTheConnection"
           ],
           "fuzz": [],
           "benchmarks": [],

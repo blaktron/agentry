@@ -45,6 +45,9 @@ type active struct {
 	data     bindingData
 	conn     *devConn // nil while the device is away
 	lastSeen time.Time
+	// pairedHere is true for a binding a person made while this process ran:
+	// it is newer than any token an earlier process issued.
+	pairedHere bool
 }
 
 // offer is a pairing code a device is waiting for.
@@ -134,6 +137,12 @@ func (sl *slot) release() {
 func (h *hub) register(c *devConn, sl *slot) bool {
 	h.mu.Lock()
 	defer h.mu.Unlock()
+	// A key that was removed or replaced between the check of the signature
+	// and now is not let in: a reload closes the connections it finds here,
+	// and one that registers after it must not slip past.
+	if c.keyID != "" && !h.s.deviceKeyIs(c.keyID, c.pub) {
+		return false
+	}
 	if len(h.conns) >= h.s.cfg.Limits.MaxDevices || h.perDev[c.device] >= maxConnsPerDevice {
 		return false
 	}
@@ -251,10 +260,12 @@ type attachResult struct {
 func (h *hub) attach(c *devConn, b *bindingData) attachResult {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	return h.attachLocked(c, b)
+	return h.attachLocked(c, b, true)
 }
 
-func (h *hub) attachLocked(c *devConn, b *bindingData) attachResult {
+// attachLocked puts a binding on conn. A token (fromToken) was issued by
+// some process, possibly an earlier one; a pairing was made just now.
+func (h *hub) attachLocked(c *devConn, b *bindingData, fromToken bool) attachResult {
 	// A connection that has dropped holds nothing: a binding put on it
 	// would answer "busy" for good.
 	if _, ok := h.conns[c]; !ok {
@@ -267,6 +278,11 @@ func (h *hub) attachLocked(c *devConn, b *bindingData) attachResult {
 	}
 	cur := h.bindings[k]
 	if cur != nil && (cur.data.Issued > b.Issued || (cur.data.Issued == b.Issued && cur.data.ID != b.ID)) {
+		return attachResult{reason: "superseded"}
+	}
+	// A token last renewed before this process started is older than a pairing
+	// made since, whatever the wall clock says of their epochs.
+	if fromToken && cur != nil && cur.pairedHere && cur.data.ID != b.ID && b.Renewed < h.s.started.Unix() {
 		return attachResult{reason: "superseded"}
 	}
 	if _, mine := c.bindings[b.ID]; !mine && len(c.bindings) >= relayproto.MaxBindings {
@@ -286,7 +302,10 @@ func (h *hub) attachLocked(c *devConn, b *bindingData) attachResult {
 		}
 		delete(h.byID, cur.data.ID)
 	}
-	a := &active{data: *b, conn: c, lastSeen: now}
+	a := &active{data: *b, conn: c, lastSeen: now, pairedHere: !fromToken}
+	if fromToken && cur != nil && cur.data.ID == b.ID {
+		a.pairedHere = cur.pairedHere
+	}
 	h.bindings[k] = a
 	h.byID[b.ID] = a
 	c.bindings[b.ID] = a
@@ -485,15 +504,21 @@ func (h *hub) tryPair(_ context.Context, in *inbound) string {
 	}
 	delete(h.offers, digest)
 	c := o.conn
+	// The epoch is the clock, but never at or below that of the pairing it
+	// replaces or of the one that ended: a clock set back does not hide it.
 	epoch := now.UnixMilli()
-	if cur := h.bindings[lookupKey(in.Kind, in.App, in.External)]; cur != nil && cur.data.Issued >= epoch {
+	lk := lookupKey(in.Kind, in.App, in.External)
+	if cur := h.bindings[lk]; cur != nil && cur.data.Issued >= epoch {
 		epoch = cur.data.Issued + 1
+	}
+	if f, ok := h.floors[lk]; ok && now.Before(f.until) && f.epoch >= epoch {
+		epoch = f.epoch + 1
 	}
 	b := &bindingData{
 		ID: randomID(12), Kind: in.Kind, App: in.App, External: in.External, Conv: in.Conv,
-		Service: in.Service, Device: c.device, Agent: o.agent, Display: in.Display, Issued: epoch,
+		Service: in.Service, Device: c.device, KeyFP: keyFingerprint(c.pub), Agent: o.agent, Display: in.Display, Issued: epoch,
 	}
-	res := h.attachLocked(c, b)
+	res := h.attachLocked(c, b, false)
 	var token string
 	if res.reason == "" {
 		token = h.s.mintToken(b)

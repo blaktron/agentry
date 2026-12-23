@@ -1,6 +1,7 @@
 package messengerrelay
 
 import (
+	"crypto/ed25519"
 	"crypto/hmac"
 	"crypto/rand"
 	"crypto/sha256"
@@ -26,8 +27,12 @@ type bindingData struct {
 	Conv     string `json:"c"` // conversation or space
 	Service  string `json:"s"` // Teams service URL
 	Device   string `json:"d"` // device identity
-	Agent    string `json:"g"`
-	Display  string `json:"n"`
+	// KeyFP is the fingerprint of the device key the binding was made for,
+	// empty for an account device: the same name with another key is another
+	// device, and its tokens are not taken.
+	KeyFP   string `json:"f,omitempty"`
+	Agent   string `json:"g"`
+	Display string `json:"n"`
 	// Issued is the pairing's epoch, in Unix milliseconds: a renewal keeps
 	// it, a newer pairing of the same messenger account has a larger one.
 	Issued int64 `json:"t"`
@@ -166,4 +171,13 @@ func newPairingCode() (string, error) {
 func codeKey(code string) string {
 	sum := sha256.Sum256([]byte("agentry-relay-offer/1\n" + relayproto.NormalizeCode(code)))
 	return hex.EncodeToString(sum[:])
+}
+
+// keyFingerprint names a device key in a binding token without carrying it.
+func keyFingerprint(pub ed25519.PublicKey) string {
+	if len(pub) == 0 {
+		return ""
+	}
+	sum := sha256.Sum256(append([]byte("agentry-relay-key/1\n"), pub...))
+	return hex.EncodeToString(sum[:8])
 }

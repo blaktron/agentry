@@ -341,6 +341,7 @@ func newTestRelay(t *testing.T, o relayOpts) *testRelay {
 	}
 	tr := &testRelay{}
 	s.now = func() time.Time { return time.Now().Add(time.Duration(tr.skew.Load())) }
+	s.noticeDelays = []time.Duration{20 * time.Millisecond, 50 * time.Millisecond, 100 * time.Millisecond}
 	s.teams.keys.minRefetch = 0
 	s.chat.keys.minRefetch = 0
 	ts := httptest.NewServer(s.Handler())
@@ -424,7 +425,7 @@ func (r *testRelay) connect(id string, auth authFn, tokens ...string) *testDevic
 func (r *testRelay) tryConnect(id string, auth authFn, tokens ...string) (*testDevice, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	ws, ch := r.rawConn(ctx)
-	cn := relayproto.EncodeNonce([]byte("client-nonce-" + id))
+	cn := relayproto.EncodeNonce([]byte("client-nonce-0123456789-" + id))
 	sendFrame(ctx, r.t, ws, &relayproto.Frame{Type: relayproto.TypeHello, ClientNonce: cn, Audience: testPublicURL})
 	_, b, err := ws.Read(ctx)
 	if err != nil {

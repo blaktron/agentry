@@ -63,7 +63,8 @@ chmod 644 secrets/*    # the container's user is 65532; keep the directory itsel
 
 `identity new` prints the relay's public key. A device checks the relay's proof
 against it, so a device refuses a relay that is not the one it was set up for,
-whatever certificate answers. The binding key seals the tokens that tie a
+the proof stops a server that is not the relay, not a party who can already
+terminate TLS for the relay's own name (see "Devices"). The binding key seals the tokens that tie a
 person to a device; the first key in `bindingKeys` signs and every key verifies,
 so a key is rotated by adding a new first entry and removing the old one once
 devices have paired again.
@@ -214,7 +215,17 @@ The relay proves itself first. The device must hold the relay's public key
 before it dials, from a source it already trusts, and checks the relay's
 signature (`proof`) before it sends any credential: no key signature and no
 account token reaches a peer that has not proved it is the relay the device was
-set up for, whatever certificate answers.
+set up for. This stops a server that merely answers at the relay's address. It
+does **not** stop someone who can already terminate TLS for the relay's own name
+(a certificate for its host, or control of the proxy in front of it) and passes
+the connection through to the real relay: the signed bytes name the address and
+the two nonces, not the TLS session, and a relay behind a TLS-terminating proxy
+has no session value to bind. With the key method such a party can read every
+message and drop or delay frames, and act as the device on that one connection
+with the signature the device made for it; it cannot sign for another connection
+and never sees the device's private key. With the account method it also sees
+the account token. Protect the relay's certificate and proxy as you protect the
+relay.
 
 - **Self-hosted: a paired key.** `messenger-relay device new --config relay.yaml
   --id laptop` makes a key pair, prints a pairing document (the relay's address,
@@ -275,26 +286,42 @@ with `unbind`, for another lifetime. So:
   it reconnects;
 - a device away longer than a lifetime has to pair again.
 
-What a relay that keeps nothing cannot close: after the relay **restarts** it has
-forgotten which pairings were replaced or ended. Until each token's lifetime ends
-(72 hours after its last renewal by default, so at most that long after the last
-time its device was connected), a device that still holds a token for a pairing
-that ended before the restart is accepted if it reconnects before the device
-that replaced it does. The window closes the moment the newer device connects
-(its token has the larger epoch), when the person pairs again, and at the end of
-the token's lifetime. When a device takes a binding up that the relay did not
-hold (after a restart), the relay sends the person a message saying a device
-reconnected and that pairing again replaces it, at most once in ten minutes for
-one person. A shorter `bindingTTL` narrows the window and makes a device that is
-away for a weekend pair again. A device that is told by the person to unbind
-should also delete its token.
+What a relay that keeps nothing cannot close: after the relay **restarts** it
+has forgotten which pairings were replaced or ended. A device that still holds a
+token for a pairing that ended before the restart is accepted if it reconnects
+before the device that replaced it does, and **it keeps the binding for as long as
+it stays connected**: the relay renews a connected device's tokens, so the 72
+hours are not an end. The binding stops when the newer device connects (its token
+has the larger epoch and takes it), when the person pairs again, when the stale
+device disconnects and stays away longer than a token lives, or when the relay
+restarts again. What the relay does close: a pairing made after the restart is
+never replaced by a token last renewed before it (the restart time decides, not
+the wall clock), and a pairing's epoch is never at or below that of the pairing it
+replaces or the one that ended, even when the clock was set back. When a device
+takes a binding up that the relay did not hold (after a restart), the relay sends
+the person a message saying a device reconnected and that pairing again replaces
+it, once in ten minutes for one person. The message goes after what sending needs
+exists and is tried again, up to five times over about twenty minutes, when the
+messenger or the relay's own limit does not take it. If it cannot be delivered
+(a Chat app with no service account, a messenger that stays down) the restore is
+still accepted and the relay logs "restore notice not delivered": the restore is
+authenticated by the device and the sealed token, the message only lets the
+person notice a device they do not know, and refusing would make every device pair
+again whenever a messenger is down at a restart. A shorter `bindingTTL` narrows
+the window for a device that went away and makes a device that is away for a
+weekend pair again. A device that is told by the person to unbind should also
+delete its token.
+
+A token is sealed to the key of the device it was made for, so a device name
+reused for another key (after its entry was removed) does not take the old key's
+tokens.
 
 ### Revoking a device
 
 - **A key device:** remove its entry from `devices:` and send the relay `SIGHUP`
-  (or restart it). Its connections close, its bindings are forgotten, and its key
-  signs in no more. Do not reuse its name for another key while a token for it may
-  still exist, or that token is taken by the new holder of the name. A reload
+  (or restart it). A sign-in whose signature was checked before the reload is
+  refused at registration if its key is gone. Its connections close, its bindings are forgotten, and its key
+  signs in no more. A name reused for another key does not take the old key's tokens. A reload
   that does not parse or validate changes nothing.
 - **An account device:** the relay asks the account service again every
   `limits.accountRecheck` (5 minutes) and closes the connection when the token no
@@ -314,7 +341,8 @@ In short: the device opens a WebSocket to `/v1/device` (no extension, no
 sub-protocol, nothing authenticated in the HTTP request). Every frame is one
 JSON text message of at most 64 KiB. The relay sends `challenge` (a nonce, the
 methods it takes, its limits and the token lifetime). The device answers `hello`
-(its own nonce and the address it dialled, and nothing secret). The relay answers
+(its own nonce, base64 of at least 16 random bytes, and the address it dialled,
+and nothing secret). The relay answers
 `proof`, its signature over both nonces and the address, and the device checks it
 against the relay key it holds, closing without sending anything if it does not
 verify. The device sends `auth` (its credential and the binding tokens it holds)

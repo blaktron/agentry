@@ -25,7 +25,7 @@ func TestDeviceSendsNoCredentialUntilTheRelayHasProvedItself(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	ws, ch := r.rawConn(ctx)
-	cn := "client-nonce-proof"
+	cn := goodNonce("proof")
 	sendFrame(ctx, t, ws, &relayproto.Frame{Type: relayproto.TypeHello, ClientNonce: cn, Audience: testPublicURL})
 	_, b, err := ws.Read(ctx)
 	if err != nil {
@@ -53,7 +53,7 @@ func TestACredentialBeforeTheProofClosesTheConnection(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	ws, ch := r.rawConn(ctx)
-	cn := "cn"
+	cn := goodNonce("cn")
 	// A hello that carries a credential is refused: the relay has not proved itself.
 	sendFrame(ctx, t, ws, &relayproto.Frame{Type: relayproto.TypeHello, ClientNonce: cn, Audience: testPublicURL,
 		Auth: &relayproto.Auth{Method: relayproto.AuthKey, KeyID: "laptop", Signature: relayproto.SignHello(r.devs["laptop"], ch.Nonce, cn, testPublicURL)}})
@@ -133,7 +133,7 @@ func TestDeviceAuthRefusals(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	ws, ch := r.rawConn(ctx)
-	cn := "cn"
+	cn := goodNonce("cn")
 	_ = ch
 	sendFrame(ctx, t, ws, &relayproto.Frame{Type: relayproto.TypeHello, ClientNonce: cn, Audience: "https://other-relay.example"})
 	_, b, err := ws.Read(ctx)
@@ -151,7 +151,7 @@ func TestAnAuthCannotBeReplayedOnAnotherConnection(t *testing.T) {
 	defer cancel()
 	// A legitimate hello and auth, captured from one connection.
 	ws1, ch1 := r.rawConn(ctx)
-	cn := "captured-client-nonce"
+	cn := goodNonce("captured")
 	hello := &relayproto.Frame{Type: relayproto.TypeHello, ClientNonce: cn, Audience: testPublicURL}
 	auth := &relayproto.Frame{Type: relayproto.TypeAuth,
 		Auth: &relayproto.Auth{Method: relayproto.AuthKey, KeyID: "laptop", Signature: relayproto.SignHello(r.devs["laptop"], ch1.Nonce, cn, testPublicURL)}}

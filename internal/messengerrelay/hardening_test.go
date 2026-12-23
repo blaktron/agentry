@@ -689,3 +689,207 @@ func TestServiceHostPatterns(t *testing.T) {
 		}
 	}
 }
+
+func goodNonce(s string) string { return relayproto.EncodeNonce([]byte("0123456789abcdef-" + s)) }
+
+// ---- a clock set back, a key name reused, a reload racing a sign-in ----
+
+func TestARepairingAfterAnUnbindAndAClockSetBackStillTakes(t *testing.T) {
+	r := newTestRelay(t, relayOpts{})
+	d := r.connect("laptop", keyAuth("laptop", r.devs["laptop"]))
+	bound := r.pairTeams(d, "user-1")
+	d.send(&relayproto.Frame{Type: relayproto.TypeUnbind, ID: "u", Binding: &relayproto.Binding{ID: bound.Binding.ID}})
+	d.next(relayproto.TypeAck)
+	r.advance(-time.Minute)
+	again := r.pairTeams(d, "user-1")
+	first, _ := r.s.tokens.open(bound.Token)
+	second, err := r.s.tokens.open(again.Token)
+	if err != nil || second.Issued <= first.Issued {
+		t.Fatalf("the new pairing's epoch %d is not above the ended one's %d", second.Issued, first.Issued)
+	}
+	d.gone()
+	d2 := r.connect("laptop", keyAuth("laptop", r.devs["laptop"]), again.Token)
+	if len(d2.welcome.Accepted) != 1 {
+		t.Fatalf("the new pairing was refused: %+v", d2.welcome)
+	}
+}
+
+func TestAnOldTokenDoesNotSupersedeANewerPairingAfterARestartAndAClockSetBack(t *testing.T) {
+	r := newTestRelay(t, relayOpts{})
+	a := r.connect("laptop", keyAuth("laptop", r.devs["laptop"]))
+	boundA := r.pairTeams(a, "user-1")
+	a.gone()
+	r.wipe()
+	r.s.started = time.Now().Add(2 * time.Second) // the restart: A's token is older than the process
+	r.advance(-time.Minute)
+	b := r.connect("phone", keyAuth("phone", r.devs["phone"]))
+	r.pairTeams(b, "user-1")
+	a2 := r.connect("laptop", keyAuth("laptop", r.devs["laptop"]), boundA.Token)
+	if len(a2.welcome.Accepted) != 0 || len(a2.welcome.Rejected) != 1 || a2.welcome.Rejected[0].Reason != "superseded" {
+		t.Fatalf("an older token took the newer pairing: %+v", a2.welcome)
+	}
+	r.teams(teamsMsg{id: "m", text: "to the new one", user: "user-1"})
+	b.next(relayproto.TypeInbound)
+}
+
+func TestAReusedKeyNameDoesNotTakeTheOldKeysTokens(t *testing.T) {
+	r := newTestRelay(t, relayOpts{})
+	a := r.connect("laptop", keyAuth("laptop", r.devs["laptop"]))
+	bound := r.pairTeams(a, "user-1")
+	var keep []Device
+	for _, d := range r.cfg.Devices {
+		if d.ID != "laptop" {
+			keep = append(keep, d)
+		}
+	}
+	if err := r.s.ReloadDevices(keep); err != nil {
+		t.Fatal(err)
+	}
+	pub, priv, _ := ed25519.GenerateKey(rand.Reader)
+	if err := r.s.ReloadDevices(append(keep, Device{ID: "laptop", PublicKey: base64.StdEncoding.EncodeToString(pub)})); err != nil {
+		t.Fatal(err)
+	}
+	r.wipe() // even a relay that has forgotten everything
+	n := r.connect("laptop", keyAuth("laptop", priv), bound.Token)
+	if len(n.welcome.Accepted) != 0 || len(n.welcome.Rejected) != 1 || n.welcome.Rejected[0].Reason != "not this device's" {
+		t.Fatalf("a new key took the old key's token: %+v", n.welcome)
+	}
+}
+
+func TestAKeyRemovedBetweenTheSignatureAndTheRegistrationIsNotLetIn(t *testing.T) {
+	r := newTestRelay(t, relayOpts{})
+	pub, _ := r.s.deviceKey("laptop")
+	c := &devConn{device: "key:laptop", keyID: "laptop", pub: pub, bindings: map[string]*active{}, closed: make(chan struct{}), cancel: func() {}}
+	var keep []Device
+	for _, d := range r.cfg.Devices {
+		if d.ID != "laptop" {
+			keep = append(keep, d)
+		}
+	}
+	sl := r.s.hub.admit("1.2.3.4")
+	if err := r.s.ReloadDevices(keep); err != nil { // the reload lands after the signature was checked
+		t.Fatal(err)
+	}
+	if r.s.hub.register(c, sl) {
+		t.Fatal("a device whose key was revoked was registered")
+	}
+	// A key that is still paired registers.
+	pub2, _ := r.s.deviceKey("phone")
+	c2 := &devConn{device: "key:phone", keyID: "phone", pub: pub2, bindings: map[string]*active{}, closed: make(chan struct{}), cancel: func() {}}
+	if !r.s.hub.register(c2, sl) {
+		t.Fatal("a paired device was refused")
+	}
+}
+
+func TestAShortClientNonceIsRefused(t *testing.T) {
+	r := newTestRelay(t, relayOpts{})
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	for name, n := range map[string]string{
+		"15 bytes":   relayproto.EncodeNonce(make([]byte, 15)),
+		"not base64": "!!!!!!!!!!!!!!!!!!!!!!!!!!!!",
+		"empty":      "",
+	} {
+		ws, _ := r.rawConn(ctx)
+		sendFrame(ctx, t, ws, &relayproto.Frame{Type: relayproto.TypeHello, ClientNonce: n, Audience: testPublicURL})
+		_, b, err := ws.Read(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if f, _ := relayproto.Decode(b); f == nil || f.Type != relayproto.TypeError {
+			t.Errorf("%s: answered %s", name, b)
+		}
+	}
+	ws, _ := r.rawConn(ctx)
+	sendFrame(ctx, t, ws, &relayproto.Frame{Type: relayproto.TypeHello, ClientNonce: relayproto.EncodeNonce(make([]byte, 16)), Audience: testPublicURL})
+	_, b, _ := ws.Read(ctx)
+	if f, _ := relayproto.Decode(b); f == nil || f.Type != relayproto.TypeProof {
+		t.Fatalf("16 bytes were refused: %s", b)
+	}
+}
+
+// ---- the notice to the person ----
+
+func (r *testRelay) restoreNotices() int {
+	n := 0
+	for _, c := range r.v.callsTo("/teams/v3/conversations/") {
+		if strings.Contains(c.Body, "reconnected") {
+			n++
+		}
+	}
+	return n
+}
+
+func waitFor(t *testing.T, what string, ok func() bool) {
+	t.Helper()
+	for deadline := time.Now().Add(5 * time.Second); time.Now().Before(deadline); time.Sleep(10 * time.Millisecond) {
+		if ok() {
+			return
+		}
+	}
+	t.Fatalf("timed out waiting for %s", what)
+}
+
+func TestTheRestoreNoticeIsTriedAgainUntilTheMessengerTakesIt(t *testing.T) {
+	r := newTestRelay(t, relayOpts{})
+	d := r.connect("laptop", keyAuth("laptop", r.devs["laptop"]))
+	bound := r.pairTeams(d, "user-1")
+	d.gone()
+	r.wipe()
+	r.v.mu.Lock()
+	r.v.failSend = true
+	r.v.mu.Unlock()
+	d2 := r.connect("laptop", keyAuth("laptop", r.devs["laptop"]), bound.Token)
+	time.Sleep(40 * time.Millisecond) // the first try fails
+	r.v.mu.Lock()
+	r.v.failSend = false
+	r.v.mu.Unlock()
+	waitFor(t, "the notice", func() bool { return r.restoreNotices() == 1 })
+	if len(d2.welcome.Accepted) != 1 {
+		t.Fatal("the restore was refused")
+	}
+}
+
+func TestAnUndeliverableRestoreNoticeDoesNotRefuseTheRestore(t *testing.T) {
+	r := newTestRelay(t, relayOpts{})
+	d := r.connect("laptop", keyAuth("laptop", r.devs["laptop"]))
+	bound := r.pairTeams(d, "user-1")
+	d.gone()
+	r.wipe()
+	r.v.mu.Lock()
+	r.v.failSend = true
+	r.v.mu.Unlock()
+	d2 := r.connect("laptop", keyAuth("laptop", r.devs["laptop"]), bound.Token)
+	if len(d2.welcome.Accepted) != 1 {
+		t.Fatalf("the restore was refused: %+v", d2.welcome)
+	}
+	waitFor(t, "the log line", func() bool { return strings.Contains(r.logs.String(), "restore notice not delivered") })
+}
+
+func TestTheRestoreNoticeWaitsForTheGlobalLimiterInsteadOfDroppingIt(t *testing.T) {
+	r := newTestRelay(t, relayOpts{})
+	d := r.connect("laptop", keyAuth("laptop", r.devs["laptop"]))
+	bound := r.pairTeams(d, "user-1")
+	d.gone()
+	r.wipe()
+	for i := 0; i < 100; i++ { // a mass restart has used the global budget
+		r.s.allow("restore-notice-all", "*", 20, 50)
+	}
+	r.connect("laptop", keyAuth("laptop", r.devs["laptop"]), bound.Token)
+	waitFor(t, "the notice", func() bool { return r.restoreNotices() == 1 })
+}
+
+func TestNoNoticeIsSentForABindingThatLeftTheConnection(t *testing.T) {
+	r := newTestRelay(t, relayOpts{})
+	d := r.connect("laptop", keyAuth("laptop", r.devs["laptop"]))
+	bound := r.pairTeams(d, "user-1")
+	d.gone()
+	r.wipe()
+	r.s.noticeDelays = []time.Duration{300 * time.Millisecond}
+	d2 := r.connect("laptop", keyAuth("laptop", r.devs["laptop"]), bound.Token)
+	d2.gone()
+	time.Sleep(600 * time.Millisecond)
+	if r.restoreNotices() != 0 {
+		t.Fatal("a notice was sent after the device left")
+	}
+}
