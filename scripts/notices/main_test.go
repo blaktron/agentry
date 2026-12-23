@@ -16,6 +16,7 @@ func TestClassify(t *testing.T) {
 		{"mpl", "Mozilla Public License Version 2.0\n==================================", "MPL-2.0"},
 		{"mit", "Permission is hereby granted, free of charge, to any person obtaining a copy\n... THE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY", "MIT"},
 		{"isc", "Permission to use, copy, modify, and/or distribute this software for any purpose with or without fee is hereby granted", "ISC"},
+		{"isc without and/or", "Permission to use, copy, modify, and distribute this software for any purpose with or without fee is hereby granted", "ISC"},
 		{"bsd2", bsdHead, "BSD-2-Clause"},
 		{"bsd3", bsdHead + "3. Neither the name of the copyright holder nor the names of its contributors may be used to endorse", "BSD-3-Clause"},
 		{"unknown", "All rights reserved.", ""},

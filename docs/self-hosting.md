@@ -1505,6 +1505,15 @@ own bases, and name it in `images.runner`. The policy's [key
 table](runner.md#the-operator-policy-agentryrunnerpolicyyaml) lists every
 image field.
 
+## A messenger relay, for Teams, Google Chat and SMS
+
+The messenger relay is a separate small program, not a role of the server: it
+receives the calls Microsoft Teams, Google Chat and Twilio make to a public
+address and passes each message to a person's device over the connection the
+device opened. It is off everywhere until you run it, and the server's own
+stack never starts it. [The relay's page](messenger-relay.md) says how to run
+it, what it holds (nothing) and what is not built yet.
+
 ## What you are responsible for
 
 Running your own registry means you own the trust decisions:

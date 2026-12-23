@@ -1,0 +1,28 @@
+# A self-hosted messenger relay. It needs a public HTTPS address: put it
+# behind a reverse proxy or tunnel that terminates TLS and forwards to port
+# 8080, or give relay.yaml a tls: section. Nothing here is started by the
+# server's own compose file.
+#
+# Copy relay.example.yaml to relay.yaml beside this file and make the secret
+# files it names in ./secrets (docs/messenger-relay.md says how).
+services:
+  relay:
+    build:
+      context: ../..
+      dockerfile: deploy/messenger-relay/Dockerfile
+    command: ["serve", "--config", "/etc/messenger-relay/relay.yaml"]
+    restart: unless-stopped
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    user: "65532:65532"
+    ports:
+      - "127.0.0.1:8080:8080"
+    volumes:
+      - ./relay.yaml:/etc/messenger-relay/relay.yaml:ro
+      - ./secrets:/run/secrets:ro
+    healthcheck:
+      test: ["CMD", "/usr/bin/messenger-relay", "healthcheck"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
