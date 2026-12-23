@@ -202,3 +202,31 @@ func TestConversionHelpers(t *testing.T) {
 		t.Errorf("PerSecond(5) = %v, want 5/s", got)
 	}
 }
+
+func TestMaxKeysBoundsTheStoreAndKeepsHeldCallers(t *testing.T) {
+	b, _ := withClock(t, time.Hour)
+	b.SetMaxKeys(3)
+	lim, burst := PerSecond(1), 1
+	for _, k := range []string{"a", "b", "c"} {
+		if !b.Allow("c", k, lim, burst).OK {
+			t.Fatalf("%s was refused", k)
+		}
+	}
+	// A flood of new keys shares one bucket and grows nothing.
+	ok := 0
+	for i := 0; i < 1000; i++ {
+		if b.Allow("c", "new-"+string(rune('A'+i%26))+string(rune('a'+i/26%26)), lim, burst).OK {
+			ok++
+		}
+	}
+	if ok != 1 {
+		t.Fatalf("%d of a flood of new keys were admitted, want the overflow bucket's one", ok)
+	}
+	if n := b.Len(); n > 4 {
+		t.Fatalf("the store holds %d buckets, want at most the bound plus one overflow bucket", n)
+	}
+	// A key held before the bound keeps its own budget.
+	if b.Allow("c", "a", lim, burst).OK {
+		t.Fatal("a held key got a fresh budget")
+	}
+}

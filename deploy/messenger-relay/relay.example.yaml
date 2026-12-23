@@ -1,0 +1,94 @@
+# The messenger relay's configuration. Every secret is a file named here,
+# never a value in this file. See docs/messenger-relay.md.
+
+listen: ":8080"
+
+# The exact address the relay is reached at from outside. Twilio signs the
+# URL it calls, so this must be the address configured in Twilio, scheme
+# and host included. The relay serves plain HTTP behind a TLS-terminating
+# proxy unless tls: below is set.
+publicURL: https://relay.example.com
+
+# tls:
+#   certFile: /etc/messenger-relay/tls.crt
+#   keyFile: /etc/messenger-relay/tls.key
+
+# Reverse-proxy hops in front of the relay, for per-address limits. 0 (the
+# default) ignores X-Forwarded-For and limits by the connection's own address.
+# Above 0, the relay reads the caller from the header that many entries from
+# the right: that is safe only when every connection to the relay comes
+# through that many proxies that each append to the header. The compose file
+# next to this one publishes the port on 127.0.0.1 alone, so a proxy on the
+# same host is the only way in; anything that can reach the port directly
+# could write the header itself and choose its own limit.
+trustedProxies: 1
+
+# `messenger-relay identity new FILE` makes this file and prints the public
+# key that a device checks the relay's proof against.
+identityKeyFile: /run/secrets/relay-identity
+
+# `messenger-relay secret new FILE` makes a binding key. The first signs; all
+# verify. Add a new first entry to rotate, and drop the old one once the
+# devices have paired again.
+bindingKeys:
+  - id: k1
+    file: /run/secrets/relay-binding-k1
+
+# Devices of a self-hosted relay: `messenger-relay device new --config
+# relay.yaml --id laptop` prints the entry to add here and a pairing
+# document to give the device.
+# Remove an entry and send the relay SIGHUP to revoke a device without a
+# restart: its connections close and its bindings are forgotten.
+devices:
+  - id: laptop
+    publicKey: REPLACE-WITH-THE-DEVICE-PUBLIC-KEY
+
+# A hosted relay also lets a device sign in with an account: the device's
+# access token is checked with GET {url}/user.
+# accounts:
+#   url: https://registry.example.com/api/v1
+
+# Your own Azure Bot (Teams).
+teams:
+  appID: 00000000-0000-0000-0000-000000000000
+  appPasswordFile: /run/secrets/teams-app-password
+  # tenantID: set it for a single-tenant bot.
+  # Replies go only to these hosts (a name, or *.name for every host below
+  # it). Left out, any https host Microsoft's signed call names and that
+  # resolves to public addresses is replied to. Microsoft's documentation does
+  # not list a fixed set of connector hosts; its example is
+  # smba.trafficmanager.net, and government clouds use others.
+  # serviceHosts: [smba.trafficmanager.net]
+
+# Your own Google Chat app. audienceType is "url" when the app's
+# authentication audience is its HTTP endpoint URL, "project" when it is the
+# project number.
+googleChat:
+  audienceType: url
+  audience: https://relay.example.com/googlechat/events
+  serviceAccountFile: /run/secrets/chat-service-account.json
+
+# Your own Twilio number.
+sms:
+  accounts:
+    - accountSID: ACxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+      authTokenFile: /run/secrets/twilio-auth-token
+      number: "+15550001111"
+  # allowDeviceAccounts: true lets a device register its own Twilio account
+  # (hosted relays); leave it off on a relay you run for yourself.
+
+limits:
+  maxDevices: 1000
+  # Connections that have not signed in yet, from all addresses together.
+  maxUnauthenticated: 100
+  # How long a binding token lives from its last renewal. The relay renews it
+  # while the device is connected; a device away longer pairs again.
+  bindingTTL: 72h
+  # How often a signed-in account is checked again, and how long the account
+  # service may be unreachable before the connection is closed.
+  accountRecheck: 5m
+  accountGrace: 30m
+  sendPerMinute: 20
+  sendPerHour: 200
+
+logLevel: info

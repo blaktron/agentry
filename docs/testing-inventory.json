@@ -3,6 +3,26 @@
   "scope": "Retained named evidence; assertion equivalence is decided in each behavior batch, not inferred from this catalogue.",
   "families": [
     {
+      "owner": "cmd/messenger-relay",
+      "behavior": "Messenger relay command: key and pairing-document generation",
+      "disposition": "retain",
+      "files": [
+        {
+          "path": "cmd/messenger-relay/main_test.go",
+          "tests": [
+            "TestKeysAndDevicePairing",
+            "TestUsage"
+          ],
+          "fuzz": [],
+          "benchmarks": [],
+          "fixtureEntryPoint": false,
+          "dependencyHints": [
+            "source/file contract"
+          ]
+        }
+      ]
+    },
+    {
       "owner": "internal/api",
       "behavior": "Account and sign-in lifecycles",
       "disposition": "retain",
@@ -2880,6 +2900,216 @@
       ]
     },
     {
+      "owner": "internal/messengerrelay",
+      "behavior": "Messenger relay: vendor call verification, device sign-in and isolation, pairing, limits and log hygiene",
+      "disposition": "retain",
+      "files": [
+        {
+          "path": "internal/messengerrelay/chat_test.go",
+          "tests": [
+            "TestGoogleChatPairsPassesAndSends",
+            "TestGoogleChatRefusesABadCall",
+            "TestGoogleChatNotRunningAndUnpaired",
+            "TestGoogleChatIgnoresRoomsAndReplays",
+            "TestGoogleChatKeysAreRefetchedForANewKey"
+          ],
+          "fuzz": [],
+          "benchmarks": [],
+          "fixtureEntryPoint": false,
+          "dependencyHints": [
+            "real-time wait"
+          ]
+        },
+        {
+          "path": "internal/messengerrelay/config_test.go",
+          "tests": [
+            "TestConfigLoadsAndDefaults",
+            "TestConfigRefusesWhatCouldNotRunSafely",
+            "TestServerRefusesShortOrMissingSecrets"
+          ],
+          "fuzz": [],
+          "benchmarks": [],
+          "fixtureEntryPoint": false,
+          "dependencyHints": [
+            "source/file contract"
+          ]
+        },
+        {
+          "path": "internal/messengerrelay/device_test.go",
+          "tests": [
+            "TestDeviceAuthenticatesWithItsKeyAndTheRelayProvesItself",
+            "TestDeviceSendsNoCredentialUntilTheRelayHasProvedItself",
+            "TestACredentialBeforeTheProofClosesTheConnection",
+            "TestDeviceAuthenticatesWithAnAccount",
+            "TestAccountSignInCanBeLeftOff",
+            "TestDeviceAuthRefusals",
+            "TestAnAuthCannotBeReplayedOnAnotherConnection",
+            "TestSlowToSayHelloIsDropped",
+            "TestBadFramesCloseTheConnection",
+            "TestOversizeFramesCloseTheConnection",
+            "TestBinaryFramesAreRefused",
+            "TestADeviceReceivesOnlyItsOwnMessages",
+            "TestBindingTokensSurviveAReconnectAndCannotBeForged",
+            "TestPairingCodeRules",
+            "TestThePairingCodeIsMadeByTheRelayWithEnoughEntropy",
+            "TestOneDevicesOffersTellAnotherNothing",
+            "TestPairingOffersArePaced",
+            "TestOnePendingSendersGuessesDoNotLockPairingForOthers",
+            "TestPairingOffersExpire",
+            "TestPairingGuessesAreLimited",
+            "TestANewPairingSupersedesTheOldDevice",
+            "TestUnbindStopsDelivery",
+            "TestSendRateIsLimited",
+            "TestSendValidationAndVendorFailure",
+            "TestConnectionLimits",
+            "TestOneDeviceMayHoldFewConnections",
+            "TestInboundQueueIsBoundedAndTheSenderIsTold",
+            "TestInboundRateIsLimitedPerBinding"
+          ],
+          "fuzz": [],
+          "benchmarks": [],
+          "fixtureEntryPoint": false,
+          "dependencyHints": [
+            "real-time wait"
+          ]
+        },
+        {
+          "path": "internal/messengerrelay/hardening_test.go",
+          "tests": [
+            "TestAnUnboundTokenIsNotAcceptedAgain",
+            "TestASupersededTokenIsNotAcceptedAfterTheNewDeviceLeft",
+            "TestTokensEndAfterTheirLifetimeAndRenewalKeepsThemAlive",
+            "TestTheChallengeStatesTheTokenLifetime",
+            "TestConnectedDevicesTokensAreRenewedOnATimer",
+            "TestAnotherDeviceTakingOverIsToldToThePersonAndTheOldDevice",
+            "TestADeviceTakingUpABindingAfterARestartIsToldToThePerson",
+            "TestTheWindowThatRemainsAfterARestart",
+            "TestAnAttachOnADroppedConnectionHoldsNothing",
+            "TestAPairingThatLosesItsConnectionLeavesNoBinding",
+            "TestARevokedAccountLosesItsConnection",
+            "TestAnAccountServiceThatIsDownIsToleratedForTheGraceOnly",
+            "TestAnAccountThatStaysValidKeepsItsConnection",
+            "TestARemovedDeviceKeyLosesItsConnectionWithoutARestart",
+            "TestAChangedDeviceKeyClosesTheOldKeysConnection",
+            "TestAnInvalidDeviceListChangesNothing",
+            "TestWithoutProxiesForwardedForIsIgnored",
+            "TestTheDefaultConfigurationTrustsNoProxy",
+            "TestTheLimiterStoreIsBounded",
+            "TestConnectionsThatHaveNotSignedInHaveABoundOfTheirOwn",
+            "TestAKeySetFetchNeverHoldsUpARequestThatHasKeys",
+            "TestAKeySetWhoseVendorIsDownBacksOff",
+            "TestAKeySetIsNotTrustedPastADayWithoutARefresh",
+            "TestTeamsActivityDatedInTheFutureIsDropped",
+            "TestTeamsRepliesGoOnlyToTheConfiguredServiceHosts",
+            "TestServiceHostPatterns",
+            "TestARepairingAfterAnUnbindAndAClockSetBackStillTakes",
+            "TestAnOldTokenDoesNotSupersedeANewerPairingAfterARestartAndAClockSetBack",
+            "TestAReusedKeyNameDoesNotTakeTheOldKeysTokens",
+            "TestAKeyRemovedBetweenTheSignatureAndTheRegistrationIsNotLetIn",
+            "TestAShortClientNonceIsRefused",
+            "TestTheRestoreNoticeIsTriedAgainUntilTheMessengerTakesIt",
+            "TestAnUndeliverableRestoreNoticeDoesNotRefuseTheRestore",
+            "TestTheRestoreNoticeWaitsForTheGlobalLimiterInsteadOfDroppingIt",
+            "TestNoNoticeIsSentForABindingThatLeftTheConnection"
+          ],
+          "fuzz": [],
+          "benchmarks": [],
+          "fixtureEntryPoint": false,
+          "dependencyHints": [
+            "real-time wait"
+          ]
+        },
+        {
+          "path": "internal/messengerrelay/harness_test.go",
+          "tests": [],
+          "fuzz": [],
+          "benchmarks": [],
+          "fixtureEntryPoint": false,
+          "dependencyHints": [
+            "HTTP transport",
+            "source/file contract",
+            "real-time wait"
+          ]
+        },
+        {
+          "path": "internal/messengerrelay/image_test.go",
+          "tests": [
+            "TestBuiltImage"
+          ],
+          "fuzz": [],
+          "benchmarks": [],
+          "fixtureEntryPoint": false,
+          "dependencyHints": [
+            "HTTP transport",
+            "child process",
+            "source/file contract",
+            "real-time wait",
+            "explicit skip"
+          ]
+        },
+        {
+          "path": "internal/messengerrelay/keyset_test.go",
+          "tests": [
+            "TestKeySetRefreshRules"
+          ],
+          "fuzz": [],
+          "benchmarks": [],
+          "fixtureEntryPoint": false,
+          "dependencyHints": []
+        },
+        {
+          "path": "internal/messengerrelay/log_test.go",
+          "tests": [
+            "TestLogsCarryNoMessageTextOrCredential"
+          ],
+          "fuzz": [],
+          "benchmarks": [],
+          "fixtureEntryPoint": false,
+          "dependencyHints": []
+        },
+        {
+          "path": "internal/messengerrelay/sms_test.go",
+          "tests": [
+            "TestTwilioSignatureMatchesTheDocumentedAlgorithm",
+            "TestSMSPairsPassesAndSends",
+            "TestSMSRefusesABadSignature",
+            "TestSMSAcceptsTheDefaultPortForm",
+            "TestSMSReplayAndNotRunning",
+            "TestSMSDeviceRegistersItsOwnAccountOnlyIfItOwnsTheNumber",
+            "TestSMSDeviceAccountsCanBeSwitchedOff"
+          ],
+          "fuzz": [],
+          "benchmarks": [],
+          "fixtureEntryPoint": false,
+          "dependencyHints": [
+            "real-time wait"
+          ]
+        },
+        {
+          "path": "internal/messengerrelay/teams_test.go",
+          "tests": [
+            "TestTeamsPairsAndPassesAMessage",
+            "TestTeamsRefusesABadCall",
+            "TestTeamsActivityMustBeTheTokensOwn",
+            "TestTeamsNeedsTheChannelEndorsement",
+            "TestTeamsReplayIsDeliveredOnce",
+            "TestTeamsStaleActivityIsDropped",
+            "TestTeamsIgnoresWhatIsNotADirectMessage",
+            "TestTeamsSingleTenantServesItsTenantOnly",
+            "TestTeamsRejectsLargeBodiesAndWrongTypes",
+            "TestTeamsKeysFollowARotation",
+            "TestTeamsUnknownKeysDoNotHammerTheVendor",
+            "TestTeamsKeyFetchIsBoundedByTheCallsDeadline",
+            "TestTeamsReplyNeverGoesToAPrivateAddress"
+          ],
+          "fuzz": [],
+          "benchmarks": [],
+          "fixtureEntryPoint": false,
+          "dependencyHints": []
+        }
+      ]
+    },
+    {
       "owner": "internal/metrics",
       "behavior": "Metric names, labels, values and exposition",
       "disposition": "retain",
@@ -3047,7 +3277,8 @@
             "TestClassesAreIndependent",
             "TestAllowNConsumesMultiple",
             "TestConcurrentAllowIsRaceFree",
-            "TestConversionHelpers"
+            "TestConversionHelpers",
+            "TestMaxKeysBoundsTheStoreAndKeepsHeldCallers"
           ],
           "fuzz": [],
           "benchmarks": [],
@@ -5713,6 +5944,27 @@
             "TestOpenRefuses",
             "TestSealRefusesABadKeyAndHeader",
             "TestTwoSealsOfOneTreeDiffer"
+          ],
+          "fuzz": [],
+          "benchmarks": [],
+          "fixtureEntryPoint": false,
+          "dependencyHints": []
+        }
+      ]
+    },
+    {
+      "owner": "pkg/relayproto",
+      "behavior": "Messenger relay wire protocol: frame limits, signed proofs and pairing codes",
+      "disposition": "retain",
+      "files": [
+        {
+          "path": "pkg/relayproto/relayproto_test.go",
+          "tests": [
+            "TestFrameRoundTrip",
+            "TestDecodeRefuses",
+            "TestSignedProofs",
+            "TestPairingCodes",
+            "TestParsePairing"
           ],
           "fuzz": [],
           "benchmarks": [],

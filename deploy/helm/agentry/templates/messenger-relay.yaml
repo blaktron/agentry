@@ -1,0 +1,180 @@
+{{- if .Values.messengerRelay.enabled }}
+{{- $r := .Values.messengerRelay -}}
+{{- if not $r.config.publicURL }}{{- fail "messengerRelay.config.publicURL is required: the exact public address the relay is reached at" }}{{- end }}
+{{- if not $r.existingSecret }}{{- fail "messengerRelay.existingSecret is required: the Secret holding the relay's identity and binding keys" }}{{- end }}
+{{- if and (gt (int (default 0 $r.config.trustedProxies)) 0) (not $r.networkPolicy.enabled) (not $r.networkPolicy.reachableOnlyThroughProxy) }}{{- fail "messengerRelay.config.trustedProxies is above 0, which makes the relay believe X-Forwarded-For: turn messengerRelay.networkPolicy.enabled on, or set networkPolicy.reachableOnlyThroughProxy=true once something else guarantees that only the proxy can reach the pod" }}{{- end }}
+{{- if and $r.networkPolicy.enabled (not $r.networkPolicy.ingressFrom) }}{{- fail "messengerRelay.networkPolicy.ingressFrom must name the pods allowed to reach the relay (your ingress controller)" }}{{- end }}
+{{- $name := printf "%s-messenger-relay" (include "agentry.fullname" .) | trunc 63 | trimSuffix "-" -}}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "agentry.labels" . | nindent 4 }}
+    app.kubernetes.io/component: messenger-relay
+data:
+  relay.yaml: |
+    listen: {{ printf ":%d" (int $r.port) | quote }}
+    {{- toYaml $r.config | nindent 4 }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "agentry.labels" . | nindent 4 }}
+    app.kubernetes.io/component: messenger-relay
+spec:
+  # One replica, always: see values.yaml.
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      {{- include "agentry.selectorLabels" . | nindent 6 }}
+      app.kubernetes.io/component: messenger-relay
+  template:
+    metadata:
+      annotations:
+        checksum/config: {{ toYaml $r.config | sha256sum }}
+        {{- with $r.podAnnotations }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+      labels:
+        {{- include "agentry.selectorLabels" . | nindent 8 }}
+        app.kubernetes.io/component: messenger-relay
+    spec:
+      automountServiceAccountToken: false
+      {{- with .Values.image.pullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      securityContext:
+        {{- toYaml .Values.podSecurityContext | nindent 8 }}
+      containers:
+        - name: messenger-relay
+          image: {{ printf "%s:%s" $r.image.repository (default .Chart.AppVersion $r.image.tag) }}
+          imagePullPolicy: {{ $r.image.pullPolicy }}
+          args: ["serve", "--config", "/etc/messenger-relay/relay.yaml"]
+          securityContext:
+            {{- toYaml .Values.containerSecurityContext | nindent 12 }}
+          ports:
+            - name: http
+              containerPort: {{ $r.port }}
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            initialDelaySeconds: 3
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            initialDelaySeconds: 10
+            periodSeconds: 20
+          resources:
+            {{- toYaml $r.resources | nindent 12 }}
+          volumeMounts:
+            - name: config
+              mountPath: /etc/messenger-relay
+              readOnly: true
+            - name: secrets
+              mountPath: /run/secrets
+              readOnly: true
+      volumes:
+        - name: config
+          configMap:
+            name: {{ $name }}
+        - name: secrets
+          secret:
+            secretName: {{ $r.existingSecret }}
+            defaultMode: 0440
+      {{- with $r.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with $r.affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with $r.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "agentry.labels" . | nindent 4 }}
+    app.kubernetes.io/component: messenger-relay
+spec:
+  type: ClusterIP
+  selector:
+    {{- include "agentry.selectorLabels" . | nindent 4 }}
+    app.kubernetes.io/component: messenger-relay
+  ports:
+    - name: http
+      port: 80
+      targetPort: http
+{{- if $r.networkPolicy.enabled }}
+---
+# Only the ingress reaches the relay's port. Any other pod that could connect
+# could also write X-Forwarded-For itself and so pick its own rate-limit bucket.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "agentry.labels" . | nindent 4 }}
+    app.kubernetes.io/component: messenger-relay
+spec:
+  podSelector:
+    matchLabels:
+      {{- include "agentry.selectorLabels" . | nindent 6 }}
+      app.kubernetes.io/component: messenger-relay
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        {{- toYaml $r.networkPolicy.ingressFrom | nindent 8 }}
+      ports:
+        - protocol: TCP
+          port: {{ $r.port }}
+{{- end }}
+{{- if $r.ingress.enabled }}
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "agentry.labels" . | nindent 4 }}
+    app.kubernetes.io/component: messenger-relay
+  {{- with $r.ingress.annotations }}
+  annotations:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+spec:
+  {{- if $r.ingress.className }}
+  ingressClassName: {{ $r.ingress.className }}
+  {{- end }}
+  {{- with $r.ingress.tls }}
+  tls:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+  rules:
+    - host: {{ required "messengerRelay.ingress.host is required with the ingress on" $r.ingress.host | quote }}
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: {{ $name }}
+                port:
+                  number: 80
+{{- end }}
+{{- end }}
