@@ -2938,10 +2938,12 @@
           "path": "internal/messengerrelay/device_test.go",
           "tests": [
             "TestDeviceAuthenticatesWithItsKeyAndTheRelayProvesItself",
+            "TestDeviceSendsNoCredentialUntilTheRelayHasProvedItself",
+            "TestACredentialBeforeTheProofClosesTheConnection",
             "TestDeviceAuthenticatesWithAnAccount",
             "TestAccountSignInCanBeLeftOff",
             "TestDeviceAuthRefusals",
-            "TestAHelloCannotBeReplayedOnAnotherConnection",
+            "TestAnAuthCannotBeReplayedOnAnotherConnection",
             "TestSlowToSayHelloIsDropped",
             "TestBadFramesCloseTheConnection",
             "TestOversizeFramesCloseTheConnection",
@@ -2949,6 +2951,10 @@
             "TestADeviceReceivesOnlyItsOwnMessages",
             "TestBindingTokensSurviveAReconnectAndCannotBeForged",
             "TestPairingCodeRules",
+            "TestThePairingCodeIsMadeByTheRelayWithEnoughEntropy",
+            "TestOneDevicesOffersTellAnotherNothing",
+            "TestPairingOffersArePaced",
+            "TestOnePendingSendersGuessesDoNotLockPairingForOthers",
             "TestPairingOffersExpire",
             "TestPairingGuessesAreLimited",
             "TestANewPairingSupersedesTheOldDevice",
@@ -2968,6 +2974,43 @@
           ]
         },
         {
+          "path": "internal/messengerrelay/hardening_test.go",
+          "tests": [
+            "TestAnUnboundTokenIsNotAcceptedAgain",
+            "TestASupersededTokenIsNotAcceptedAfterTheNewDeviceLeft",
+            "TestTokensEndAfterTheirLifetimeAndRenewalKeepsThemAlive",
+            "TestTheChallengeStatesTheTokenLifetime",
+            "TestConnectedDevicesTokensAreRenewedOnATimer",
+            "TestAnotherDeviceTakingOverIsToldToThePersonAndTheOldDevice",
+            "TestADeviceTakingUpABindingAfterARestartIsToldToThePerson",
+            "TestTheWindowThatRemainsAfterARestart",
+            "TestAnAttachOnADroppedConnectionHoldsNothing",
+            "TestAPairingThatLosesItsConnectionLeavesNoBinding",
+            "TestARevokedAccountLosesItsConnection",
+            "TestAnAccountServiceThatIsDownIsToleratedForTheGraceOnly",
+            "TestAnAccountThatStaysValidKeepsItsConnection",
+            "TestARemovedDeviceKeyLosesItsConnectionWithoutARestart",
+            "TestAChangedDeviceKeyClosesTheOldKeysConnection",
+            "TestAnInvalidDeviceListChangesNothing",
+            "TestWithoutProxiesForwardedForIsIgnored",
+            "TestTheDefaultConfigurationTrustsNoProxy",
+            "TestTheLimiterStoreIsBounded",
+            "TestConnectionsThatHaveNotSignedInHaveABoundOfTheirOwn",
+            "TestAKeySetFetchNeverHoldsUpARequestThatHasKeys",
+            "TestAKeySetWhoseVendorIsDownBacksOff",
+            "TestAKeySetIsNotTrustedPastADayWithoutARefresh",
+            "TestTeamsActivityDatedInTheFutureIsDropped",
+            "TestTeamsRepliesGoOnlyToTheConfiguredServiceHosts",
+            "TestServiceHostPatterns"
+          ],
+          "fuzz": [],
+          "benchmarks": [],
+          "fixtureEntryPoint": false,
+          "dependencyHints": [
+            "real-time wait"
+          ]
+        },
+        {
           "path": "internal/messengerrelay/harness_test.go",
           "tests": [],
           "fuzz": [],
@@ -2977,6 +3020,22 @@
             "HTTP transport",
             "source/file contract",
             "real-time wait"
+          ]
+        },
+        {
+          "path": "internal/messengerrelay/image_test.go",
+          "tests": [
+            "TestBuiltImage"
+          ],
+          "fuzz": [],
+          "benchmarks": [],
+          "fixtureEntryPoint": false,
+          "dependencyHints": [
+            "HTTP transport",
+            "child process",
+            "source/file contract",
+            "real-time wait",
+            "explicit skip"
           ]
         },
         {
@@ -3209,7 +3268,8 @@
             "TestClassesAreIndependent",
             "TestAllowNConsumesMultiple",
             "TestConcurrentAllowIsRaceFree",
-            "TestConversionHelpers"
+            "TestConversionHelpers",
+            "TestMaxKeysBoundsTheStoreAndKeepsHeldCallers"
           ],
           "fuzz": [],
           "benchmarks": [],

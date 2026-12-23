@@ -26,12 +26,22 @@ type keyInfo struct {
 	endorsements []string
 }
 
-// keySet is a vendor's published signing keys, cached. It is refreshed when
-// older than ttl, and once more, at most every minRefetch, when a token
-// names a key it does not hold, which is how a rotation is followed. A
-// refresh that fails keeps the keys already held until maxStale has passed;
-// after that the set refuses everything rather than trust a key that may
-// have been withdrawn.
+// keySet is a vendor's published signing keys, cached.
+//
+// A set past its age (ttl) is refreshed before a key from it is trusted, so
+// a withdrawn key stops being accepted as soon as the vendor can be reached.
+// A token that names a key the set does not hold refreshes it once more, at
+// most every minRefetch, which is how a rotation is followed. Exactly one
+// fetch runs at a time and it never holds the set's lock: a request that
+// finds a fetch under way does not wait for it unless the set is empty.
+//
+// When a fetch fails, the next attempt waits (30 s, doubling to 10 min) and
+// the keys already held are used meanwhile, but only until maxStale has
+// passed since the last good fetch: Microsoft's documentation asks for a
+// refresh at least every 24 hours and calls its keys stable between
+// refreshes, so a day is the longest a key set is trusted without one. After
+// that the set refuses everything rather than trust a key that may have been
+// withdrawn.
 type keySet struct {
 	fetch      func(ctx context.Context) (map[string]keyInfo, error)
 	ttl        time.Duration
@@ -43,46 +53,101 @@ type keySet struct {
 	keys        map[string]keyInfo
 	fetchedAt   time.Time
 	lastAttempt time.Time
+	failures    int
+	nextTry     time.Time
+	flight      *keyFlight
 }
+
+// keyFlight is the fetch under way; done closes when it ends.
+type keyFlight struct{ done chan struct{} }
+
+const (
+	keyBackoffStart = 30 * time.Second
+	keyBackoffMax   = 10 * time.Minute
+	keyFetchLimit   = 25 * time.Second
+)
 
 func newKeySet(fetch func(ctx context.Context) (map[string]keyInfo, error)) *keySet {
 	return &keySet{fetch: fetch, ttl: 6 * time.Hour, maxStale: 24 * time.Hour, minRefetch: time.Minute, now: time.Now}
 }
 
-var errUnknownKey = errors.New("the token is signed with a key the vendor does not publish")
+var (
+	errUnknownKey      = errors.New("the token is signed with a key the vendor does not publish")
+	errKeysUnavailable = errors.New("the vendor's signing keys are not available")
+)
+
+// start begins a fetch unless one is under way (join returns that one), the
+// back-off has not passed, or minGap has not passed since the last attempt.
+// The caller holds s.mu.
+func (s *keySet) start(now time.Time, minGap time.Duration, join bool) *keyFlight {
+	if s.flight != nil {
+		if join {
+			return s.flight
+		}
+		return nil
+	}
+	if now.Before(s.nextTry) || (minGap > 0 && now.Sub(s.lastAttempt) < minGap) {
+		return nil
+	}
+	f := &keyFlight{done: make(chan struct{})}
+	s.flight, s.lastAttempt = f, now
+	go func() {
+		ctx, cancel := context.WithTimeout(context.Background(), keyFetchLimit)
+		defer cancel()
+		ks, err := s.fetch(ctx)
+		s.mu.Lock()
+		at := s.now()
+		if err != nil || len(ks) == 0 {
+			s.failures++
+			back := keyBackoffStart << min(s.failures-1, 5)
+			s.nextTry = at.Add(min(back, keyBackoffMax))
+		} else {
+			s.keys, s.fetchedAt, s.failures, s.nextTry = ks, at, 0, time.Time{}
+		}
+		s.flight = nil
+		s.mu.Unlock()
+		close(f.done)
+	}()
+	return f
+}
 
 // get returns the key named kid.
 func (s *keySet) get(ctx context.Context, kid string) (keyInfo, error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	now := s.now()
-	if s.keys == nil || now.Sub(s.fetchedAt) > s.ttl {
-		s.refresh(ctx, now)
-	}
-	if s.keys == nil || now.Sub(s.fetchedAt) > s.maxStale {
-		return keyInfo{}, errors.New("the vendor's signing keys are not available")
-	}
-	if k, ok := s.keys[kid]; ok {
-		return k, nil
-	}
-	if now.Sub(s.lastAttempt) >= s.minRefetch {
-		s.refresh(ctx, now)
-		if k, ok := s.keys[kid]; ok {
-			return k, nil
+	refreshed := false
+	for {
+		s.mu.Lock()
+		now := s.now()
+		held := s.keys != nil
+		age := now.Sub(s.fetchedAt)
+		var wait *keyFlight
+		if !refreshed && (!held || age > s.ttl) {
+			wait = s.start(now, 0, !held)
 		}
+		if wait == nil {
+			if !held || age > s.maxStale {
+				s.mu.Unlock()
+				return keyInfo{}, errKeysUnavailable
+			}
+			if k, ok := s.keys[kid]; ok {
+				s.mu.Unlock()
+				return k, nil
+			}
+			if !refreshed {
+				wait = s.start(now, s.minRefetch, false)
+			}
+			if wait == nil {
+				s.mu.Unlock()
+				return keyInfo{}, errUnknownKey
+			}
+		}
+		s.mu.Unlock()
+		select {
+		case <-wait.done:
+		case <-ctx.Done():
+			return keyInfo{}, errKeysUnavailable
+		}
+		refreshed = true
 	}
-	return keyInfo{}, errUnknownKey
-}
-
-// refresh replaces the keys; on failure the held keys stay.
-func (s *keySet) refresh(ctx context.Context, now time.Time) {
-	s.lastAttempt = now
-	ks, err := s.fetch(ctx)
-	if err != nil || len(ks) == 0 {
-		return
-	}
-	s.keys = ks
-	s.fetchedAt = now
 }
 
 // getJSON reads a vendor's JSON document at an https address, bounded in

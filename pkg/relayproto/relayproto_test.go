@@ -25,7 +25,7 @@ func TestDecodeRefuses(t *testing.T) {
 	big := `{"v":1,"type":"send","text":"` + strings.Repeat("x", MaxFrameBytes) + `"}`
 	manyRunes := `{"v":1,"type":"send","text":"` + strings.Repeat("é", MaxTextRunes+1) + `"}`
 	toks := make([]string, MaxBindings+1)
-	manyBind, _ := json.Marshal(map[string]any{"v": 1, "type": "hello", "bindings": toks})
+	manyBind, _ := json.Marshal(map[string]any{"v": 1, "type": "auth", "bindings": toks})
 	cases := map[string]string{
 		"not json":       `x`,
 		"empty":          ``,
@@ -38,7 +38,7 @@ func TestDecodeRefuses(t *testing.T) {
 		"too big":        big,
 		"too many runes": manyRunes,
 		"long id":        `{"v":1,"type":"send","id":"` + strings.Repeat("i", MaxIDBytes+1) + `"}`,
-		"long token":     `{"v":1,"type":"hello","auth":{"method":"account","token":"` + strings.Repeat("t", MaxTokenBytes+1) + `"}}`,
+		"long token":     `{"v":1,"type":"auth","auth":{"method":"account","token":"` + strings.Repeat("t", MaxTokenBytes+1) + `"}}`,
 		"many bindings":  string(manyBind),
 		"bad kind":       `{"v":1,"type":"pair_offer","kind":"fax"}`,
 	}
@@ -63,15 +63,26 @@ func TestSignedProofs(t *testing.T) {
 		"other audience": VerifyHello(pub, sig, "n", "c", "https://elsewhere.example"),
 		"not base64":     VerifyHello(pub, "!!", "n", "c", "https://relay.example"),
 		"short":          VerifyHello(pub, "AAAA", "n", "c", "https://relay.example"),
-		"as a welcome":   VerifyWelcome(pub, sig, "n", "c", "https://relay.example", ""),
+		"as a proof":     VerifyProof(pub, sig, "n", "c", "https://relay.example"),
 	} {
 		if ok {
 			t.Errorf("%s verified", name)
 		}
 	}
-	w := SignWelcome(priv, "n", "c", "https://relay.example", "key:laptop")
-	if !VerifyWelcome(pub, w, "n", "c", "https://relay.example", "key:laptop") || VerifyWelcome(pub, w, "n", "c", "https://relay.example", "key:phone") {
-		t.Fatal("the welcome proof does not bind the device")
+	pr := SignProof(priv, "n", "c", "https://relay.example")
+	if !VerifyProof(pub, pr, "n", "c", "https://relay.example") {
+		t.Fatal("a good proof failed")
+	}
+	for name, ok := range map[string]bool{
+		"other key":      VerifyProof(otherPub, pr, "n", "c", "https://relay.example"),
+		"other nonce":    VerifyProof(pub, pr, "n2", "c", "https://relay.example"),
+		"other client":   VerifyProof(pub, pr, "n", "c2", "https://relay.example"),
+		"other audience": VerifyProof(pub, pr, "n", "c", "https://elsewhere.example"),
+		"as a hello":     VerifyHello(pub, pr, "n", "c", "https://relay.example"),
+	} {
+		if ok {
+			t.Errorf("%s verified", name)
+		}
 	}
 }
 
@@ -79,12 +90,14 @@ func TestPairingCodes(t *testing.T) {
 	if NormalizeCode(" ab-cd 12\n") != "ABCD12" {
 		t.Fatal("normalise")
 	}
-	if CodeDigest("abcd-efgh") != CodeDigest("ABCDEFGH") || CodeDigest("a") == CodeDigest("b") {
-		t.Fatal("digest")
+	if len(CodeAlphabet) != 31 || strings.ContainsAny(CodeAlphabet, "01ILO") {
+		t.Fatal("the alphabet has characters read alike")
 	}
-	raw, err := base64.StdEncoding.DecodeString(CodeDigest("x"))
-	if err != nil || len(raw) != 32 {
-		t.Fatal("digest is not a base64 SHA-256")
+	if bits := float64(CodeLen) * 4.95; bits < 50 {
+		t.Fatalf("a code has only %.1f bits", bits)
+	}
+	if got := FormatCode("ABCDEFGHJKM"); got != "ABCD-EFGH-JKM" || NormalizeCode(got) != "ABCDEFGHJKM" {
+		t.Fatalf("format: %s", got)
 	}
 }
 

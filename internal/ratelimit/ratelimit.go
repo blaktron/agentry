@@ -47,6 +47,22 @@ type Buckets struct {
 	stopOnce sync.Once
 	// now is the clock, injectable for tests.
 	now func() time.Time
+	// maxKeys, when above zero, bounds the buckets held: once reached, a
+	// key not yet held shares one overflow bucket per class.
+	maxKeys int
+}
+
+// OverflowKey is the key every caller beyond the bound of SetMaxKeys shares.
+const OverflowKey = "\x00overflow"
+
+// SetMaxKeys bounds how many buckets are held. A caller that arrives when
+// the bound is reached shares one bucket per class with every other such
+// caller, so a flood of distinct keys cannot grow the store and cannot
+// take a budget from a caller already held.
+func (b *Buckets) SetMaxKeys(n int) {
+	b.mu.Lock()
+	b.maxKeys = n
+	b.mu.Unlock()
 }
 
 type entry struct {
@@ -101,6 +117,10 @@ func (b *Buckets) AllowN(class, key string, lim rate.Limit, burst int, n int) Re
 	defer b.mu.Unlock()
 	k := class + "|" + key
 	e, ok := b.buckets[k]
+	if !ok && b.maxKeys > 0 && len(b.buckets) >= b.maxKeys {
+		k = class + "|" + OverflowKey
+		e, ok = b.buckets[k]
+	}
 	if !ok {
 		e = &entry{lim: rate.NewLimiter(lim, burst)}
 		b.buckets[k] = e

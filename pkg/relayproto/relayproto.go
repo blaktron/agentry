@@ -21,11 +21,16 @@
 // # Conversation
 //
 //	relay  -> device   challenge   a fresh nonce, the methods the relay takes
-//	device -> relay    hello       proof of the device, the bindings it holds
-//	relay  -> device   welcome     the relay's own proof, the bindings accepted
+//	device -> relay    hello       the device's own nonce and the address it dialled
+//	relay  -> device   proof       the relay's signature: the device checks it
+//	                               before it sends any credential
+//	device -> relay    auth        the device's credential, the bindings it holds
+//	relay  -> device   welcome     the device's identity, the bindings accepted
 //	                   ... then, in either direction, until one side closes:
-//	device -> relay    pair_offer  a pairing code the person will send
+//	device -> relay    pair_offer  open a pairing; the relay answers with the
+//	                               code, in the ack's pair_code
 //	relay  -> device   bound       the person sent the code: a binding
+//	relay  -> device   renew       a fresh token for a binding the device holds
 //	relay  -> device   inbound     a message from a paired person
 //	device -> relay    unbind      the person is no longer paired
 //	device -> relay    send        a message to a paired person
@@ -35,15 +40,22 @@
 //
 // # Authentication
 //
+// The relay proves itself first. After the device's `hello` (its own fresh
+// nonce and the address it dialled) the relay sends `proof`, a signature by
+// its Ed25519 identity key over ProofMessage, and the device checks it
+// against the relay key it already holds. A device that is not given the
+// expected key by a source it trusts (its pairing document, or the service
+// it signed in to over TLS), or whose check fails, closes the connection
+// and sends nothing: no key signature and no account token ever reaches a
+// peer that has not proved it is the relay the device was set up for,
+// whatever certificate answers. Only then does the device send `auth`.
+//
 // A self-hosted relay knows each device by an Ed25519 public key set in its
 // configuration; the device proves it holds the private key by signing
 // HelloMessage. A hosted relay also accepts an account sign-in: the device
-// sends the account's access token in `hello` and the relay checks it with
-// the account service. In both cases the relay's `welcome` carries a
-// signature by the relay's own Ed25519 identity key over WelcomeMessage,
-// which the device checks against the relay key it was paired with, so a
-// device refuses a relay that is not the one it was set up for, whatever
-// certificate answers.
+// sends an account token in `auth` and the relay checks it with the account
+// service. The device sends the narrowest token the account service issues
+// for this use, never the token it signs in to anything else with.
 //
 // # Bindings
 //
@@ -53,11 +65,27 @@
 // the device a binding token, an opaque string the relay authenticated with
 // its own key, and the device presents the tokens it holds each time it
 // connects. The device keeps its tokens as it keeps a credential.
+//
+// A token lives for the lifetime the relay announces in `challenge`
+// (Limits.BindingSeconds) from its last renewal, and the relay renews it
+// over the connection (`renew`, and once after each `welcome`): the device
+// replaces the token it holds with each one it receives. A device that stays
+// away longer than the lifetime has to pair again. Each pairing carries an
+// epoch; the relay refuses a token older than the newest pairing or the last
+// unbind it has seen for the same messenger account, for as long as it has
+// been running (its memory is all it has).
+//
+// # Pairing codes
+//
+// The relay makes the pairing code: CodeLen characters of CodeAlphabet from
+// a cryptographic random source, about 54 bits. The device asks with
+// `pair_offer` (the kind, the agent, how long the offer stays open) and shows
+// the code that comes back in `ack` to the person, who sends it as a message
+// to the bot from their own account.
 package relayproto
 
 import (
 	"crypto/ed25519"
-	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
@@ -122,7 +150,10 @@ const (
 const (
 	TypeChallenge  = "challenge"
 	TypeHello      = "hello"
+	TypeProof      = "proof"
+	TypeAuth       = "auth"
 	TypeWelcome    = "welcome"
+	TypeRenew      = "renew"
 	TypePairOffer  = "pair_offer"
 	TypePairCancel = "pair_cancel"
 	TypeUnbind     = "unbind"
@@ -166,24 +197,33 @@ type Frame struct {
 	Limits   *Limits  `json:"limits,omitempty"`
 
 	// hello
-	Auth        *Auth    `json:"auth,omitempty"`
-	ClientNonce string   `json:"client_nonce,omitempty"`
-	Audience    string   `json:"audience,omitempty"`
-	Bindings    []string `json:"bindings,omitempty"`
+	ClientNonce string `json:"client_nonce,omitempty"`
+	Audience    string `json:"audience,omitempty"`
+
+	// proof
+	RelaySignature string `json:"relay_signature,omitempty"`
+
+	// auth
+	Auth     *Auth    `json:"auth,omitempty"`
+	Bindings []string `json:"bindings,omitempty"`
 
 	// welcome
-	DeviceID       string     `json:"device_id,omitempty"`
-	RelaySignature string     `json:"relay_signature,omitempty"`
-	Accepted       []Binding  `json:"accepted,omitempty"`
-	Rejected       []Rejected `json:"rejected,omitempty"`
+	DeviceID string     `json:"device_id,omitempty"`
+	Accepted []Binding  `json:"accepted,omitempty"`
+	Rejected []Rejected `json:"rejected,omitempty"`
 
 	// pair_offer, pair_cancel
 	Kind       string `json:"kind,omitempty"`
 	Agent      string `json:"agent,omitempty"`
-	CodeSHA256 string `json:"code_sha256,omitempty"`
 	TTLSeconds int    `json:"ttl_seconds,omitempty"`
 
-	// bound, unbound, inbound, send
+	// ack of a pair_offer: the code the person sends, in the form to show
+	// them, and when the offer ends.
+	PairCode string `json:"pair_code,omitempty"`
+	// ExpiresUnix is when an offer ends.
+	ExpiresUnix int64 `json:"expires,omitempty"`
+
+	// bound, renew, unbound, inbound, send
 	Binding *Binding `json:"binding,omitempty"`
 	Token   string   `json:"token,omitempty"`
 	Text    string   `json:"text,omitempty"`
@@ -201,14 +241,14 @@ type Frame struct {
 	RetryAfterSeconds int `json:"retry_after,omitempty"`
 }
 
-// Auth is the device's proof in `hello`.
+// Auth is the device's credential in `auth`.
 type Auth struct {
 	Method string `json:"method"`
 	// KeyID and Signature are the key method's: Signature is the base64
 	// (standard, padded) Ed25519 signature of HelloMessage.
 	KeyID     string `json:"key_id,omitempty"`
 	Signature string `json:"signature,omitempty"`
-	// Token is the account method's access token.
+	// Token is the account method's token.
 	Token string `json:"token,omitempty"`
 }
 
@@ -217,6 +257,9 @@ type Limits struct {
 	SendPerMinute int `json:"send_per_minute"`
 	SendPerHour   int `json:"send_per_hour"`
 	MaxTextRunes  int `json:"max_text_runes"`
+	// BindingSeconds is how long a binding token lives from its last
+	// renewal.
+	BindingSeconds int `json:"binding_seconds"`
 }
 
 // Binding names one binding. Its ID is stable for one pairing.
@@ -322,12 +365,13 @@ func HelloMessage(nonce, clientNonce, audience string) []byte {
 	return []byte("agentry-relay/1\nhello\n" + nonce + "\n" + clientNonce + "\n" + audience)
 }
 
-// WelcomeMessage is what the relay signs to prove itself to the device.
-func WelcomeMessage(nonce, clientNonce, audience, deviceID string) []byte {
-	return []byte("agentry-relay/1\nwelcome\n" + nonce + "\n" + clientNonce + "\n" + audience + "\n" + deviceID)
+// ProofMessage is what the relay signs to prove itself to the device: the
+// device's own fresh nonce makes the proof one nobody can have recorded.
+func ProofMessage(nonce, clientNonce, audience string) []byte {
+	return []byte("agentry-relay/1\nproof\n" + nonce + "\n" + clientNonce + "\n" + audience)
 }
 
-// SignHello returns the base64 signature a device sends in `hello`.
+// SignHello returns the base64 signature a device sends in `auth`.
 func SignHello(priv ed25519.PrivateKey, nonce, clientNonce, audience string) string {
 	return base64.StdEncoding.EncodeToString(ed25519.Sign(priv, HelloMessage(nonce, clientNonce, audience)))
 }
@@ -341,23 +385,24 @@ func VerifyHello(pub ed25519.PublicKey, sig, nonce, clientNonce, audience string
 	return ed25519.Verify(pub, HelloMessage(nonce, clientNonce, audience), s)
 }
 
-// SignWelcome returns the base64 signature the relay sends in `welcome`.
-func SignWelcome(priv ed25519.PrivateKey, nonce, clientNonce, audience, deviceID string) string {
-	return base64.StdEncoding.EncodeToString(ed25519.Sign(priv, WelcomeMessage(nonce, clientNonce, audience, deviceID)))
+// SignProof returns the base64 signature the relay sends in `proof`.
+func SignProof(priv ed25519.PrivateKey, nonce, clientNonce, audience string) string {
+	return base64.StdEncoding.EncodeToString(ed25519.Sign(priv, ProofMessage(nonce, clientNonce, audience)))
 }
 
-// VerifyWelcome is what a device runs against the relay key it was paired
-// with: false means the peer is not the relay the device was set up for.
-func VerifyWelcome(pub ed25519.PublicKey, sig, nonce, clientNonce, audience, deviceID string) bool {
+// VerifyProof is what a device runs against the relay key it was given by a
+// source it trusts, before it sends any credential: false means the peer is
+// not the relay the device was set up for.
+func VerifyProof(pub ed25519.PublicKey, sig, nonce, clientNonce, audience string) bool {
 	s, err := base64.StdEncoding.DecodeString(sig)
 	if err != nil || len(pub) != ed25519.PublicKeySize || len(s) != ed25519.SignatureSize {
 		return false
 	}
-	return ed25519.Verify(pub, WelcomeMessage(nonce, clientNonce, audience, deviceID), s)
+	return ed25519.Verify(pub, ProofMessage(nonce, clientNonce, audience), s)
 }
 
-// NormalizeCode is how both sides write a pairing code before hashing it:
-// upper case, with spaces and hyphens removed.
+// NormalizeCode is a pairing code as the relay compares it: upper case, with
+// spaces and hyphens removed.
 func NormalizeCode(code string) string {
 	var b strings.Builder
 	for _, r := range strings.ToUpper(code) {
@@ -369,20 +414,21 @@ func NormalizeCode(code string) string {
 	return b.String()
 }
 
-// CodeDigest is the `code_sha256` of a pairing code: the base64 (standard)
-// SHA-256 of the normalised code. The relay learns the digest, never the
-// code, until the person sends it.
-func CodeDigest(code string) string {
-	sum := sha256.Sum256([]byte(NormalizeCode(code)))
-	return base64.StdEncoding.EncodeToString(sum[:])
-}
-
-// The shortest and longest normalised pairing code a relay accepts a digest
-// for; a message of another length is never taken for a code.
+// The pairing code the relay makes: CodeLen characters of CodeAlphabet, which
+// leaves out the characters read alike (0, 1, I, L, O). 31 characters
+// eleven times is about 54 bits.
 const (
-	MinCodeLen = 8
-	MaxCodeLen = 32
+	CodeAlphabet = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"
+	CodeLen      = 11
 )
+
+// FormatCode is a code as a person reads it: groups of four, then three.
+func FormatCode(code string) string {
+	if len(code) != CodeLen {
+		return code
+	}
+	return code[0:4] + "-" + code[4:8] + "-" + code[8:]
+}
 
 // Pairing is what a person gives a device so it can use a self-hosted relay:
 // the relay's address, the relay's public key (which the device checks the

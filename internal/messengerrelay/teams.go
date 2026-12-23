@@ -60,6 +60,12 @@ func newTeams(s *Server, cfg *TeamsConfig) (*teamsApp, error) {
 	return t, nil
 }
 
+// serviceAllowed reports whether a service URL's host is one replies may go to.
+func (t *teamsApp) serviceAllowed(raw string) bool {
+	u, err := url.Parse(raw)
+	return err == nil && u.Hostname() != "" && hostAllowed(t.cfg.ServiceHosts, u.Hostname())
+}
+
 // activity is the part of a Bot Framework activity the relay reads.
 type activity struct {
 	Type       string `json:"type"`
@@ -116,6 +122,10 @@ func (t *teamsApp) handle(w http.ResponseWriter, r *http.Request, body []byte) {
 	var act activity
 	if json.Unmarshal(body, &act) != nil || act.ServiceURL == "" {
 		refuse(http.StatusBadRequest, "activity")
+		return
+	}
+	if !t.serviceAllowed(act.ServiceURL) {
+		refuse(http.StatusForbidden, "serviceUrl host")
 		return
 	}
 	claimed := stringClaim(claims.Raw, "serviceurl")
@@ -185,6 +195,9 @@ func (t *teamsApp) post(ctx context.Context, service, conv, text string) error {
 	u, err := url.Parse(service)
 	if err != nil || u.Scheme != "https" || u.Host == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" {
 		return failed("service url")
+	}
+	if !hostAllowed(t.cfg.ServiceHosts, u.Hostname()) {
+		return failed("service url host")
 	}
 	client := t.guarded
 	if t.hosts[strings.ToLower(u.Host)] || t.hosts[strings.ToLower(u.Hostname())] {

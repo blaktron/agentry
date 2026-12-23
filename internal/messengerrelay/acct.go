@@ -76,6 +76,17 @@ func (a *acctAuth) check(ctx context.Context, token string) (string, error) {
 	return id, nil
 }
 
+// verify asks the account service now, whatever the cache holds, and
+// remembers the answer.
+func (a *acctAuth) verify(ctx context.Context, token string) (string, error) {
+	sum := sha256.Sum256([]byte(token))
+	key := hex.EncodeToString(sum[:])
+	a.mu.Lock()
+	delete(a.cache, key)
+	a.mu.Unlock()
+	return a.check(ctx, token)
+}
+
 func (a *acctAuth) ask(ctx context.Context, token string) (string, error) {
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()

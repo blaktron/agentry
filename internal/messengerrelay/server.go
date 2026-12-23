@@ -13,12 +13,17 @@ import (
 	"net/http"
 	"net/netip"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/blaktron/agentry/internal/ratelimit"
 	"github.com/blaktron/agentry/pkg/relayproto"
 	"golang.org/x/time/rate"
 )
+
+// maxLimiterKeys bounds the rate-limit buckets the relay holds; callers
+// beyond it share one bucket per class.
+const maxLimiterKeys = 100000
 
 // Server is the relay.
 type Server struct {
@@ -27,6 +32,7 @@ type Server struct {
 	now      func() time.Time
 	identity ed25519.PrivateKey
 	tokens   *tokenKeys
+	devMu    sync.RWMutex
 	devKeys  map[string]ed25519.PublicKey
 	acct     *acctAuth
 	vendor   *http.Client
@@ -36,6 +42,56 @@ type Server struct {
 	teams    *teamsApp
 	chat     *chatApp
 	sms      *smsApp
+
+	// renewEvery is how often a connected device's tokens are renewed.
+	renewEvery time.Duration
+}
+
+// bindingTTL is how long a binding token lives from its last renewal.
+func (s *Server) bindingTTL() time.Duration { return s.cfg.Limits.BindingTTL }
+
+// mintToken seals a binding as of now.
+func (s *Server) mintToken(b *bindingData) string {
+	d := *b
+	d.Renewed = s.now().Unix()
+	return s.tokens.mint(&d)
+}
+
+// ReloadDevices replaces the paired devices with those of devices, without
+// a restart. A device that is gone, or whose key changed, has its
+// connections closed and its bindings forgotten; a binding token it holds is
+// no use, since the relay no longer signs that identity in.
+func (s *Server) ReloadDevices(devices []Device) error {
+	next := map[string]ed25519.PublicKey{}
+	for _, d := range devices {
+		pub, err := ParsePublicKey(d.PublicKey)
+		if err != nil || d.ID == "" {
+			return errors.New("a device in the new configuration is not valid; nothing was changed")
+		}
+		next[d.ID] = pub
+	}
+	s.devMu.Lock()
+	old := s.devKeys
+	s.devKeys = next
+	s.devMu.Unlock()
+	s.hub.dropDevice(func(device string) bool {
+		id, ok := strings.CutPrefix(device, "key:")
+		if !ok {
+			return false
+		}
+		pub, still := next[id]
+		return !still || !pub.Equal(old[id])
+	})
+	s.event("devices reloaded", "count", len(next))
+	return nil
+}
+
+// deviceKey is the public key of a paired device.
+func (s *Server) deviceKey(id string) (ed25519.PublicKey, bool) {
+	s.devMu.RLock()
+	defer s.devMu.RUnlock()
+	k, ok := s.devKeys[id]
+	return k, ok
 }
 
 // New builds a relay from its configuration, reading the secret files it
@@ -69,6 +125,7 @@ func New(cfg *Config, log *slog.Logger) (*Server, error) {
 		pub, _ := ParsePublicKey(d.PublicKey)
 		s.devKeys[d.ID] = pub
 	}
+	s.renewEvery = cfg.Limits.BindingTTL / 4
 
 	tlsCfg, err := vendorTLS(cfg.VendorCAFile)
 	if err != nil {
@@ -87,6 +144,7 @@ func New(cfg *Config, log *slog.Logger) (*Server, error) {
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 	}
 	s.rl = ratelimit.New(ratelimit.DefaultIdleTTL)
+	s.rl.SetMaxKeys(maxLimiterKeys)
 	s.seen = newSeenCache(time.Hour, 200000)
 	if cfg.Accounts.URL != "" {
 		s.acct = newAcctAuth(cfg.Accounts.URL, s.vendor)

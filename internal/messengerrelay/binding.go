@@ -5,11 +5,14 @@ import (
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/base64"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/blaktron/agentry/pkg/relayproto"
 )
 
 // bindingData is what a binding token seals: one messenger account of one
@@ -25,7 +28,12 @@ type bindingData struct {
 	Device   string `json:"d"` // device identity
 	Agent    string `json:"g"`
 	Display  string `json:"n"`
-	Issued   int64  `json:"t"` // unix seconds
+	// Issued is the pairing's epoch, in Unix milliseconds: a renewal keeps
+	// it, a newer pairing of the same messenger account has a larger one.
+	Issued int64 `json:"t"`
+	// Renewed is when the token was last renewed, in Unix seconds; the
+	// token ends one binding lifetime later.
+	Renewed int64 `json:"r"`
 }
 
 // lookupKey is how an inbound message finds its binding.
@@ -132,4 +140,30 @@ func (c *seenCache) firstSeen(id string) bool {
 	c.at[id] = now
 	c.order = append(c.order, seenEntry{id, now})
 	return true
+}
+
+// newPairingCode makes a code from the cryptographic random source, a
+// character at a time without modulo bias.
+func newPairingCode() (string, error) {
+	out := make([]byte, 0, relayproto.CodeLen)
+	buf := make([]byte, 32)
+	// 248 is the largest multiple of 31 below 256.
+	for len(out) < relayproto.CodeLen {
+		if _, err := rand.Read(buf); err != nil {
+			return "", err
+		}
+		for _, v := range buf {
+			if v >= 248 || len(out) == relayproto.CodeLen {
+				continue
+			}
+			out = append(out, relayproto.CodeAlphabet[int(v)%len(relayproto.CodeAlphabet)])
+		}
+	}
+	return string(out), nil
+}
+
+// codeKey is how the relay keys an open offer: the digest of the code.
+func codeKey(code string) string {
+	sum := sha256.Sum256([]byte("agentry-relay-offer/1\n" + relayproto.NormalizeCode(code)))
+	return hex.EncodeToString(sum[:])
 }

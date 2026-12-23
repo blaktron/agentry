@@ -42,7 +42,11 @@ type Config struct {
 	} `yaml:"tls"`
 	// TrustedProxies is the number of reverse-proxy hops in front of the
 	// relay: the client address is read from X-Forwarded-For that many
-	// entries from the right. 0 ignores the header.
+	// entries from the right. 0, the default, ignores the header and keys
+	// every limit on the connection's own address. Set it only when every
+	// connection to the relay comes through that many proxies that each
+	// append to the header: anything that can reach the relay directly can
+	// write the header itself and so choose its own limit.
 	TrustedProxies int `yaml:"trustedProxies"`
 
 	// IdentityKeyFile holds the relay's Ed25519 identity seed (base64, 32
@@ -99,6 +103,14 @@ type TeamsConfig struct {
 	// although they resolve to a private address. Every other service URL
 	// must be an https address that resolves to public addresses.
 	AllowedServiceHosts []string `yaml:"allowedServiceHosts"`
+	// ServiceHosts, when set, is the only hosts a reply may go to: each
+	// entry a host name, or "*.example.com" for every host below one.
+	// Microsoft's documentation names no fixed set of Bot Connector
+	// hosts (its own example is smba.trafficmanager.net, and government and
+	// sovereign clouds use others), so none is assumed: left empty, any
+	// https host that resolves to public addresses and that Microsoft's
+	// signed call named is replied to.
+	ServiceHosts []string `yaml:"serviceHosts"`
 	// OpenIDMetadataURL, TokenURL override Microsoft's addresses, for a
 	// sovereign cloud.
 	OpenIDMetadataURL string `yaml:"openIDMetadataURL"`
@@ -142,8 +154,20 @@ type TwilioAccount struct {
 
 // Limits bound what a connection, a device and a caller may do.
 type Limits struct {
-	// MaxDevices is the most device connections at once.
+	// MaxDevices is the most signed-in device connections at once.
 	MaxDevices int `yaml:"maxDevices"`
+	// MaxUnauthenticated is the most connections that have not yet signed
+	// in, however many addresses they come from. They have their own bound
+	// so that they cannot use up the places of devices that have.
+	MaxUnauthenticated int `yaml:"maxUnauthenticated"`
+	// BindingTTL is how long a binding token lives from its last renewal,
+	// and so how long a device may stay away and still be known.
+	BindingTTL time.Duration `yaml:"bindingTTL"`
+	// AccountRecheck is how often a signed-in account's token is checked
+	// again with the account service; AccountGrace is how long the service
+	// may be unreachable before the connection is closed.
+	AccountRecheck time.Duration `yaml:"accountRecheck"`
+	AccountGrace   time.Duration `yaml:"accountGrace"`
 	// MaxConnsPerIP is the most device connections from one address.
 	MaxConnsPerIP int `yaml:"maxConnsPerIP"`
 	// QueuePerDevice is the most frames waiting for one device's write.
@@ -177,6 +201,7 @@ func (c *Config) defaults() {
 		}
 	}
 	set(&l.MaxDevices, 1000)
+	set(&l.MaxUnauthenticated, 100)
 	set(&l.MaxConnsPerIP, 8)
 	set(&l.QueuePerDevice, 32)
 	set(&l.SendPerMinute, 20)
@@ -185,6 +210,15 @@ func (c *Config) defaults() {
 	set(&l.WebhookPerMinutePerIP, 600)
 	if l.BodyBytes == 0 {
 		l.BodyBytes = 256 << 10
+	}
+	if l.BindingTTL == 0 {
+		l.BindingTTL = 72 * time.Hour
+	}
+	if l.AccountRecheck == 0 {
+		l.AccountRecheck = 5 * time.Minute
+	}
+	if l.AccountGrace == 0 {
+		l.AccountGrace = 30 * time.Minute
 	}
 	if l.HelloTimeout == 0 {
 		l.HelloTimeout = 10 * time.Second
@@ -303,6 +337,19 @@ func (c *Config) validate() error {
 	if s := c.SMS; s != nil && len(s.Accounts) == 0 && !s.AllowDeviceAccounts {
 		return errors.New("sms needs an account or allowDeviceAccounts")
 	}
+	if l := c.Limits; l.BindingTTL < time.Hour || l.BindingTTL > 30*24*time.Hour {
+		return errors.New("limits.bindingTTL is between 1h and 720h")
+	}
+	if c.TrustedProxies < 0 || c.TrustedProxies > 8 {
+		return errors.New("trustedProxies is between 0 and 8")
+	}
+	if t := c.Teams; t != nil {
+		for _, h := range t.ServiceHosts {
+			if !validHostPattern(h) {
+				return fmt.Errorf("teams.serviceHosts entry %q is not a host name or *.host name", h)
+			}
+		}
+	}
 	if c.Limits.BodyBytes < 1024 || c.Limits.BodyBytes > 4<<20 {
 		return errors.New("limits.bodyBytes is between 1 KiB and 4 MiB")
 	}
@@ -380,4 +427,33 @@ func IdentityPublicKeyOf(path string) (ed25519.PublicKey, error) {
 		return nil, errors.New("the identity key file does not hold a base64 32-byte Ed25519 seed")
 	}
 	return ed25519.NewKeyFromSeed(raw).Public().(ed25519.PublicKey), nil
+}
+
+// validHostPattern reports whether s is a host name, or "*." and a host name.
+func validHostPattern(s string) bool {
+	h := strings.TrimPrefix(s, "*.")
+	if h == "" || len(h) > 253 || strings.ContainsAny(h, "/:@ *?#") || !strings.Contains(h, ".") {
+		return false
+	}
+	return true
+}
+
+// hostAllowed reports whether host matches one of the patterns; no pattern
+// allows every host.
+func hostAllowed(patterns []string, host string) bool {
+	if len(patterns) == 0 {
+		return true
+	}
+	host = strings.ToLower(host)
+	for _, p := range patterns {
+		p = strings.ToLower(p)
+		if strings.HasPrefix(p, "*.") {
+			if strings.HasSuffix(host, p[1:]) && len(host) > len(p)-1 {
+				return true
+			}
+		} else if host == p {
+			return true
+		}
+	}
+	return false
 }

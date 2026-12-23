@@ -416,6 +416,13 @@ messengerRelay:
   # lists every key), rendered as relay.yaml. publicURL is required.
   config:
     publicURL: ""
+    # The proxy hops in front of the relay (the ingress controller, and a CDN
+    # or tunnel in front of it): the number of entries of X-Forwarded-For the
+    # relay counts from the right to find the caller. 0 ignores the header
+    # and limits by the connection's own address, which behind an ingress is
+    # the ingress. With a value above 0 the pod must be reachable only
+    # through those proxies (networkPolicy below), or any caller can pick its
+    # own limit.
     trustedProxies: 1
     identityKeyFile: /run/secrets/relay-identity
     bindingKeys:
@@ -427,6 +434,19 @@ messengerRelay:
     # teams: {appID: ..., appPasswordFile: /run/secrets/teams-app-password}
     # googleChat: {audienceType: url, audience: ..., serviceAccountFile: /run/secrets/chat-service-account.json}
     # sms: {accounts: [{accountSID: ..., authTokenFile: /run/secrets/twilio-auth-token, number: "+1..."}]}
+  # Admit only the ingress to the relay's port. ingressFrom is a list of
+  # NetworkPolicy peers: name the namespace (and pods) of your ingress
+  # controller. Needs a network plugin that enforces NetworkPolicy.
+  # reachableOnlyThroughProxy=true replaces the policy with your own
+  # guarantee, and is the only way to run with trustedProxies above 0 and the
+  # policy off.
+  networkPolicy:
+    enabled: true
+    reachableOnlyThroughProxy: false
+    ingressFrom:
+      - namespaceSelector:
+          matchLabels:
+            kubernetes.io/metadata.name: ingress-nginx
   ingress:
     enabled: false
     className: ""
