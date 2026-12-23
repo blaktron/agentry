@@ -18,10 +18,62 @@ func TestDeviceAuthenticatesWithItsKeyAndTheRelayProvesItself(t *testing.T) {
 	if d.welcome.DeviceID != "key:laptop" {
 		t.Fatalf("device id %q", d.welcome.DeviceID)
 	}
-	// A device paired with another relay's key refuses this relay.
+}
+
+func TestDeviceSendsNoCredentialUntilTheRelayHasProvedItself(t *testing.T) {
+	r := newTestRelay(t, relayOpts{})
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	ws, ch := r.rawConn(ctx)
+	cn := "client-nonce-proof"
+	sendFrame(ctx, t, ws, &relayproto.Frame{Type: relayproto.TypeHello, ClientNonce: cn, Audience: testPublicURL})
+	_, b, err := ws.Read(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p, err := relayproto.Decode(b)
+	if err != nil || p.Type != relayproto.TypeProof {
+		t.Fatalf("the relay answered %s", b)
+	}
+	// The proof is the relay's, for this connection and this address.
+	if !relayproto.VerifyProof(r.relayK, p.RelaySignature, ch.Nonce, cn, testPublicURL) {
+		t.Fatal("the proof does not verify against the relay's key")
+	}
 	otherPub, _, _ := ed25519.GenerateKey(rand.Reader)
-	if relayproto.VerifyWelcome(otherPub, d.welcome.RelaySignature, "n", "c", testPublicURL, d.welcome.DeviceID) {
+	if relayproto.VerifyProof(otherPub, p.RelaySignature, ch.Nonce, cn, testPublicURL) {
 		t.Fatal("a stranger's key accepted the relay's proof")
+	}
+	if relayproto.VerifyProof(r.relayK, p.RelaySignature, ch.Nonce, "another-nonce", testPublicURL) {
+		t.Fatal("the proof can be replayed against another client nonce")
+	}
+}
+
+func TestACredentialBeforeTheProofClosesTheConnection(t *testing.T) {
+	r := newTestRelay(t, relayOpts{})
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	ws, ch := r.rawConn(ctx)
+	cn := "cn"
+	// A hello that carries a credential is refused: the relay has not proved itself.
+	sendFrame(ctx, t, ws, &relayproto.Frame{Type: relayproto.TypeHello, ClientNonce: cn, Audience: testPublicURL,
+		Auth: &relayproto.Auth{Method: relayproto.AuthKey, KeyID: "laptop", Signature: relayproto.SignHello(r.devs["laptop"], ch.Nonce, cn, testPublicURL)}})
+	_, b, err := ws.Read(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if f, _ := relayproto.Decode(b); f == nil || f.Type != relayproto.TypeError {
+		t.Fatalf("a hello with a credential was answered %s", b)
+	}
+	// An auth frame with no hello first is refused as well.
+	ws2, ch2 := r.rawConn(ctx)
+	sendFrame(ctx, t, ws2, &relayproto.Frame{Type: relayproto.TypeAuth,
+		Auth: &relayproto.Auth{Method: relayproto.AuthKey, KeyID: "laptop", Signature: relayproto.SignHello(r.devs["laptop"], ch2.Nonce, cn, testPublicURL)}})
+	_, b, err = ws2.Read(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if f, _ := relayproto.Decode(b); f == nil || f.Type != relayproto.TypeError {
+		t.Fatalf("an auth frame before the hello was answered %s", b)
 	}
 }
 
@@ -82,36 +134,42 @@ func TestDeviceAuthRefusals(t *testing.T) {
 	defer cancel()
 	ws, ch := r.rawConn(ctx)
 	cn := "cn"
-	sendFrame(ctx, t, ws, &relayproto.Frame{Type: relayproto.TypeHello, ClientNonce: cn, Audience: "https://other-relay.example",
-		Auth: &relayproto.Auth{Method: relayproto.AuthKey, KeyID: "laptop", Signature: relayproto.SignHello(r.devs["laptop"], ch.Nonce, cn, "https://other-relay.example")}})
-	if _, _, err := ws.Read(ctx); err != nil {
+	_ = ch
+	sendFrame(ctx, t, ws, &relayproto.Frame{Type: relayproto.TypeHello, ClientNonce: cn, Audience: "https://other-relay.example"})
+	_, b, err := ws.Read(ctx)
+	if err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := ws.Read(ctx); err == nil {
-		t.Fatal("a hello made for another relay was taken")
+	if f, _ := relayproto.Decode(b); f == nil || f.Type != relayproto.TypeError {
+		t.Fatalf("a hello made for another relay was answered %s", b)
 	}
 }
 
-func TestAHelloCannotBeReplayedOnAnotherConnection(t *testing.T) {
+func TestAnAuthCannotBeReplayedOnAnotherConnection(t *testing.T) {
 	r := newTestRelay(t, relayOpts{})
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-	// A legitimate hello, captured from one connection.
+	// A legitimate hello and auth, captured from one connection.
 	ws1, ch1 := r.rawConn(ctx)
 	cn := "captured-client-nonce"
-	hello := &relayproto.Frame{Type: relayproto.TypeHello, ClientNonce: cn, Audience: testPublicURL,
+	hello := &relayproto.Frame{Type: relayproto.TypeHello, ClientNonce: cn, Audience: testPublicURL}
+	auth := &relayproto.Frame{Type: relayproto.TypeAuth,
 		Auth: &relayproto.Auth{Method: relayproto.AuthKey, KeyID: "laptop", Signature: relayproto.SignHello(r.devs["laptop"], ch1.Nonce, cn, testPublicURL)}}
 	_ = ws1.CloseNow()
 	// Played on a new connection, whose challenge differs.
 	ws2, _ := r.rawConn(ctx)
 	sendFrame(ctx, t, ws2, hello)
+	if _, _, err := ws2.Read(ctx); err != nil { // the proof
+		t.Fatal(err)
+	}
+	sendFrame(ctx, t, ws2, auth)
 	_, b, err := ws2.Read(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
 	f, _ := relayproto.Decode(b)
 	if f == nil || f.Type != relayproto.TypeError || f.Code != relayproto.CodeUnauthorized {
-		t.Fatalf("the replayed hello was answered %s", b)
+		t.Fatalf("the replayed auth was answered %s", b)
 	}
 }
 
@@ -181,8 +239,8 @@ func TestADeviceReceivesOnlyItsOwnMessages(t *testing.T) {
 	r := newTestRelay(t, relayOpts{})
 	a := r.connect("laptop", keyAuth("laptop", r.devs["laptop"]))
 	b := r.connect("phone", keyAuth("phone", r.devs["phone"]))
-	bindA := r.pairTeams(a, "user-A", "AAAA-1111")
-	bindB := r.pairTeams(b, "user-B", "BBBB-2222")
+	bindA := r.pairTeams(a, "user-A")
+	bindB := r.pairTeams(b, "user-B")
 	r.teams(teamsMsg{id: "ma", text: "for A", user: "user-A"})
 	r.teams(teamsMsg{id: "mb", text: "for B", user: "user-B"})
 	if in := a.next(relayproto.TypeInbound); in.Text != "for A" {
@@ -215,7 +273,7 @@ func TestADeviceReceivesOnlyItsOwnMessages(t *testing.T) {
 func TestBindingTokensSurviveAReconnectAndCannotBeForged(t *testing.T) {
 	r := newTestRelay(t, relayOpts{})
 	d := r.connect("laptop", keyAuth("laptop", r.devs["laptop"]))
-	bound := r.pairTeams(d, "user-1", "ABCD-EFGH")
+	bound := r.pairTeams(d, "user-1")
 	d.cancel()
 	_ = d.ws.CloseNow()
 	time.Sleep(100 * time.Millisecond)
@@ -238,31 +296,33 @@ func TestPairingCodeRules(t *testing.T) {
 	r := newTestRelay(t, relayOpts{})
 	d := r.connect("laptop", keyAuth("laptop", r.devs["laptop"]))
 	// At most three offers open.
-	for i, c := range []string{"CODE-0001", "CODE-0002", "CODE-0003"} {
-		d.offer(relayproto.KindTeams, c)
-		_ = i
-	}
-	d.send(&relayproto.Frame{Type: relayproto.TypePairOffer, ID: "o4", Kind: relayproto.KindTeams, Agent: "a", CodeSHA256: relayproto.CodeDigest("CODE-0004"), TTLSeconds: 60})
+	codes := []string{d.offer(relayproto.KindTeams), d.offer(relayproto.KindTeams), d.offer(relayproto.KindTeams)}
+	d.send(&relayproto.Frame{Type: relayproto.TypePairOffer, ID: "o4", Kind: relayproto.KindTeams, Agent: "a", TTLSeconds: 60})
 	if f := d.next(relayproto.TypeError); f.Code != relayproto.CodeTooMany {
 		t.Fatalf("%+v", f)
 	}
 	// A code is for the kind it was offered for.
-	r.chat(chatMsg{name: "spaces/AAAA1/messages/wrongkind", text: "CODE-0001", user: "users/1"})
+	r.chat(chatMsg{name: "spaces/AAAA1/messages/wrongkind", text: codes[0], user: "users/1"})
 	if f := d.maybe(relayproto.TypeBound, 300*time.Millisecond); f != nil {
 		t.Fatal("a code offered for Teams paired a Chat user")
 	}
-	// A code works once.
-	r.teams(teamsMsg{id: "p1", text: "code-0001", user: "first"})
+	// A code works once, however the person types it.
+	r.teams(teamsMsg{id: "p1", text: strings.ToLower(strings.ReplaceAll(codes[0], "-", " ")), user: "first"})
 	d.next(relayproto.TypeBound)
-	r.teams(teamsMsg{id: "p2", text: "CODE-0001", user: "second"})
+	r.teams(teamsMsg{id: "p2", text: codes[0], user: "second"})
 	if f := d.maybe(relayproto.TypeBound, 300*time.Millisecond); f != nil {
 		t.Fatal("a code paired two people")
 	}
 	// A cancelled offer is gone.
-	d.send(&relayproto.Frame{Type: relayproto.TypePairCancel, ID: "offer-CODE-0002"})
+	d.send(&relayproto.Frame{Type: relayproto.TypePairCancel, ID: "offer-cancelled"})
 	d.next(relayproto.TypeAck)
-	r.teams(teamsMsg{id: "p3", text: "CODE-0002", user: "third"})
-	if f := d.maybe(relayproto.TypeBound, 300*time.Millisecond); f != nil {
+	id := "to-cancel"
+	d.send(&relayproto.Frame{Type: relayproto.TypePairOffer, ID: id, Kind: relayproto.KindTeams, Agent: "a", TTLSeconds: 60})
+	f := d.next(relayproto.TypeAck)
+	d.send(&relayproto.Frame{Type: relayproto.TypePairCancel, ID: id})
+	d.next(relayproto.TypeAck)
+	r.teams(teamsMsg{id: "p3", text: f.PairCode, user: "third"})
+	if g := d.maybe(relayproto.TypeBound, 300*time.Millisecond); g != nil {
 		t.Fatal("a cancelled offer paired")
 	}
 	if n := len(r.v.callsTo("/teams/v3/")); n != 1 { // only the one confirmation; strangers get no reply
@@ -270,13 +330,97 @@ func TestPairingCodeRules(t *testing.T) {
 	}
 }
 
+func TestThePairingCodeIsMadeByTheRelayWithEnoughEntropy(t *testing.T) {
+	r := newTestRelay(t, relayOpts{})
+	a := r.connect("laptop", keyAuth("laptop", r.devs["laptop"]))
+	b := r.connect("phone", keyAuth("phone", r.devs["phone"]))
+	seen := map[string]bool{}
+	for i := 0; i < 6; i++ {
+		d := a
+		if i%2 == 1 {
+			d = b
+		}
+		// Each cancel frees the device's place, and the pace limit allows a burst of six.
+		id := "o" + string(rune('a'+i))
+		d.send(&relayproto.Frame{Type: relayproto.TypePairOffer, ID: id, Kind: relayproto.KindTeams, Agent: "a", TTLSeconds: 60})
+		f := d.next(relayproto.TypeAck)
+		code := relayproto.NormalizeCode(f.PairCode)
+		if len(code) != relayproto.CodeLen || strings.Trim(code, relayproto.CodeAlphabet) != "" || relayproto.FormatCode(code) != f.PairCode {
+			t.Fatalf("not a code of the alphabet and length: %q", f.PairCode)
+		}
+		if seen[code] {
+			t.Fatalf("code %q was made twice", code)
+		}
+		seen[code] = true
+		if f.ExpiresUnix < time.Now().Unix() {
+			t.Fatalf("the offer's end is in the past: %d", f.ExpiresUnix)
+		}
+		d.send(&relayproto.Frame{Type: relayproto.TypePairCancel, ID: id})
+		d.next(relayproto.TypeAck)
+	}
+	// The old frame that carried a digest is no part of the protocol.
+	if _, err := relayproto.Decode([]byte(`{"v":1,"type":"pair_offer","id":"x","kind":"teams","agent":"a","ttl_seconds":60,"code_sha256":"AAAA"}`)); err == nil {
+		t.Fatal("a device can still choose the code")
+	}
+}
+
+func TestOneDevicesOffersTellAnotherNothing(t *testing.T) {
+	// Whatever a device sends, the answer is the same shape: there is nothing
+	// of another device's open offer to probe for.
+	r := newTestRelay(t, relayOpts{})
+	a := r.connect("laptop", keyAuth("laptop", r.devs["laptop"]))
+	b := r.connect("phone", keyAuth("phone", r.devs["phone"]))
+	a.offer(relayproto.KindTeams)
+	for i := 0; i < 3; i++ {
+		b.send(&relayproto.Frame{Type: relayproto.TypePairOffer, ID: "p" + string(rune('a'+i)), Kind: relayproto.KindTeams, Agent: "a", TTLSeconds: 60})
+		if f := b.next(relayproto.TypeAck); f.PairCode == "" {
+			t.Fatalf("%+v", f)
+		}
+	}
+}
+
+func TestPairingOffersArePaced(t *testing.T) {
+	r := newTestRelay(t, relayOpts{})
+	d := r.connect("laptop", keyAuth("laptop", r.devs["laptop"]))
+	limited := 0
+	for i := 0; i < 40; i++ {
+		d.send(&relayproto.Frame{Type: relayproto.TypePairOffer, ID: "o" + string(rune('A'+i%26)) + string(rune('a'+i/26)), Kind: relayproto.KindTeams, Agent: "a", TTLSeconds: 60})
+		select {
+		case f := <-d.frames:
+			if f.Code == relayproto.CodeRate {
+				limited++
+				if f.RetryAfterSeconds == 0 {
+					t.Fatal("a rate-limited offer says nothing of when to retry")
+				}
+			}
+		case <-time.After(3 * time.Second):
+			t.Fatal("no answer")
+		}
+	}
+	if limited < 30 {
+		t.Fatalf("only %d of 40 offers in a burst were limited", limited)
+	}
+}
+
+func TestOnePendingSendersGuessesDoNotLockPairingForOthers(t *testing.T) {
+	r := newTestRelay(t, relayOpts{})
+	d := r.connect("laptop", keyAuth("laptop", r.devs["laptop"]))
+	code := d.offer(relayproto.KindTeams)
+	// Many different senders guess; no limit shared by all senders closes pairing.
+	for i := 0; i < 60; i++ {
+		r.teams(teamsMsg{id: "g" + strings.Repeat("x", i%5) + string(rune('a'+i%26)) + string(rune('A'+i/26)), text: "GUESSGUESS" + string(rune('A'+i%26)), user: "guesser-" + string(rune('A'+i))})
+	}
+	r.teams(teamsMsg{id: "real", text: code, user: "the-person"})
+	d.next(relayproto.TypeBound)
+}
+
 func TestPairingOffersExpire(t *testing.T) {
 	r := newTestRelay(t, relayOpts{})
 	d := r.connect("laptop", keyAuth("laptop", r.devs["laptop"]))
-	d.offer(relayproto.KindTeams, "SOON-GONE")
+	code := d.offer(relayproto.KindTeams)
 	clock := time.Now().Add(11 * time.Minute)
 	r.s.now = func() time.Time { return clock }
-	r.teams(teamsMsg{id: "late", text: "SOON-GONE", user: "u", ts: clock})
+	r.teams(teamsMsg{id: "late", text: code, user: "u", ts: clock})
 	if f := d.maybe(relayproto.TypeBound, 300*time.Millisecond); f != nil {
 		t.Fatal("an expired offer paired")
 	}
@@ -285,12 +429,12 @@ func TestPairingOffersExpire(t *testing.T) {
 func TestPairingGuessesAreLimited(t *testing.T) {
 	r := newTestRelay(t, relayOpts{})
 	d := r.connect("laptop", keyAuth("laptop", r.devs["laptop"]))
-	d.offer(relayproto.KindTeams, "REAL-CODE")
+	code := d.offer(relayproto.KindTeams)
 	for i := 0; i < 8; i++ {
-		r.teams(teamsMsg{id: "g" + string(rune('a'+i)), text: "GUESS-00" + string(rune('A'+i)), user: "guesser"})
+		r.teams(teamsMsg{id: "g" + string(rune('a'+i)), text: "GUESSAAAA" + string(rune('A'+i)) + "B", user: "guesser"})
 	}
-	// The sixth attempt on, even the right code is ignored for that sender.
-	r.teams(teamsMsg{id: "right", text: "REAL-CODE", user: "guesser"})
+	// Past the limit, even the right code is ignored for that sender.
+	r.teams(teamsMsg{id: "right", text: code, user: "guesser"})
 	if f := d.maybe(relayproto.TypeBound, 300*time.Millisecond); f != nil {
 		t.Fatal("a sender past the guess limit paired")
 	}
@@ -300,8 +444,8 @@ func TestANewPairingSupersedesTheOldDevice(t *testing.T) {
 	r := newTestRelay(t, relayOpts{})
 	a := r.connect("laptop", keyAuth("laptop", r.devs["laptop"]))
 	b := r.connect("phone", keyAuth("phone", r.devs["phone"]))
-	r.pairTeams(a, "user-1", "AAAA-1111")
-	r.pairTeams(b, "user-1", "BBBB-2222")
+	r.pairTeams(a, "user-1")
+	r.pairTeams(b, "user-1")
 	if f := a.next(relayproto.TypeUnbound); f.Reason != "superseded" {
 		t.Fatalf("%+v", f)
 	}
@@ -315,7 +459,7 @@ func TestANewPairingSupersedesTheOldDevice(t *testing.T) {
 func TestUnbindStopsDelivery(t *testing.T) {
 	r := newTestRelay(t, relayOpts{})
 	d := r.connect("laptop", keyAuth("laptop", r.devs["laptop"]))
-	bound := r.pairTeams(d, "user-1", "ABCD-EFGH")
+	bound := r.pairTeams(d, "user-1")
 	d.send(&relayproto.Frame{Type: relayproto.TypeUnbind, ID: "u", Binding: &relayproto.Binding{ID: bound.Binding.ID}})
 	d.next(relayproto.TypeAck)
 	r.teams(teamsMsg{id: "m", text: "anyone?", user: "user-1"})
@@ -327,7 +471,7 @@ func TestUnbindStopsDelivery(t *testing.T) {
 func TestSendRateIsLimited(t *testing.T) {
 	r := newTestRelay(t, relayOpts{limits: func(l *Limits) { l.SendPerMinute = 3; l.SendPerHour = 100 }})
 	d := r.connect("laptop", keyAuth("laptop", r.devs["laptop"]))
-	bound := r.pairTeams(d, "user-1", "ABCD-EFGH")
+	bound := r.pairTeams(d, "user-1")
 	limited := 0
 	for i := 0; i < 8; i++ {
 		d.send(&relayproto.Frame{Type: relayproto.TypeSend, ID: string(rune('a' + i)), Binding: &relayproto.Binding{ID: bound.Binding.ID}, Text: "x"})
@@ -350,7 +494,7 @@ func TestSendRateIsLimited(t *testing.T) {
 func TestSendValidationAndVendorFailure(t *testing.T) {
 	r := newTestRelay(t, relayOpts{})
 	d := r.connect("laptop", keyAuth("laptop", r.devs["laptop"]))
-	bound := r.pairTeams(d, "user-1", "ABCD-EFGH")
+	bound := r.pairTeams(d, "user-1")
 	send := func(id, text string) *relayproto.Frame {
 		d.send(&relayproto.Frame{Type: relayproto.TypeSend, ID: id, Binding: &relayproto.Binding{ID: bound.Binding.ID}, Text: text})
 		select {
@@ -366,7 +510,7 @@ func TestSendValidationAndVendorFailure(t *testing.T) {
 	}
 	r2 := newTestRelay(t, relayOpts{})
 	d2 := r2.connect("laptop", keyAuth("laptop", r2.devs["laptop"]))
-	b2 := r2.pairTeams(d2, "user-1", "ABCD-EFGH")
+	b2 := r2.pairTeams(d2, "user-1")
 	r2.v.mu.Lock()
 	r2.v.failSend = true
 	r2.v.mu.Unlock()
@@ -418,7 +562,7 @@ func TestInboundQueueIsBoundedAndTheSenderIsTold(t *testing.T) {
 func TestInboundRateIsLimitedPerBinding(t *testing.T) {
 	r := newTestRelay(t, relayOpts{limits: func(l *Limits) { l.InboundPerMinute = 3; l.QueuePerDevice = 100 }})
 	d := r.connect("laptop", keyAuth("laptop", r.devs["laptop"]))
-	r.pairTeams(d, "user-1", "ABCD-EFGH")
+	r.pairTeams(d, "user-1")
 	for i := 0; i < 8; i++ {
 		r.teams(teamsMsg{id: "rate" + string(rune('a'+i)), text: "m", user: "user-1"})
 	}

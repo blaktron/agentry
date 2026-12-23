@@ -22,6 +22,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -72,6 +73,7 @@ type vendors struct {
 	keyFetches map[string]int
 	failSend   bool
 	hangKeys   bool
+	acctDown   bool
 	accounts   map[string]string // access token -> account id
 	owned      map[string]bool   // twilio numbers an account owns
 }
@@ -182,6 +184,10 @@ func (v *vendors) serve(w http.ResponseWriter, r *http.Request) {
 		}
 		_ = json.NewEncoder(w).Encode(out)
 	case r.URL.Path == "/acct/user":
+		if v.acctDown {
+			http.Error(w, "down", 500)
+			return
+		}
 		tok := strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")
 		id, ok := v.accounts[tok]
 		if !ok {
@@ -231,6 +237,7 @@ type relayOpts struct {
 	noAccounts  bool
 	limits      func(*Limits)
 	tenant      string
+	serviceHost []string
 }
 
 // testRelay is a relay under test with its fake vendors and its logs.
@@ -241,6 +248,8 @@ type testRelay struct {
 	v      *vendors
 	cfg    *Config
 	logs   *syncBuf
+	codes  []string
+	skew   atomic.Int64 // nanoseconds the relay's clock is ahead
 	relayK ed25519.PublicKey
 	devs   map[string]ed25519.PrivateKey
 }
@@ -271,12 +280,11 @@ func writeFile(t *testing.T, dir, name, content string) string {
 	return p
 }
 
-func newTestRelay(t *testing.T, o relayOpts) *testRelay {
+// testConfig is the relay's configuration against the fake vendors, with the
+// files it names written under dir.
+func testConfig(t *testing.T, v *vendors, dir string, o relayOpts) (*Config, ed25519.PrivateKey, map[string]ed25519.PrivateKey) {
 	t.Helper()
-	v := newVendors(t)
-	dir := t.TempDir()
 	caPEM := pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: v.srv.Certificate().Raw})
-
 	seed := make([]byte, 32)
 	_, _ = rand.Read(seed)
 	idKey := ed25519.NewKeyFromSeed(seed)
@@ -299,8 +307,8 @@ func newTestRelay(t *testing.T, o relayOpts) *testRelay {
 		Devices:         devCfg,
 		VendorCAFile:    writeFile(t, dir, "ca.pem", string(caPEM)),
 		Teams: &TeamsConfig{AppID: testAppID, AppPasswordFile: writeFile(t, dir, "tpw", testPassword), TenantID: o.tenant,
-			AllowedServiceHosts: []string{strings.TrimPrefix(v.srv.URL, "https://")},
-			OpenIDMetadataURL:   v.srv.URL + "/bf/openid", TokenURL: v.srv.URL + "/ms/token"},
+			AllowedServiceHosts: []string{strings.TrimPrefix(v.srv.URL, "https://")}, ServiceHosts: o.serviceHost,
+			OpenIDMetadataURL: v.srv.URL + "/bf/openid", TokenURL: v.srv.URL + "/ms/token"},
 		GoogleChat: &GoogleChatConfig{AudienceType: "url", Audience: testChatURL, ServiceAccountFile: writeFile(t, dir, "sa.json", string(sa)),
 			KeysURL: v.srv.URL + "/g/certs", TokenURL: v.srv.URL + "/g/token", ChatAPIURL: v.srv.URL + "/g/v1"},
 		SMS: &SMSConfig{Accounts: []TwilioAccount{{AccountSID: testSID, AuthTokenFile: writeFile(t, dir, "twtok", testAuthToken), Number: testNumber}},
@@ -319,17 +327,27 @@ func newTestRelay(t *testing.T, o relayOpts) *testRelay {
 	if err := cfg.validate(); err != nil {
 		t.Fatal(err)
 	}
+	return cfg, idKey, devs
+}
+
+func newTestRelay(t *testing.T, o relayOpts) *testRelay {
+	t.Helper()
+	v := newVendors(t)
+	cfg, idKey, devs := testConfig(t, v, t.TempDir(), o)
 	logs := &syncBuf{}
 	s, err := New(cfg, logx.New(logx.Options{Level: "debug", W: logs}))
 	if err != nil {
 		t.Fatal(err)
 	}
+	tr := &testRelay{}
+	s.now = func() time.Time { return time.Now().Add(time.Duration(tr.skew.Load())) }
 	s.teams.keys.minRefetch = 0
 	s.chat.keys.minRefetch = 0
 	ts := httptest.NewServer(s.Handler())
 	t.Cleanup(ts.Close)
 	t.Cleanup(func() { _ = s.rl.Close() })
-	return &testRelay{t: t, s: s, ts: ts, v: v, cfg: cfg, logs: logs, relayK: idKey.Public().(ed25519.PublicKey), devs: devs}
+	tr.t, tr.s, tr.ts, tr.v, tr.cfg, tr.logs, tr.relayK, tr.devs = t, s, ts, v, cfg, logs, idKey.Public().(ed25519.PublicKey), devs
+	return tr
 }
 
 func mustPKCS8(t *testing.T, k *rsa.PrivateKey) []byte {
@@ -349,6 +367,7 @@ type testDevice struct {
 	frames  chan *relayproto.Frame
 	welcome *relayproto.Frame
 	cancel  context.CancelFunc
+	rel     *testRelay
 }
 
 type authFn func(nonce, clientNonce string) *relayproto.Auth
@@ -406,8 +425,24 @@ func (r *testRelay) tryConnect(id string, auth authFn, tokens ...string) (*testD
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	ws, ch := r.rawConn(ctx)
 	cn := relayproto.EncodeNonce([]byte("client-nonce-" + id))
-	sendFrame(ctx, r.t, ws, &relayproto.Frame{Type: relayproto.TypeHello, Auth: auth(ch.Nonce, cn), ClientNonce: cn, Audience: testPublicURL, Bindings: tokens})
+	sendFrame(ctx, r.t, ws, &relayproto.Frame{Type: relayproto.TypeHello, ClientNonce: cn, Audience: testPublicURL})
 	_, b, err := ws.Read(ctx)
+	if err != nil {
+		cancel()
+		return nil, err
+	}
+	p, err := relayproto.Decode(b)
+	if err != nil || p.Type != relayproto.TypeProof {
+		cancel()
+		return nil, fmt.Errorf("answered %s", b)
+	}
+	// The device checks the relay before it sends a credential.
+	if !relayproto.VerifyProof(r.relayK, p.RelaySignature, ch.Nonce, cn, testPublicURL) {
+		cancel()
+		return nil, fmt.Errorf("the proof is not the relay's")
+	}
+	sendFrame(ctx, r.t, ws, &relayproto.Frame{Type: relayproto.TypeAuth, Auth: auth(ch.Nonce, cn), Bindings: tokens})
+	_, b, err = ws.Read(ctx)
 	if err != nil {
 		cancel()
 		return nil, err
@@ -417,11 +452,7 @@ func (r *testRelay) tryConnect(id string, auth authFn, tokens ...string) (*testD
 		cancel()
 		return nil, fmt.Errorf("answered %s", b)
 	}
-	if !relayproto.VerifyWelcome(r.relayK, w.RelaySignature, ch.Nonce, cn, testPublicURL, w.DeviceID) {
-		cancel()
-		return nil, fmt.Errorf("the welcome's proof is not the relay's")
-	}
-	d := &testDevice{t: r.t, ws: ws, id: id, frames: make(chan *relayproto.Frame, 64), welcome: w, cancel: cancel}
+	d := &testDevice{t: r.t, rel: r, ws: ws, id: id, frames: make(chan *relayproto.Frame, 64), welcome: w, cancel: cancel}
 	go func() {
 		for {
 			_, b, err := ws.Read(ctx)
@@ -472,13 +503,17 @@ func (d *testDevice) maybe(typ string, wait time.Duration) *relayproto.Frame {
 	}
 }
 
-// pair offers a code on the device and returns the offer's id.
-func (d *testDevice) offer(kind, code string) {
+// offer opens a pairing on the device and returns the code the relay made.
+func (d *testDevice) offer(kind string) string {
 	d.t.Helper()
-	d.send(&relayproto.Frame{Type: relayproto.TypePairOffer, ID: "offer-" + code, Kind: kind, Agent: "assistant", CodeSHA256: relayproto.CodeDigest(code), TTLSeconds: 300})
-	if f := d.next(relayproto.TypeAck); f.Ref != "offer-"+code {
-		d.t.Fatalf("ack for %q", f.Ref)
+	id := "offer-" + relayproto.EncodeNonce([]byte(time.Now().String()))[:12]
+	d.send(&relayproto.Frame{Type: relayproto.TypePairOffer, ID: id, Kind: kind, Agent: "assistant", TTLSeconds: 300})
+	f := d.next(relayproto.TypeAck)
+	if f.Ref != id || f.PairCode == "" {
+		d.t.Fatalf("ack for %q without a code: %+v", f.Ref, f)
 	}
+	d.rel.codes = append(d.rel.codes, f.PairCode, relayproto.NormalizeCode(f.PairCode))
+	return f.PairCode
 }
 
 // ---- vendor calls ----
@@ -591,9 +626,9 @@ func readBody(t *testing.T, resp *http.Response) string {
 
 // pairVia pairs the device with a person on a kind by sending the code the
 // way that kind's vendor would, and returns the binding token.
-func (r *testRelay) pairTeams(d *testDevice, user, code string) *relayproto.Frame {
+func (r *testRelay) pairTeams(d *testDevice, user string) *relayproto.Frame {
 	r.t.Helper()
-	d.offer(relayproto.KindTeams, code)
+	code := d.offer(relayproto.KindTeams)
 	if resp := r.teams(teamsMsg{id: "pair-" + code, text: code, user: user}); resp.StatusCode != 200 {
 		r.t.Fatalf("pairing call answered %d", resp.StatusCode)
 	}
@@ -602,16 +637,14 @@ func (r *testRelay) pairTeams(d *testDevice, user, code string) *relayproto.Fram
 
 func (r *testRelay) pairChat(d *testDevice) *relayproto.Frame {
 	r.t.Helper()
-	const code = "WXYZ-2345"
-	d.offer(relayproto.KindGoogleChat, code)
+	code := d.offer(relayproto.KindGoogleChat)
 	r.chat(chatMsg{name: "spaces/AAAA1/messages/pair-" + code, text: code, user: "users/42"})
 	return d.next(relayproto.TypeBound)
 }
 
 func (r *testRelay) pairSMS(d *testDevice) *relayproto.Frame {
 	r.t.Helper()
-	const code = "SMS1-CODE"
-	d.offer(relayproto.KindSMS, code)
+	code := d.offer(relayproto.KindSMS)
 	r.smsCall(smsParams("SM"+code, code), testAuthToken, "")
 	return d.next(relayproto.TypeBound)
 }

@@ -218,6 +218,15 @@ check "the relay's configuration carries its public address" "$(count "$relay" '
 check "the relay serves no ingress unless asked" "$(count "$relay" 'kind: Ingress')" 0
 render relay_ing messenger-relay.yaml "${RELAY[@]}" --set messengerRelay.ingress.enabled=true --set messengerRelay.ingress.host=relay.example.com
 check "the relay's ingress renders when asked" "$(count "$relay_ing" 'kind: Ingress')" 1
+check "the relay admits the ingress alone" "$(count "$relay" 'kind: NetworkPolicy')" 1
+check "the policy limits ingress to the relay's port" "$(count "$relay" 'policyTypes:')" 1
+check "the policy names the ingress controller" "$(count "$relay" 'kubernetes.io/metadata.name: ingress-nginx')" 1
+render relay_nonp messenger-relay.yaml "${RELAY[@]}" --set messengerRelay.networkPolicy.enabled=false --set messengerRelay.config.trustedProxies=0
+check "the policy can be left out when no proxy is trusted" "$(count "$relay_nonp" 'kind: NetworkPolicy')" 0
+for bad in "messengerRelay.networkPolicy.enabled=false" "messengerRelay.networkPolicy.ingressFrom=null"; do
+  # shellcheck disable=SC2086
+  if helm template acc "$HELM_DIR" "${PROD[@]}" "${RELAY[@]}" --set $bad >/dev/null 2>&1; then echo "FAIL the relay rendered with: $bad"; fail=1; else echo "ok   the relay refuses a trusted proxy count that anything can forge"; fi
+done
 for bad in "messengerRelay.enabled=true --set messengerRelay.existingSecret=x" "messengerRelay.enabled=true --set messengerRelay.config.publicURL=https://r.example"; do
   # shellcheck disable=SC2086
   if helm template acc "$HELM_DIR" "${PROD[@]}" --set $bad >/dev/null 2>&1; then echo "FAIL the relay rendered without: $bad"; fail=1; else echo "ok   the relay refuses an incomplete setup"; fi

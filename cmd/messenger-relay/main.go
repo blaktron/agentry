@@ -31,6 +31,7 @@ const usage = `usage:
   messenger-relay serve --config relay.yaml
   messenger-relay identity new FILE          make the relay's identity key
   messenger-relay secret new FILE            make a binding key
+  (SIGHUP re-reads the list of devices in the configuration file)
   messenger-relay device new --config relay.yaml --id NAME
                                              make a device key; prints the
                                              pairing document on stdout and
@@ -121,6 +122,26 @@ func serve(args []string) error {
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
+	// SIGHUP re-reads the list of paired devices, so a device is revoked, or
+	// a new one paired, without a restart: a removed device is disconnected.
+	hup := make(chan os.Signal, 1)
+	signal.Notify(hup, syscall.SIGHUP)
+	go func() {
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-hup:
+				next, err := messengerrelay.LoadConfig(*path)
+				if err == nil {
+					err = s.ReloadDevices(next.Devices)
+				}
+				if err != nil {
+					log.Error("devices not reloaded", "reason", err.Error())
+				}
+			}
+		}
+	}()
 	return s.Serve(ctx)
 }
 

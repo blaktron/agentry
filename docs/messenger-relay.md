@@ -80,7 +80,11 @@ lists every key. The ones that matter first:
 | `devices` | The devices of a self-hosted relay, each a name and a public key (below). |
 | `accounts.url` | For a hosted relay: devices sign in with an account, checked with `GET {url}/user`. |
 | `teams`, `googleChat`, `sms` | The messengers this relay serves. A messenger left out is off. |
-| `trustedProxies` | How many proxy hops sit in front. 0 ignores `X-Forwarded-For`. Set it to exactly the real number, or a caller can pick its own rate-limit bucket. |
+| `trustedProxies` | How many proxy hops sit in front. 0, the default, ignores `X-Forwarded-For` and limits by the connection's own address. Above 0, set it to exactly the real number and make sure only those proxies can reach the relay (see "Who may reach the relay"). |
+| `limits.bindingTTL` | How long a binding token lives from its last renewal, 72 hours by default (between 1 hour and 30 days). |
+| `limits.maxUnauthenticated` | How many connections that have not signed in yet are held at once, 100 by default. |
+| `limits.accountRecheck`, `limits.accountGrace` | How often a signed-in account is checked again (5 minutes), and how long the account service may be unreachable before the connection closes (30 minutes). |
+| `teams.serviceHosts` | The only hosts a Teams reply may go to (optional; see Teams). |
 | `tls` | Serve HTTPS directly. Left out, the relay speaks HTTP and a proxy in front terminates TLS. |
 
 ### Compose and Helm
@@ -91,10 +95,30 @@ tunnel in front. It is separate from the server's Compose file and the server's
 stack does not start it.
 
 The Helm chart has a `messengerRelay` block, off by default
-(`messengerRelay.enabled`). It renders one Deployment, a Service and an optional
-Ingress. It always runs **one replica**: bindings and offers are in memory, so a
-second replica would not see the devices connected to the first. Its secrets come
-from an existing Secret (`messengerRelay.existingSecret`), mounted read-only.
+(`messengerRelay.enabled`). It renders one Deployment, a Service, a
+NetworkPolicy and an optional Ingress. It always runs **one replica**: bindings
+and offers are in memory, so a second replica would not see the devices
+connected to the first. Its secrets come from an existing Secret
+(`messengerRelay.existingSecret`), mounted read-only.
+
+### Who may reach the relay
+
+With `trustedProxies` above 0 the relay believes the `X-Forwarded-For` header,
+so whoever can open a connection to it without going through the proxy can write
+that header and choose the bucket its own rate limits are counted in. The
+chart's NetworkPolicy (on by default) admits only the pods named in
+`messengerRelay.networkPolicy.ingressFrom`, your ingress controller, to the
+relay's port, and the chart refuses to render a `trustedProxies` above 0 with
+the policy off unless you set `networkPolicy.reachableOnlyThroughProxy` to say
+that something else guarantees it. The policy needs a network plugin that
+enforces NetworkPolicy. In Compose the port is published on `127.0.0.1` alone,
+so only a proxy on the same host reaches it. Count the hops exactly: the relay
+reads the address that many entries from the right of the header, so a count too
+high lets a caller pick its own entry, and one too low limits the proxy as if it
+were the caller. With `trustedProxies: 0` nothing depends on any of this, but
+every caller behind a proxy then shares the proxy's address and its limits. The
+relay holds at most 100,000 limit buckets; callers beyond that share one bucket
+per limit, so a flood of made-up addresses cannot grow its memory.
 
 ### Endpoints
 
@@ -127,10 +151,17 @@ requires: an RS256 token whose key is in Microsoft's published key set, issuer
 minutes of clock skew), a `serviceUrl` claim equal to the activity's `serviceUrl`,
 and the key's endorsement for the Teams channel. The key set is refreshed at
 least every six hours, and once more when a token names a key the relay does not
-hold (not more than once a minute). A relay that cannot refresh keys for a day
+hold (not more than once a minute). One fetch runs at a time and no request waits
+on it while the relay holds keys; a failed fetch is retried after 30 seconds,
+doubling to 10 minutes, and the keys held are used meanwhile. Microsoft asks for
+a refresh at least every 24 hours, so a relay that cannot refresh keys for a day
 refuses every call. It replies only to a `serviceUrl` that is `https` and resolves
 to public addresses; a private address needs its host in
-`teams.allowedServiceHosts`.
+`teams.allowedServiceHosts`. Microsoft's documentation names no fixed set of
+Bot Connector hosts (its example is `smba.trafficmanager.net`, and government and
+other sovereign clouds use others), so the relay assumes none. To pin them, list
+them in `teams.serviceHosts` (a name, or `*.name` for every host below it): a call
+whose `serviceUrl` is on another host is refused, and no reply goes to one.
 
 ### Google Chat
 
@@ -162,10 +193,11 @@ constant time, with and without the default port. `publicURL` has to be the URL
 configured in Twilio, or every call is refused.
 
 A hosted relay can also let a device register its own Twilio account
-(`sms.allowDeviceAccounts`): the device sends the account SID, number and auth
-token over its connection, the relay asks Twilio whether the account owns the
-number before accepting it, and keeps the token in memory until the connection
-ends. For such an account a message that arrives while the device is away cannot
+(`sms.allowDeviceAccounts`, off by default and not meant to be turned on until
+that is decided for the hosted service): the device sends the account SID,
+number and auth token over its connection, the relay asks Twilio whether the
+account owns the number before accepting it, and keeps the token in memory until
+the connection ends. For such an account a message that arrives while the device is away cannot
 be verified, so it is refused and the sender gets no "not running" reply.
 Leave the option off on a relay you run for yourself.
 
@@ -178,56 +210,127 @@ only protection against Twilio's own retries.
 A device reaches the relay with one outbound connection on one host and port
 over TLS, so it works through a proxy that allows that one address.
 
+The relay proves itself first. The device must hold the relay's public key
+before it dials, from a source it already trusts, and checks the relay's
+signature (`proof`) before it sends any credential: no key signature and no
+account token reaches a peer that has not proved it is the relay the device was
+set up for, whatever certificate answers.
+
 - **Self-hosted: a paired key.** `messenger-relay device new --config relay.yaml
   --id laptop` makes a key pair, prints a pairing document (the relay's address,
   the relay's public key and the device's private key) on standard output, and
   the entry to add under `devices:` on standard error. Give the document to the
   device and keep it as you keep a credential. The device proves it holds the
-  key by signing a fresh challenge that names the relay's address, and the relay
-  proves itself in return.
-- **Hosted: an account.** The device sends its account's access token, which the
-  relay checks with the account service.
+  key by signing a fresh challenge that names the relay's address.
+- **Hosted: an account.** The device sends an account token, which the relay
+  checks with the account service. The hosted relay's address and public key come
+  to the device from the release of the client or from the account service it is
+  signed in to, over TLS, never from the relay itself. The device sends the
+  narrowest token the account service issues for the purpose and never the one
+  it signs in to anything else with; until the account service issues one made
+  for the relay alone, the token that is sent is the account's own, and that is
+  the reason the device checks the relay first.
 
 A device only ever receives the messages of the messenger accounts it is bound
-to, and can only write to them. Bounds: at most 8 connections from one address
-and 4 from one device, 32 frames queued per device, 20 messages a minute and 200
-an hour out per device, 30 messages a minute in per binding, 64 KiB per frame,
-256 KiB per webhook body.
+to, and can only write to them. Bounds: at most 8 connections from one address,
+100 connections that have not signed in and 4 from one device, 32 frames queued
+per device, 20 messages a minute and 200 an hour out per device, 30 messages a
+minute in per binding, 64 KiB per frame, 256 KiB per webhook body. A sign-in
+(the hello, the proof and the auth) has 10 seconds. Connections that have not
+signed in have a bound of their own, so a flood of half-open connections cannot
+use up the places of signed-in devices; it can delay new sign-ins for the length
+of the timeout, and only if it comes from enough addresses to fill the bound.
 
 ### Pairing a person to a device
 
-The device chooses a short one-time code and tells the relay only its SHA-256
-digest, with the messenger it is for, an agent name and a lifetime of at most ten
-minutes (at most three offers at a time). The person sends the code, as a
-message, to the bot from their own account. The relay finds the offer by digest,
-binds the sender to the device, and gives the device a **binding token**: an
-opaque string the relay authenticated with its binding key. The device keeps it,
-and presents it each time it connects, which is how a binding survives a relay
-restart. A sender gets five guesses every few minutes. A person who is already
-paired can send a new code to move to another device.
+The relay makes the pairing code. The device sends `pair_offer` (the messenger,
+an agent name and a lifetime of at most ten minutes; at most three offers at a
+time, and a few a minute) and the relay answers with the code: 11 characters
+from an alphabet of 31 that leaves out `0 1 I L O`, about 54 bits from the
+system's random source, shown as `ABCD-EFGH-JKM`. The device shows it to the
+person, who sends it, as a message, to the bot from their own account. The code
+is the only thing that pairs: the relay accepts no code a device chose, so no
+frame of a device can collide with, or tell it anything about, another device's
+open offer. The relay finds the offer, binds the sender to the device, and gives
+the device a **binding token**. A sender gets five guesses every few minutes;
+with a code of that size the guess limit of one sender is what holds, and no
+limit shared by all senders exists for anyone to use up.
+
+A person who is already paired can send a new code to move to another device.
+The person is told on the messenger ("Paired with a new device. Your agent on the
+previous device no longer receives your messages here"), and the old device gets
+`unbound`.
+
+### Binding tokens, and what ends one
+
+A binding token is sealed with the relay's binding key and lives for
+`limits.bindingTTL` (72 hours by default) from its last renewal. The relay renews
+it over the connection, after every sign-in and a quarter of a lifetime apart,
+and the device keeps the newest. Each pairing carries an epoch that a renewal
+does not change. While the relay runs, it refuses a token whose epoch is not
+newer than the last pairing it replaced, or the last binding the device ended
+with `unbind`, for another lifetime. So:
+
+- a device whose person paired elsewhere, or that was unbound, is refused when
+  it reconnects;
+- a device away longer than a lifetime has to pair again.
+
+What a relay that keeps nothing cannot close: after the relay **restarts** it has
+forgotten which pairings were replaced or ended. Until each token's lifetime ends
+(72 hours after its last renewal by default, so at most that long after the last
+time its device was connected), a device that still holds a token for a pairing
+that ended before the restart is accepted if it reconnects before the device
+that replaced it does. The window closes the moment the newer device connects
+(its token has the larger epoch), when the person pairs again, and at the end of
+the token's lifetime. When a device takes a binding up that the relay did not
+hold (after a restart), the relay sends the person a message saying a device
+reconnected and that pairing again replaces it, at most once in ten minutes for
+one person. A shorter `bindingTTL` narrows the window and makes a device that is
+away for a weekend pair again. A device that is told by the person to unbind
+should also delete its token.
+
+### Revoking a device
+
+- **A key device:** remove its entry from `devices:` and send the relay `SIGHUP`
+  (or restart it). Its connections close, its bindings are forgotten, and its key
+  signs in no more. Do not reuse its name for another key while a token for it may
+  still exist, or that token is taken by the new holder of the name. A reload
+  that does not parse or validate changes nothing.
+- **An account device:** the relay asks the account service again every
+  `limits.accountRecheck` (5 minutes) and closes the connection when the token no
+  longer belongs to the same account. If the service cannot be reached it keeps
+  the connection for `limits.accountGrace` (30 minutes) from the last good answer
+  and then closes it. So a revoked account is gone within the recheck interval
+  and a revoked device within the interval or the grace.
 
 ## Wire protocol
 
 The protocol is versioned (`v`, currently 1) and defined by the Go package
 `github.com/blaktron/agentry/pkg/relayproto`, which holds the frame types, their
 limits, the signed messages of both proofs, the pairing document and the pairing
-code digest, using the standard library alone. A client imports that package.
+code's alphabet, using the standard library alone. A client imports that package.
 
 In short: the device opens a WebSocket to `/v1/device` (no extension, no
 sub-protocol, nothing authenticated in the HTTP request). Every frame is one
-JSON text message of at most 64 KiB. The relay sends `challenge` with a nonce;
-the device answers `hello` with its proof, its own nonce, the relay address it
-dialled and the binding tokens it holds; the relay answers `welcome` with its own
-signature and which tokens it accepted. Then the device sends `pair_offer`,
-`pair_cancel`, `unbind`, `send` and `sms_account`, and the relay sends `bound`,
-`unbound`, `inbound`, `ack` and `error`. A frame the relay does not expect
-closes the connection. The package comment states the whole conversation.
+JSON text message of at most 64 KiB. The relay sends `challenge` (a nonce, the
+methods it takes, its limits and the token lifetime). The device answers `hello`
+(its own nonce and the address it dialled, and nothing secret). The relay answers
+`proof`, its signature over both nonces and the address, and the device checks it
+against the relay key it holds, closing without sending anything if it does not
+verify. The device sends `auth` (its credential and the binding tokens it holds)
+and the relay answers `welcome` with the device's identity and which tokens it
+accepted. Then the device sends `pair_offer` (answered by `ack` carrying the
+code), `pair_cancel`, `unbind`, `send` and `sms_account`, and the relay sends
+`bound`, `renew`, `unbound`, `inbound`, `ack` and `error`. A frame the relay does
+not expect closes the connection. The package comment states the whole
+conversation.
 
 ## Limits of this relay
 
 - Text only; no files, images or voice.
 - Direct messages with one person; no groups, channels or teams.
 - One replica: a restart empties the bindings until each device reconnects, and
-  while a binding's device is away a message is answered "not running" for seven
-  days at most.
+  while a binding's device is away a message is answered "not running" for as
+  long as a token lives (`limits.bindingTTL`) at most. A restart also forgets
+  which pairings ended (see "Binding tokens, and what ends one").
 - It is a relay, not a store: nothing is kept for a device that is offline.

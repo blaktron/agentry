@@ -24,7 +24,7 @@ func TestLogsCarryNoMessageTextOrCredential(t *testing.T) {
 
 	const inText = "MSG-TEXT-SECRET-7731"
 	const outText = "REPLY-SECRET-5512"
-	teamsBound := r.pairTeams(a, "user-1", "ABCD-EFGH")
+	teamsBound := r.pairTeams(a, "user-1")
 	chatBound := r.pairChat(a)
 	smsBound := r.pairSMS(b)
 
@@ -57,7 +57,6 @@ func TestLogsCarryNoMessageTextOrCredential(t *testing.T) {
 	priv := base64.StdEncoding.EncodeToString(r.devs["laptop"])
 	forbidden := []string{
 		inText, outText, "from a stranger", "Pat", // message text and a person's name
-		"ABCD-EFGH", "WXYZ-2345", "SMS1-CODE", // pairing codes
 		testPassword, testAuthToken, "wrong-twilio-token-QQ", "device-twilio-token-LL", // app and Twilio credentials
 		"acct-token-A", "wrong-account-token-ZZ", // account tokens
 		teamsTok, teamsBound.Token, chatBound.Token, smsBound.Token, // vendor and binding tokens
@@ -66,6 +65,10 @@ func TestLogsCarryNoMessageTextOrCredential(t *testing.T) {
 		"+15551230000", "user-1", "users/42", "stranger", "a:1conversation", "AAAA1", // who the people are
 		"secret internal detail", // vendor error text
 		url.QueryEscape(inText),
+	}
+	forbidden = append(forbidden, r.codes...) // the pairing codes the relay made
+	if len(r.codes) < 6 {
+		t.Fatal("the test made no pairing codes")
 	}
 	for _, f := range forbidden {
 		if strings.Contains(logs, f) {

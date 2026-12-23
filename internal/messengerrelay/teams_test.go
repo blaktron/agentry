@@ -16,7 +16,7 @@ import (
 func TestTeamsPairsAndPassesAMessage(t *testing.T) {
 	r := newTestRelay(t, relayOpts{})
 	d := r.connect("laptop", keyAuth("laptop", r.devs["laptop"]))
-	bound := r.pairTeams(d, "user-1", "ABCD-EFGH")
+	bound := r.pairTeams(d, "user-1")
 	if bound.Binding.Kind != relayproto.KindTeams || bound.Token == "" || bound.Binding.Agent != "assistant" {
 		t.Fatalf("bound frame: %+v", bound)
 	}
@@ -127,7 +127,7 @@ func TestTeamsNeedsTheChannelEndorsement(t *testing.T) {
 func TestTeamsReplayIsDeliveredOnce(t *testing.T) {
 	r := newTestRelay(t, relayOpts{})
 	d := r.connect("laptop", keyAuth("laptop", r.devs["laptop"]))
-	r.pairTeams(d, "user-1", "ABCD-EFGH")
+	r.pairTeams(d, "user-1")
 	msg := teamsMsg{id: "same-id", text: "once", user: "user-1"}
 	for i := 0; i < 3; i++ {
 		r.teams(msg)
@@ -141,7 +141,7 @@ func TestTeamsReplayIsDeliveredOnce(t *testing.T) {
 func TestTeamsStaleActivityIsDropped(t *testing.T) {
 	r := newTestRelay(t, relayOpts{})
 	d := r.connect("laptop", keyAuth("laptop", r.devs["laptop"]))
-	r.pairTeams(d, "user-1", "ABCD-EFGH")
+	r.pairTeams(d, "user-1")
 	r.teams(teamsMsg{id: "old", text: "old news", user: "user-1", ts: time.Now().Add(-time.Hour)})
 	if f := d.maybe(relayproto.TypeInbound, 300*time.Millisecond); f != nil {
 		t.Fatalf("a stale activity was delivered")
@@ -151,7 +151,7 @@ func TestTeamsStaleActivityIsDropped(t *testing.T) {
 func TestTeamsIgnoresWhatIsNotADirectMessage(t *testing.T) {
 	r := newTestRelay(t, relayOpts{})
 	d := r.connect("laptop", keyAuth("laptop", r.devs["laptop"]))
-	r.pairTeams(d, "user-1", "ABCD-EFGH")
+	r.pairTeams(d, "user-1")
 	body := strings.Replace(string(r.teamsBody(teamsMsg{id: "g1", text: "in a group", user: "user-1"})), `"personal"`, `"groupChat"`, 1)
 	r.post("/teams/messages", map[string]string{"Authorization": "Bearer " + r.teamsToken(nil), "Content-Type": "application/json"}, []byte(body))
 	if f := d.maybe(relayproto.TypeInbound, 300*time.Millisecond); f != nil {
@@ -162,7 +162,7 @@ func TestTeamsIgnoresWhatIsNotADirectMessage(t *testing.T) {
 func TestTeamsSingleTenantServesItsTenantOnly(t *testing.T) {
 	r := newTestRelay(t, relayOpts{tenant: "tenant-1"})
 	d := r.connect("laptop", keyAuth("laptop", r.devs["laptop"]))
-	r.pairTeams(d, "user-1", "ABCD-EFGH")
+	r.pairTeams(d, "user-1")
 	r.teams(teamsMsg{id: "t-other", text: "from another tenant", user: "user-1", tenant: "tenant-2"})
 	if f := d.maybe(relayproto.TypeInbound, 300*time.Millisecond); f != nil {
 		t.Fatal("another tenant's message was delivered")

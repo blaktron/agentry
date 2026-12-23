@@ -2,6 +2,8 @@
 {{- $r := .Values.messengerRelay -}}
 {{- if not $r.config.publicURL }}{{- fail "messengerRelay.config.publicURL is required: the exact public address the relay is reached at" }}{{- end }}
 {{- if not $r.existingSecret }}{{- fail "messengerRelay.existingSecret is required: the Secret holding the relay's identity and binding keys" }}{{- end }}
+{{- if and (gt (int (default 0 $r.config.trustedProxies)) 0) (not $r.networkPolicy.enabled) (not $r.networkPolicy.reachableOnlyThroughProxy) }}{{- fail "messengerRelay.config.trustedProxies is above 0, which makes the relay believe X-Forwarded-For: turn messengerRelay.networkPolicy.enabled on, or set networkPolicy.reachableOnlyThroughProxy=true once something else guarantees that only the proxy can reach the pod" }}{{- end }}
+{{- if and $r.networkPolicy.enabled (not $r.networkPolicy.ingressFrom) }}{{- fail "messengerRelay.networkPolicy.ingressFrom must name the pods allowed to reach the relay (your ingress controller)" }}{{- end }}
 {{- $name := printf "%s-messenger-relay" (include "agentry.fullname" .) | trunc 63 | trimSuffix "-" -}}
 apiVersion: v1
 kind: ConfigMap
@@ -117,6 +119,31 @@ spec:
     - name: http
       port: 80
       targetPort: http
+{{- if $r.networkPolicy.enabled }}
+---
+# Only the ingress reaches the relay's port. Any other pod that could connect
+# could also write X-Forwarded-For itself and so pick its own rate-limit bucket.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "agentry.labels" . | nindent 4 }}
+    app.kubernetes.io/component: messenger-relay
+spec:
+  podSelector:
+    matchLabels:
+      {{- include "agentry.selectorLabels" . | nindent 6 }}
+      app.kubernetes.io/component: messenger-relay
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        {{- toYaml $r.networkPolicy.ingressFrom | nindent 8 }}
+      ports:
+        - protocol: TCP
+          port: {{ $r.port }}
+{{- end }}
 {{- if $r.ingress.enabled }}
 ---
 apiVersion: networking.k8s.io/v1

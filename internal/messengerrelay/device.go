@@ -12,6 +12,7 @@ import (
 
 	"github.com/blaktron/agentry/pkg/relayproto"
 	"github.com/coder/websocket"
+	"golang.org/x/time/rate"
 )
 
 // devConn is one authenticated device connection.
@@ -51,11 +52,12 @@ func (s *Server) serveDevice(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "slow down", http.StatusTooManyRequests)
 		return
 	}
-	if !s.hub.admit(ip) {
+	sl := s.hub.admit(ip)
+	if sl == nil {
 		http.Error(w, "too many connections", http.StatusServiceUnavailable)
 		return
 	}
-	defer s.hub.release(ip)
+	defer sl.release()
 
 	ws, err := websocket.Accept(w, r, &websocket.AcceptOptions{CompressionMode: websocket.CompressionDisabled})
 	if err != nil {
@@ -73,43 +75,56 @@ func (s *Server) serveDevice(w http.ResponseWriter, r *http.Request) {
 	_, _ = rand.Read(nonce)
 	nonceB := relayproto.EncodeNonce(nonce)
 	ch := &relayproto.Frame{Type: relayproto.TypeChallenge, Nonce: nonceB, Versions: []int{relayproto.Version}, Methods: s.authMethods(),
-		Limits: &relayproto.Limits{SendPerMinute: s.cfg.Limits.SendPerMinute, SendPerHour: s.cfg.Limits.SendPerHour, MaxTextRunes: relayproto.MaxTextRunes}}
+		Limits: &relayproto.Limits{SendPerMinute: s.cfg.Limits.SendPerMinute, SendPerHour: s.cfg.Limits.SendPerHour, MaxTextRunes: relayproto.MaxTextRunes,
+			BindingSeconds: int(s.bindingTTL() / time.Second)}}
 	if !s.writeFrame(ctx, ws, ch) {
 		return
 	}
 
+	// One deadline covers the whole sign-in: the device's hello, the relay's
+	// proof, and the device's auth.
 	hctx, hcancel := context.WithTimeout(ctx, s.cfg.Limits.HelloTimeout)
+	defer hcancel()
 	f, err := readFrame(hctx, ws)
-	hcancel()
-	if err != nil || f.Type != relayproto.TypeHello {
-		s.fail(ctx, ws, ip, relayproto.CodeBadFrame, "")
+	if err != nil || f.Type != relayproto.TypeHello || f.Auth != nil || len(f.Bindings) > 0 || f.ClientNonce == "" || len(f.ClientNonce) > 128 {
+		s.fail(ctx, ws, relayproto.CodeBadFrame)
 		return
 	}
 	if !s.allow("device-auth", ip, relayRate(30), 10) {
-		s.fail(ctx, ws, ip, relayproto.CodeRate, "")
+		s.fail(ctx, ws, relayproto.CodeRate)
 		return
 	}
 	if f.Audience != s.cfg.PublicURL && f.Audience != strings.TrimRight(s.cfg.PublicURL, "/") {
-		s.fail(ctx, ws, ip, relayproto.CodeUnauthorized, "")
+		s.fail(ctx, ws, relayproto.CodeUnauthorized)
 		return
 	}
-	id, err := s.authenticate(ctx, f, nonceB)
+	clientNonce, audience := f.ClientNonce, f.Audience
+	if !s.writeFrame(ctx, ws, &relayproto.Frame{Type: relayproto.TypeProof, RelaySignature: relayproto.SignProof(s.identity, nonceB, clientNonce, audience)}) {
+		return
+	}
+	f, err = readFrame(hctx, ws)
+	if err != nil || f.Type != relayproto.TypeAuth {
+		s.fail(ctx, ws, relayproto.CodeBadFrame)
+		return
+	}
+	id, err := s.authenticate(hctx, f.Auth, nonceB, clientNonce, audience)
 	if err != nil {
-		s.fail(ctx, ws, ip, relayproto.CodeUnauthorized, "")
+		s.fail(ctx, ws, relayproto.CodeUnauthorized)
 		return
 	}
 	c.device = id
-	if !s.hub.register(c) {
-		s.fail(ctx, ws, ip, relayproto.CodeTooMany, "")
+	if !s.hub.register(c, sl) {
+		s.fail(ctx, ws, relayproto.CodeTooMany)
 		return
 	}
 	defer s.hub.drop(c)
 
-	w2 := &relayproto.Frame{Type: relayproto.TypeWelcome, DeviceID: id,
-		RelaySignature: relayproto.SignWelcome(s.identity, nonceB, f.ClientNonce, f.Audience, id)}
+	w2 := &relayproto.Frame{Type: relayproto.TypeWelcome, DeviceID: id}
+	var restored []bindingData
 	for i, tok := range f.Bindings {
 		b, err := s.tokens.open(tok)
 		reason := ""
+		now := s.now()
 		switch {
 		case err != nil:
 			reason = "invalid"
@@ -117,10 +132,14 @@ func (s *Server) serveDevice(w http.ResponseWriter, r *http.Request) {
 			reason = "not this device's"
 		case !s.kindEnabled(b.Kind):
 			reason = "kind not served"
-		case s.now().Sub(time.Unix(b.Issued, 0)) > 400*24*time.Hour:
+		case now.Sub(time.Unix(b.Renewed, 0)) > s.bindingTTL() || time.Unix(b.Renewed, 0).Sub(now) > 5*time.Minute:
 			reason = "expired"
 		default:
-			reason = s.hub.attach(c, b)
+			res := s.hub.attach(c, b)
+			reason = res.reason
+			if reason == "" && res.restored {
+				restored = append(restored, *b)
+			}
 		}
 		if reason != "" {
 			w2.Rejected = append(w2.Rejected, relayproto.Rejected{Index: i, Reason: reason})
@@ -131,7 +150,17 @@ func (s *Server) serveDevice(w http.ResponseWriter, r *http.Request) {
 	if !s.writeFrame(ctx, ws, w2) {
 		return
 	}
+	hcancel()
 	s.event("device connected", "device", shortID(id))
+	for _, rf := range s.hub.renewals(c) {
+		c.notify(rf)
+	}
+	for _, b := range restored {
+		go s.noticeRestored(b)
+	}
+	if f.Auth.Method == relayproto.AuthAccount {
+		go s.watchAccount(ctx, c, f.Auth.Token)
+	}
 
 	go s.writer(ctx, c)
 	for {
@@ -145,6 +174,47 @@ func (s *Server) serveDevice(w http.ResponseWriter, r *http.Request) {
 		}
 		if !s.handleFrame(ctx, c, f) {
 			_ = ws.Close(websocket.StatusPolicyViolation, "unexpected frame")
+			return
+		}
+	}
+}
+
+// noticeRestored tells a person that a device took up their messenger account
+// again after the relay lost its memory. It is best effort.
+func (s *Server) noticeRestored(b bindingData) {
+	if !s.allow("restore-notice", b.key(), rate.Every(10*time.Minute), 1) || !s.allow("restore-notice-all", "*", 20, 50) {
+		return
+	}
+	if err := s.sendTo(context.Background(), &b, textRestored); err != nil {
+		s.event("restore notice failed", "kind", b.Kind, "reason", classify(err))
+	}
+}
+
+// watchAccount asks the account service again, now and then, whether the
+// token a device signed in with still belongs to the same account, and
+// closes the connection when it does not, or when the service has not
+// answered for longer than the grace period.
+func (s *Server) watchAccount(ctx context.Context, c *devConn, token string) {
+	t := time.NewTicker(s.cfg.Limits.AccountRecheck)
+	defer t.Stop()
+	lastOK := s.now()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+		}
+		id, err := s.acct.verify(ctx, token)
+		switch {
+		case err == nil && "acct:"+id == c.device:
+			lastOK = s.now()
+		case err == nil || errors.Is(err, errUnauthorized):
+			s.event("device closed", "reason", "account no longer valid")
+			c.cancel()
+			return
+		case s.now().Sub(lastOK) > s.cfg.Limits.AccountGrace:
+			s.event("device closed", "reason", "account service unreachable")
+			c.cancel()
 			return
 		}
 	}
@@ -179,17 +249,18 @@ func (s *Server) writeFrame(ctx context.Context, ws *websocket.Conn, f *relaypro
 }
 
 // fail answers a refused connection with a code alone and closes it.
-func (s *Server) fail(ctx context.Context, ws *websocket.Conn, ip, code, _ string) {
+func (s *Server) fail(ctx context.Context, ws *websocket.Conn, code string) {
 	s.writeFrame(ctx, ws, &relayproto.Frame{Type: relayproto.TypeError, Code: code})
 	_ = ws.Close(websocket.StatusPolicyViolation, code)
 	s.event("device refused", "code", code)
-	_ = ip
 }
 
 // writer is the connection's one writer: queued frames and pings.
 func (s *Server) writer(ctx context.Context, c *devConn) {
 	t := time.NewTicker(s.cfg.Limits.PingInterval)
 	defer t.Stop()
+	rn := time.NewTicker(s.renewEvery)
+	defer rn.Stop()
 	defer c.cancel()
 	for {
 		select {
@@ -201,6 +272,10 @@ func (s *Server) writer(ctx context.Context, c *devConn) {
 			cancel()
 			if err != nil {
 				return
+			}
+		case <-rn.C:
+			for _, rf := range s.hub.renewals(c) {
+				c.notify(rf)
 			}
 		case <-t.C:
 			pctx, cancel := context.WithTimeout(ctx, s.cfg.Limits.PingInterval)
@@ -218,11 +293,20 @@ func (s *Server) writer(ctx context.Context, c *devConn) {
 func (s *Server) handleFrame(ctx context.Context, c *devConn, f *relayproto.Frame) bool {
 	switch f.Type {
 	case relayproto.TypePairOffer:
-		o, code := s.hub.offerFromFrame(c, f)
-		if code == "" {
-			code = s.hub.addOffer(c, o)
+		if !s.allow("offer", c.device, rate.Every(10*time.Second), 6) {
+			c.notify(&relayproto.Frame{Type: relayproto.TypeError, Ref: f.ID, Code: relayproto.CodeRate, RetryAfterSeconds: 10})
+			break
 		}
-		s.answer(c, f, code)
+		o, code := s.hub.offerFromFrame(c, f)
+		pair := ""
+		if code == "" {
+			pair, code = s.hub.addOffer(c, o)
+		}
+		if code != "" {
+			s.answer(c, f, code)
+			break
+		}
+		c.notify(&relayproto.Frame{Type: relayproto.TypeAck, Ref: f.ID, PairCode: relayproto.FormatCode(pair), ExpiresUnix: o.expires.Unix()})
 	case relayproto.TypePairCancel:
 		s.hub.cancelOffer(c, f.ID)
 		s.answer(c, f, "")
@@ -290,7 +374,7 @@ func (s *Server) handleSend(ctx context.Context, c *devConn, f *relayproto.Frame
 // authMethods lists the sign-in methods this relay takes.
 func (s *Server) authMethods() []string {
 	var m []string
-	if len(s.devKeys) > 0 {
+	if s.hasDevices() {
 		m = append(m, relayproto.AuthKey)
 	}
 	if s.acct != nil {
@@ -301,23 +385,23 @@ func (s *Server) authMethods() []string {
 
 var errUnauthorized = errors.New("unauthorized")
 
-// authenticate checks the device's proof and returns its identity.
-func (s *Server) authenticate(ctx context.Context, f *relayproto.Frame, nonce string) (string, error) {
-	if f.Auth == nil || f.ClientNonce == "" || len(f.ClientNonce) > 128 {
+// authenticate checks the device's credential and returns its identity.
+func (s *Server) authenticate(ctx context.Context, a *relayproto.Auth, nonce, clientNonce, audience string) (string, error) {
+	if a == nil {
 		return "", errUnauthorized
 	}
-	switch f.Auth.Method {
+	switch a.Method {
 	case relayproto.AuthKey:
-		pub, ok := s.devKeys[f.Auth.KeyID]
-		if !ok || !relayproto.VerifyHello(pub, f.Auth.Signature, nonce, f.ClientNonce, f.Audience) {
+		pub, ok := s.deviceKey(a.KeyID)
+		if !ok || !relayproto.VerifyHello(pub, a.Signature, nonce, clientNonce, audience) {
 			return "", errUnauthorized
 		}
-		return "key:" + f.Auth.KeyID, nil
+		return "key:" + a.KeyID, nil
 	case relayproto.AuthAccount:
-		if s.acct == nil || f.Auth.Token == "" {
+		if s.acct == nil || a.Token == "" {
 			return "", errUnauthorized
 		}
-		id, err := s.acct.check(ctx, f.Auth.Token)
+		id, err := s.acct.check(ctx, a.Token)
 		if err != nil {
 			return "", errUnauthorized
 		}
@@ -349,3 +433,9 @@ type classedError struct{ class string }
 func (e *classedError) Error() string { return e.class }
 
 func failed(class string) error { return &classedError{class: class} }
+
+func (s *Server) hasDevices() bool {
+	s.devMu.RLock()
+	defer s.devMu.RUnlock()
+	return len(s.devKeys) > 0
+}
