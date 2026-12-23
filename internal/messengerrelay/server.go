@@ -43,6 +43,13 @@ type Server struct {
 	chat     *chatApp
 	sms      *smsApp
 
+	// started is when this process began: a token last renewed before it is
+	// older than any pairing made since.
+	started time.Time
+	// noticeDelays are the waits before each try to tell a person that a
+	// device took their binding up again.
+	noticeDelays []time.Duration
+
 	// renewEvery is how often a connected device's tokens are renewed.
 	renewEvery time.Duration
 }
@@ -86,6 +93,12 @@ func (s *Server) ReloadDevices(devices []Device) error {
 	return nil
 }
 
+// deviceKeyIs reports whether id is still a paired device with exactly this key.
+func (s *Server) deviceKeyIs(id string, pub ed25519.PublicKey) bool {
+	cur, ok := s.deviceKey(id)
+	return ok && cur.Equal(pub)
+}
+
 // deviceKey is the public key of a paired device.
 func (s *Server) deviceKey(id string) (ed25519.PublicKey, bool) {
 	s.devMu.RLock()
@@ -126,6 +139,8 @@ func New(cfg *Config, log *slog.Logger) (*Server, error) {
 		s.devKeys[d.ID] = pub
 	}
 	s.renewEvery = cfg.Limits.BindingTTL / 4
+	s.started = s.now()
+	s.noticeDelays = []time.Duration{2 * time.Second, 10 * time.Second, time.Minute, 5 * time.Minute, 15 * time.Minute}
 
 	tlsCfg, err := vendorTLS(cfg.VendorCAFile)
 	if err != nil {

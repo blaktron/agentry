@@ -2,8 +2,10 @@ package messengerrelay
 
 import (
 	"context"
+	"crypto/ed25519"
 	"crypto/rand"
 	"crypto/sha256"
+	"encoding/base64"
 	"errors"
 	"net/http"
 	"strings"
@@ -18,6 +20,9 @@ import (
 // devConn is one authenticated device connection.
 type devConn struct {
 	device   string // the device identity: "key:<id>" or "acct:<id>"
+	keyID    string // the key's name for a key device
+	pub      ed25519.PublicKey
+	fp       string // the key's fingerprint, sealed into its binding tokens
 	ws       *websocket.Conn
 	out      chan []byte
 	cancel   context.CancelFunc
@@ -86,7 +91,7 @@ func (s *Server) serveDevice(w http.ResponseWriter, r *http.Request) {
 	hctx, hcancel := context.WithTimeout(ctx, s.cfg.Limits.HelloTimeout)
 	defer hcancel()
 	f, err := readFrame(hctx, ws)
-	if err != nil || f.Type != relayproto.TypeHello || f.Auth != nil || len(f.Bindings) > 0 || f.ClientNonce == "" || len(f.ClientNonce) > 128 {
+	if err != nil || f.Type != relayproto.TypeHello || f.Auth != nil || len(f.Bindings) > 0 || !validClientNonce(f.ClientNonce) {
 		s.fail(ctx, ws, relayproto.CodeBadFrame)
 		return
 	}
@@ -107,12 +112,15 @@ func (s *Server) serveDevice(w http.ResponseWriter, r *http.Request) {
 		s.fail(ctx, ws, relayproto.CodeBadFrame)
 		return
 	}
-	id, err := s.authenticate(hctx, f.Auth, nonceB, clientNonce, audience)
+	id, pub, err := s.authenticate(hctx, f.Auth, nonceB, clientNonce, audience)
 	if err != nil {
 		s.fail(ctx, ws, relayproto.CodeUnauthorized)
 		return
 	}
 	c.device = id
+	if pub != nil {
+		c.keyID, c.pub, c.fp = f.Auth.KeyID, pub, keyFingerprint(pub)
+	}
 	if !s.hub.register(c, sl) {
 		s.fail(ctx, ws, relayproto.CodeTooMany)
 		return
@@ -128,7 +136,7 @@ func (s *Server) serveDevice(w http.ResponseWriter, r *http.Request) {
 		switch {
 		case err != nil:
 			reason = "invalid"
-		case b.Device != id:
+		case b.Device != id || b.KeyFP != c.fp:
 			reason = "not this device's"
 		case !s.kindEnabled(b.Kind):
 			reason = "kind not served"
@@ -156,7 +164,7 @@ func (s *Server) serveDevice(w http.ResponseWriter, r *http.Request) {
 		c.notify(rf)
 	}
 	for _, b := range restored {
-		go s.noticeRestored(b)
+		go s.noticeRestored(c, b)
 	}
 	if f.Auth.Method == relayproto.AuthAccount {
 		go s.watchAccount(ctx, c, f.Auth.Token)
@@ -179,15 +187,39 @@ func (s *Server) serveDevice(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// noticeRestored tells a person that a device took up their messenger account
-// again after the relay lost its memory. It is best effort.
-func (s *Server) noticeRestored(b bindingData) {
-	if !s.allow("restore-notice", b.key(), rate.Every(10*time.Minute), 1) || !s.allow("restore-notice-all", "*", 20, 50) {
+// noticeRestored tells a person that a device took up their messenger
+// account again after the relay lost its memory. It goes after what sending
+// needs exists (a device's own SMS account is registered after it signs in)
+// and is tried again, a few times over about twenty minutes, when the
+// messenger or the limiter does not take it; it stops when the binding is no
+// longer the connection's. A notice that cannot be delivered does not refuse
+// the restore: the restore is authenticated by the device and the sealed
+// token, the notice is for the person to notice a device they do not know,
+// and refusing would make every device pair again whenever a messenger is
+// down at a restart. An undeliverable notice is logged.
+func (s *Server) noticeRestored(c *devConn, b bindingData) {
+	if !s.allow("restore-notice", b.key(), rate.Every(10*time.Minute), 1) {
 		return
 	}
-	if err := s.sendTo(context.Background(), &b, textRestored); err != nil {
-		s.event("restore notice failed", "kind", b.Kind, "reason", classify(err))
+	var last error
+	for _, wait := range s.noticeDelays {
+		select {
+		case <-time.After(wait):
+		case <-c.closed:
+			return
+		}
+		if s.hub.binding(c, b.ID) == nil {
+			return
+		}
+		if !s.allow("restore-notice-all", "*", 20, 50) {
+			last = failed("limiter")
+			continue
+		}
+		if last = s.sendTo(context.Background(), &b, textRestored); last == nil {
+			return
+		}
 	}
+	s.event("restore notice not delivered", "kind", b.Kind, "reason", classify(last))
 }
 
 // watchAccount asks the account service again, now and then, whether the
@@ -386,28 +418,28 @@ func (s *Server) authMethods() []string {
 var errUnauthorized = errors.New("unauthorized")
 
 // authenticate checks the device's credential and returns its identity.
-func (s *Server) authenticate(ctx context.Context, a *relayproto.Auth, nonce, clientNonce, audience string) (string, error) {
+func (s *Server) authenticate(ctx context.Context, a *relayproto.Auth, nonce, clientNonce, audience string) (string, ed25519.PublicKey, error) {
 	if a == nil {
-		return "", errUnauthorized
+		return "", nil, errUnauthorized
 	}
 	switch a.Method {
 	case relayproto.AuthKey:
 		pub, ok := s.deviceKey(a.KeyID)
 		if !ok || !relayproto.VerifyHello(pub, a.Signature, nonce, clientNonce, audience) {
-			return "", errUnauthorized
+			return "", nil, errUnauthorized
 		}
-		return "key:" + a.KeyID, nil
+		return "key:" + a.KeyID, pub, nil
 	case relayproto.AuthAccount:
 		if s.acct == nil || a.Token == "" {
-			return "", errUnauthorized
+			return "", nil, errUnauthorized
 		}
 		id, err := s.acct.check(ctx, a.Token)
 		if err != nil {
-			return "", errUnauthorized
+			return "", nil, errUnauthorized
 		}
-		return "acct:" + id, nil
+		return "acct:" + id, nil, nil
 	}
-	return "", errUnauthorized
+	return "", nil, errUnauthorized
 }
 
 // shortID is a stable short form of a device identity for log lines: the
@@ -438,4 +470,11 @@ func (s *Server) hasDevices() bool {
 	s.devMu.RLock()
 	defer s.devMu.RUnlock()
 	return len(s.devKeys) > 0
+}
+
+// validClientNonce reports whether n is a device's nonce as the protocol
+// writes one: base64 of at least 16 bytes, at most 96.
+func validClientNonce(n string) bool {
+	b, err := base64.StdEncoding.DecodeString(n)
+	return err == nil && len(b) >= 16 && len(b) <= 96
 }

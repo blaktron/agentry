@@ -41,14 +41,25 @@
 // # Authentication
 //
 // The relay proves itself first. After the device's `hello` (its own fresh
-// nonce and the address it dialled) the relay sends `proof`, a signature by
-// its Ed25519 identity key over ProofMessage, and the device checks it
-// against the relay key it already holds. A device that is not given the
-// expected key by a source it trusts (its pairing document, or the service
-// it signed in to over TLS), or whose check fails, closes the connection
-// and sends nothing: no key signature and no account token ever reaches a
-// peer that has not proved it is the relay the device was set up for,
-// whatever certificate answers. Only then does the device send `auth`.
+// nonce, EncodeNonce of at least 16 random bytes, and the address it dialled)
+// the relay sends `proof`, a signature by its Ed25519 identity key over
+// ProofMessage, and the device checks it against the relay key it already
+// holds. A device that is not given the expected key by a source it trusts
+// (its pairing document, or the service it signed in to over TLS), or whose
+// check fails, closes the connection and sends nothing. Only then does the
+// device send `auth`.
+//
+// The proof stops a peer that is not the relay: a server that merely answers
+// at the relay's address, or at another address, cannot produce it. It does
+// not stop a party that can already terminate TLS for the relay's own name
+// and forwards the connection to the real relay, because the signed bytes
+// name the address and the nonces, not the TLS session (a relay behind a
+// TLS-terminating proxy has no session value to bind). Such a party sees
+// every frame; with the key method it can read the messages and drop or
+// delay frames, and it can act as the device on that one connection with the
+// signature the device made for it, but it cannot make a signature for
+// another connection and never sees the device's private key; with the
+// account method it also sees the account token the device sends.
 //
 // A self-hosted relay knows each device by an Ed25519 public key set in its
 // configuration; the device proves it holds the private key by signing
