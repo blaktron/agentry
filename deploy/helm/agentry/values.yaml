@@ -391,3 +391,52 @@ ingress:
   tls: []
   # - secretName: agentry-tls
   #   hosts: [agentry.example, git.agentry.example]
+
+# --- Messenger relay (off by default) ------------------------------------------
+#
+# The messenger relay receives the calls Microsoft Teams, Google Chat and
+# Twilio make to a public address and passes each message to the paired
+# person's device over the connection the device opened (docs/messenger-relay.md).
+# It is a program of its own, not a role of agentryd, and it holds nothing:
+# its bindings and pairing offers live in memory, so it runs as ONE replica
+# (a second replica would not see the devices connected to the first).
+#
+# The relay's secrets are files under /run/secrets, from the Secret named by
+# existingSecret; each key of that Secret becomes a file of that name:
+# relay-identity, relay-binding-k1, and the ones the config below names.
+messengerRelay:
+  enabled: false
+  image:
+    repository: ghcr.io/blaktron/agentry/messenger-relay
+    tag: "" # defaults to .Chart.AppVersion
+    pullPolicy: IfNotPresent
+  port: 8080
+  existingSecret: ""
+  # The relay's configuration file (deploy/messenger-relay/relay.example.yaml
+  # lists every key), rendered as relay.yaml. publicURL is required.
+  config:
+    publicURL: ""
+    trustedProxies: 1
+    identityKeyFile: /run/secrets/relay-identity
+    bindingKeys:
+      - id: k1
+        file: /run/secrets/relay-binding-k1
+    devices: []
+    # accounts:
+    #   url: https://registry.example.com/api/v1
+    # teams: {appID: ..., appPasswordFile: /run/secrets/teams-app-password}
+    # googleChat: {audienceType: url, audience: ..., serviceAccountFile: /run/secrets/chat-service-account.json}
+    # sms: {accounts: [{accountSID: ..., authTokenFile: /run/secrets/twilio-auth-token, number: "+1..."}]}
+  ingress:
+    enabled: false
+    className: ""
+    host: ""
+    annotations: {}
+    tls: []
+  podAnnotations: {}
+  resources:
+    requests: { cpu: 50m, memory: 64Mi }
+    limits: { cpu: 500m, memory: 256Mi }
+  nodeSelector: {}
+  tolerations: []
+  affinity: {}

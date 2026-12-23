@@ -204,5 +204,24 @@ check "and for no other role" "$(count "$pdb" 'kind: PodDisruptionBudget')" 1
 check "it selects that role's pods alone" "$(count "$pdb" 'app.kubernetes.io/component: api')" 2
 check "it allows one eviction at a time" "$(count "$pdb" 'maxUnavailable: 1')" 1
 
+# The messenger relay: nothing renders unless it is switched on, and then it
+# is one replica, replaced rather than rolled, with its secrets read-only and
+# no service-account token; a missing public address or Secret refuses.
+check "the relay renders nothing by default" "$(helm template acc "$HELM_DIR" "${PROD[@]}" | grep -c 'messenger-relay' || true)" 0
+RELAY=(--set messengerRelay.enabled=true --set messengerRelay.config.publicURL=https://relay.example.com --set messengerRelay.existingSecret=relay-secrets)
+render relay messenger-relay.yaml "${RELAY[@]}"
+check "the relay runs one replica" "$(count "$relay" 'replicas: 1')" 1
+check "the relay is replaced, not rolled" "$(count "$relay" 'type: Recreate')" 1
+check "the relay takes no service-account token" "$(count "$relay" 'automountServiceAccountToken: false')" 1
+check "the relay's secrets mount read-only" "$(printf '%s\n' "$relay" | grep -A1 'mountPath: /run/secrets' | grep -c 'readOnly: true' || true)" 1
+check "the relay's configuration carries its public address" "$(count "$relay" 'publicURL: https://relay.example.com')" 1
+check "the relay serves no ingress unless asked" "$(count "$relay" 'kind: Ingress')" 0
+render relay_ing messenger-relay.yaml "${RELAY[@]}" --set messengerRelay.ingress.enabled=true --set messengerRelay.ingress.host=relay.example.com
+check "the relay's ingress renders when asked" "$(count "$relay_ing" 'kind: Ingress')" 1
+for bad in "messengerRelay.enabled=true --set messengerRelay.existingSecret=x" "messengerRelay.enabled=true --set messengerRelay.config.publicURL=https://r.example"; do
+  # shellcheck disable=SC2086
+  if helm template acc "$HELM_DIR" "${PROD[@]}" --set $bad >/dev/null 2>&1; then echo "FAIL the relay rendered without: $bad"; fail=1; else echo "ok   the relay refuses an incomplete setup"; fi
+done
+
 if [ "$fail" -ne 0 ]; then echo "== helm acceptance FAILED =="; exit 1; fi
 echo "== helm acceptance PASSED =="
