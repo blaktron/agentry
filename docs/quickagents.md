@@ -738,7 +738,7 @@ inputs:
 The default is only a default: the agent can still ask for any view an
 input has, so declaring `text` never hides an original. (Some inputs have
 one view: a file decoded out of a document inside an archive has only its
-text, and a file the malware check found, a refused file and `.git`
+text, a file the malware check flagged has only its original, and `.git`
 internals have neither.) The kinds are for
 the run setup, which asks for them, and for the Drafter, which fills the
 block when it writes a QuickAgent. Neither grants anything: attaching a
@@ -1481,8 +1481,8 @@ hosted run. They are copied into a per-run folder mounted **read-only** at
 run, so it needs no manifest capability. Job output and receipts stay on
 the separate `/out` volume.
 
-Before the agent starts, the runner checks every file for malware and
-turns it into text where it can, in a container with no network
+Before the agent starts, the runner turns every file into text where it can,
+in a container with no network
 ([running with files](runner.md#running-with-files)). So a QuickAgent that
 takes files can count on these:
 
@@ -1495,12 +1495,16 @@ takes files can count on these:
   streams are unpacked, and each file inside is read by its path,
   `bundle.zip/folder/file.docx`, up to three archives deep, 2,000 files
   and 512 MiB unpacked.
-- **Every file is checked**: by ClamAV, and the risky types (executables,
-  scripts, macro and legacy Office, RTF, PDF and a few more) by their
-  SHA-256 on Hybrid Analysis, never by upload. A file either check
-  refuses stops the run before the agent starts (exit 11), naming it; on
-  Agentry that costs nothing. On Agentry, AI Review also reads every
-  input's text, and one it flags refuses the run for one credit.
+- **Files are checked for malware, and what a finding does depends on your
+  manifest.** A run in Agentry checks every upload. A run on a person's
+  computer checks what they have turned on, and always the executables when
+  the QuickAgent declares commands. A flagged file refuses the run before the
+  agent starts (exit 11) when the manifest declares `exec`. When it declares
+  none, the agent is given the file unopened: `list_inputs` says what flagged
+  it, and it can be read only as uploaded
+  ([the malware check](runner.md#the-malware-check)). On Agentry, AI Review
+  also reads every input's text, and one it flags refuses the run for one
+  credit.
 - **The agent never needs `exec` to read them**: `list_inputs`,
   `read_input` and `search_inputs` serve each file's text and its
   original, and the [`inputs`](#inputs-what-files-it-takes-and-how-it-reads-them)

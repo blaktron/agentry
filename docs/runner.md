@@ -169,7 +169,7 @@ One QuickAgent, one job, one container tree, then gone.
 | `--mode autonomous\|interactive` | the run mode (default: the release's only mode; asked on a terminal when it declares autonomous and interactive, autonomous otherwise) |
 | `--input FILE` | task text (else piped stdin, else an empty task) |
 | `--intake id=value` | answer an intake question non-interactively (repeatable; unanswered questions are asked on a terminal, and a `secret` answer is never recorded) |
-| `--file PATH` | provide a file or directory to the run, read-only under `/inputs` (repeatable; basename-rooted; duplicate basenames refused); it is checked for malware and turned into text before the agent starts ([running with files](#running-with-files)) |
+| `--file PATH` | provide a file or directory to the run, read-only under `/inputs` (repeatable; basename-rooted; duplicate basenames refused); it is turned into text before the agent starts, and checked for malware where [the malware check](#the-malware-check) covers it ([running with files](#running-with-files)) |
 | `--knowledge DIR` | attach a knowledge pack read-only at `/knowledge/<name>`, searched with the knowledge tools (repeatable; [below](#knowledge-packs)) |
 | `--voice` / `--no-voice` | attach the [Writing Voice](#a-writing-voice) kept on this computer to this run, or leave it off; with neither, the voice's own flag decides (`agentry voice attach on\|off`) |
 | `--report-theme NAME` | the built-in theme of the [report design](#the-report-design) this run's PDFs take, for this run alone: `plain`, `classic`, `modern`, `editorial`, `technical`, `boardroom`, `studio`, `field`, `civic` or `lumen`; any other name refuses the run (exit 2). Without it or `--report-design`, the design is chosen in [this order](#the-report-design) |
@@ -1464,14 +1464,15 @@ segment's teardown nor the sweep of a dead run removes them.
 
 **The checks.** For Agentry Helper, the Assistant and every published agent, before each turn the
 runner copies what is new or changed in the share (at most 2,000 files and
-512 MiB a check), runs the decode step's ClamAV check over the copies
-([ClamAV, on every file](#clamav-on-every-file)) and records a verdict per
-file; each is a line of `receipts/share-checks.ndjson`. `fs_read` reads a file
+512 MiB a check), runs the decode step's ClamAV check over the copies when
+`malwareCheck` is on ([the malware check](#the-malware-check)), and records a
+verdict per file; each is a line of `receipts/share-checks.ndjson`. `fs_read` reads a file
 whole (at most 64 MiB) only if its bytes have a verdict that is not a finding,
 or the agent wrote it; `grep` leaves out files whose size and time are not
 those of a checked file. A file ClamAV finds is refused, naming the signature;
 one it cannot check (no signatures, past the limits) is read unchecked and the
-chat says so. A file added mid-turn waits for the next turn. **The Coding agent's
+chat says so. With `malwareCheck` off every file is read unchecked, and the
+chat does not say so. A file added mid-turn waits for the next turn. **The Coding agent's
 share is read as it is, with no check.**
 
 **Refused share folders.** A path that is not clean and absolute, is reached
@@ -2591,7 +2592,8 @@ its digest, so a run record says which file a run obeyed.
 | `desktop.allowCustomServers` | lets a run use an application whose set-up in Agentry Desktop is the person's own: one they added, or a library preset they changed (unset: allowed, since CLI 0.7.35); `false` binds only the library's presets as they are, and refuses any other before the run starts (`desktop-not-granted`) unless Unsafe Mode is on, which the receipt then says |
 | `hosts.allow` / `hosts.deny` | IPv4 networks in CIDR form that narrow the addresses a target host may be at: with `allow` set an address must be in one, and one in `deny` is refused either way ([below](#the-hosts-lists-hosts)) |
 | `images.clamavSignatures` | the ClamAV signature bundle, `<registry>/<repository>:<tag>` (default `ghcr.io/blaktron/agentry-clamav-db:latest`); a mirror must carry the publishing workflow's signature |
-| `hybridAnalysis.apiKeyEnv` / `hybridAnalysis.apiKeySource` | your Hybrid Analysis key for the hash lookup: the variable that holds it (default `HYBRID_API_KEY`), which wins when it is set; with `apiKeySource: keyring`, the keychain entry `provider:hybrid-analysis` when it is not; with no key nothing is looked up |
+| `malwareCheck` | (CLI v0.6.141 or later) `true` checks every file of this computer's runs for malware, as a run in Agentry does; unset or `false`, a run checks only the executables among its files, and only for a QuickAgent that declares commands ([the malware check](#the-malware-check)). Left unset, an organization's managed settings may turn it on |
+| `hybridAnalysis.apiKeyEnv` / `hybridAnalysis.apiKeySource` | your Hybrid Analysis key for the hash lookup of the files the malware check covers: the variable that holds it (default `HYBRID_API_KEY`), which wins when it is set; with `apiKeySource: keyring`, the keychain entry `provider:hybrid-analysis` when it is not; with no key nothing is looked up |
 | `docker.runtime` | the daemon-registered OCI runtime a run's containers are created with: the agent, the session store's one-shot, the MCP server installer, the gateway's health probe, and through the run's docker filter the tools server and the declared MCP servers; the llm-proxy, the install proxy and the relays too with `docker.resolvers` (unset: the daemon's default) — below |
 | `docker.gatewayRuntime` | the daemon-registered runtime the gateway alone is created with: a second registration of gVisor with `--host-uds=open` (unset: the daemon's default; needs `docker.runtime`) — below |
 | `docker.resolvers` | at most three IPv4 name servers of the host's that the built-in Drafter's web tools, and under `docker.runtime` the llm-proxy, the MCP server install proxy and the relays, resolve through (unset: docker's DNS) — below |
@@ -3037,10 +3039,12 @@ literal, or in a plain `for` list, is read.
 A run's files are the ones you give it: `--file PATH` (files or folders,
 repeatable), the answer to an intake question of `type: file`, a file you
 add to a session (`/add PATH`, or a driver's `add`), and on Agentry the
-inputs uploaded with a hosted run. They are copied read-only to `/inputs`.
+inputs uploaded with a hosted run. They are copied read-only to `/inputs`,
+with no execute bit (CLI v0.6.141 or later), so none can be run as it is.
 Before the agent starts, the runner opens every one of them in a container
-of its own, checks each for malware and turns what it can into text, and
-the agent then reads them through three tools. A run with no files does
+of its own, checks for malware what
+[the malware check](#the-malware-check) covers, and turns what it can into
+text. The agent then reads them through three tools. A run with no files does
 none of this and pulls nothing.
 
 ### Before the agent starts
@@ -3052,7 +3056,7 @@ none of this and pulls nothing.
    that installs nothing (`agentry-decode:<hash>`); nothing is installed
    from a package mirror during a run.
    `agentry files ensure` pulls it ahead of time and refreshes the ClamAV
-   signatures (below); a sandbox host runs it at each update.
+   signatures ([below](#clamav)); a sandbox host runs it at each update.
    A pull that fails refuses the run with exit 13, the
    reason `inputs-not-decoded` and the detail `image`.
 2. **One container reads them all.** It has no network, every capability
@@ -3061,8 +3065,8 @@ none of this and pulls nothing.
    and another for unpacked archives, for at most 30 minutes and 2,000
    files. In it each file is identified by its content, not its name, so a
    renamed `.docx` is still read as a document. Each archive is unpacked,
-   every file is checked by ClamAV, and only what ClamAV did not find is
-   turned into text.
+   the files the malware check covers are checked by ClamAV, and a file it
+   finds something in is never turned into text.
 3. **The runner checks what came out.** It reads the container's output
    only as regular files within their caps, each text it made at most
    10 MiB, and only for the files it staged. It hashes each staged file
@@ -3070,8 +3074,9 @@ none of this and pulls nothing.
    never reach the model: a file that could not be read is given one of
    the runner's fixed reasons ("pdftotext could not read it", "not text,
    and no decoder reads this kind of file", …).
-4. **The risky files are looked up on Hybrid Analysis** by their SHA-256,
-   from the CLI process, never from a container ([below](#hybrid-analysis-by-hash)).
+4. **The risky files among those checked are looked up on Hybrid Analysis**
+   by their SHA-256, from the CLI process, never from a container
+   ([below](#hybrid-analysis-by-hash)).
 5. **On Agentry, AI Review reads the inputs' text**
    ([below](#ai-review-of-a-hosted-runs-inputs)).
 
@@ -3097,7 +3102,7 @@ uploaded them. A file nothing reads (an executable, a
 database, an image `tesseract` could not read) is listed as not read, with
 the reason,
 and the agent can still read its original. Files inside a repository's
-`.git` folder are listed, checked by ClamAV and never read as text: a
+`.git` folder are listed and never read as text: a
 QuickAgent that wants a repository's history declares `git` in `exec`.
 
 ### Archives
@@ -3116,13 +3121,13 @@ by its path inside the archive: `bundle.zip/notes/memo.docx`.
 - Links, devices and FIFOs inside an archive are never unpacked, nor is a
   path the archive names twice.
 - An encrypted archive or member is listed as not read: nothing could
-  check it.
+  open it.
 
 ### How the agent reads them
 
 | Tool | Answers |
 |---|---|
-| `list_inputs` | one file a line: its path, type, size, whether it was read (`read`, `unread: <reason>`, `unpacked` or `unpacked in part: <reason>` for an archive), the size of its text, and the views it can be read in, the default first; a long listing stops at [one tool result](#one-tool-result-at-a-time-pages) and says the entry `offset` to read on from |
+| `list_inputs` | one file a line: its path, type, size, whether it was read (`read`, `unread: <reason>`, which for a file the malware check flagged says what flagged it, `unpacked` or `unpacked in part: <reason>` for an archive), the size of its text, and the views it can be read in, the default first; a long listing stops at [one tool result](#one-tool-result-at-a-time-pages) and says the entry `offset` to read on from |
 | `read_input` | one file in one view, a page at a time (`offset`, `maxBytes`), each page within [one tool result](#one-tool-result-at-a-time-pages) and saying where the next begins; for a file with no view, the reason. |
 | `search_inputs` | the lines that hold a word or phrase, regardless of case, as `path:line: excerpt` (20 by default, 100 at most, fewer when they would pass one tool result, with a count of those left out) |
 | `grep`, `glob` (path `/inputs`) | the inputs searched by regular expression, or listed by a path pattern; a search reads each input in the view `read_input` gives it ([searching files](#searching-files-grep-and-glob)) |
@@ -3134,36 +3139,70 @@ its size and detected type. A document's default is its text, and
 everything else's is the original. A release can choose the default
 ([`inputs`](quickagents.md#inputs-what-files-it-takes-and-how-it-reads-them)),
 and the agent can ask for the other view where the file has one. A file decoded out of a
-document inside an archive has only its text, and a file the malware check
-refused, or a `.git` internal, has neither. No QuickAgent needs `exec` to
-read its inputs.
+document inside an archive has only its text. A file the malware check
+flagged has only its original, or neither view when it was inside an archive,
+and a `.git` internal has neither. No QuickAgent needs `exec` to read its
+inputs.
 
 The files reach the agent unchanged, keys and passwords included: an input
 is never masked, and the gateway's secret block does not refuse it, so a
 QuickAgent whose job is to find credentials sees them.
-Only the malware checks and, on Agentry, AI Review refuse a file, before
+Only the malware check and, on Agentry, AI Review refuse a file, before
 the agent starts. Its report must not
 repeat them ([what a run enforces](#what-a-run-enforces)).
 
-### The malware checks
+### The malware check
 
-#### ClamAV, on every file
+The rules here are CLI v0.6.141's or later. An earlier CLI checks every file
+on every run, and refuses the run on any finding.
 
-Every file and every file in an archive is checked by ClamAV's `clamscan`
-in the same container, before its text is extracted, locally and on
-Agentry. The one exception is a repository given as an
-[input source](#input-sources-a-repository-or-a-file-at-a-web-address),
-where only the executable and binary risky files are checked; a file at a
-web address is checked as an upload is. Its arguments are fixed, potentially unwanted
-applications are not flagged, and a file past 256 MiB, or an archive's
-contents past that, is not checked and the receipt says so.
+**Which files are checked** depends on where the run is and on whether the
+QuickAgent declares commands (`exec`), since commands are what could start a
+file:
 
-- **A finding refuses the run** before the agent starts, with exit 11, the
-  reason `input-refused` and the detail `malware`, naming the files and
-  what was found (the first five, then how many more): "the run was refused before the agent started: ClamAV
-  found malware in eicar.com (Eicar-Test-Signature)". On Agentry it costs
-  nothing. In a session, a file you add that ClamAV finds is refused alone:
-  the agent is not told of it, and the session goes on.
+| The run | What is checked |
+|---|---|
+| In Agentry | every upload, and an [input source](#input-sources-a-repository-or-a-file-at-a-web-address)'s executables and binary risky files |
+| On your computer, with the check turned on | the same |
+| On your computer, with the check off, for a QuickAgent that declares commands | the executables among its files, and every archive whole |
+| On your computer, with the check off, for a QuickAgent that declares none | nothing: no signatures are fetched and nothing is looked up |
+
+On your own computer the check is off until you turn it on:
+
+```yaml
+# ~/.agentry/runner/policy.yaml
+malwareCheck: true
+```
+
+The desktop app's switch is Settings → Runs → Malware check, and it writes the
+same line. An organization's [managed settings](#managed-settings) can turn
+the check on for its members, and can require it.
+
+**What a finding does.** A finding is a file ClamAV finds a signature in, or
+one whose verdict on Hybrid Analysis is `malicious`.
+
+- **When the QuickAgent declares commands, it refuses the run** before the
+  agent starts, with exit 11, the reason `input-refused` and the detail
+  `malware`, naming the files and what was found (the first five, then how
+  many more): "the run was refused before the agent started: ClamAV found
+  malware in eicar.com (Eicar-Test-Signature)". On Agentry it costs nothing.
+  In a session, a file you add that is flagged is refused alone: the agent is
+  not told of it, and the session goes on.
+- **When it declares none, the run goes on**, since nothing in it could start
+  the file. The agent gets the flagged file unopened. It was never turned into
+  text, it has no execute bit, and it can be read only as uploaded. A flagged
+  file inside an archive stays in the archive. `list_inputs` names the file
+  and what flagged it, and so does [the receipt](#what-the-receipt-says).
+  A QuickAgent that reviews a codebase can so still report on what it was
+  given.
+
+#### ClamAV
+
+ClamAV's `clamscan` checks each file in the same container, before its text is
+extracted. Its arguments are fixed and potentially unwanted
+applications are not flagged. A file past 256 MiB, or an archive's
+contents past that, is not checked, and the receipt says so.
+
 - **The signatures** are a bundle agentry-dockerimages publishes daily,
   `ghcr.io/blaktron/agentry-clamav-db` (`images.clamavSignatures` may
   name a mirror). The CLI keeps a copy under the runner home and refreshes
@@ -3178,8 +3217,8 @@ contents past that, is not checked and the receipt says so.
 
 #### Hybrid Analysis, by hash
 
-The risky files are also looked up on CrowdStrike's Hybrid Analysis by
-their SHA-256 alone. The CLI process asks, after the
+The risky files among those the check covers are also looked up on
+CrowdStrike's Hybrid Analysis by their SHA-256 alone. The CLI process asks, after the
 container has exited and before the agent starts. No file, file name or
 account detail is sent, and nothing is ever submitted: Hybrid Analysis
 receives the hash and the key, and sees the address the request came from.
@@ -3191,10 +3230,9 @@ receives the hash and the key, and sees the address the request came from.
   disk images (`.lnk`, `.iso`, `.img`); legacy and macro Office (`.docm`,
   `.xlsm`, `.pptm` and their templates); RTF; PDF; CHM. Anything else, a `.txt` or a `.docx`, is not
   asked about.
-- **The verdict.** `malicious` refuses the run as a ClamAV finding does,
-  with exit 11 and the detail `malware`, naming the file and its threat
-  score: "Hybrid Analysis's verdict on eicar.com is malicious (threat
-  score 100)". `suspicious` is noted in the receipt with its threat score,
+- **The verdict.** `malicious` is [a finding](#the-malware-check), as one of
+  ClamAV's is, and is named with its threat score: "Hybrid Analysis's
+  verdict on eicar.com is malicious (threat score 100)". `suspicious` is noted in the receipt with its threat score,
   and the run goes on. Any other verdict, or a hash it has never seen, is
   clean.
 - **When it cannot answer**, the run goes on and the receipt says why:
@@ -3247,7 +3285,7 @@ AI Review costs one credit a run however many calls it takes
 | the text the readers make of one file (a document's text, an archive member's, HTML's Markdown) | 10 MiB | 10 MiB |
 | a text file read as uploaded | served whole; `search_inputs` searches its first 10 MiB | the same |
 | unpacked from archives | 512 MiB, three archives deep | the same |
-| checked by ClamAV | 256 MiB a file | the same |
+| checked by ClamAV, of the files [the check covers](#the-malware-check) | 256 MiB a file | the same |
 | reading them all | 30 minutes | the same |
 | read by AI Review | not reviewed | 16 MiB of text a run |
 
@@ -3276,8 +3314,21 @@ as they are, files not read (naming the first five), files ClamAV found
 or could not check, stale signatures, and each Hybrid Analysis outcome:
 clean, noted and refused with the file, verdict and threat score, and not
 checked with the reason. A session that added files has a second clause
-for them. With no signatures it reads "no file was checked for malware:
-…".
+for them.
+
+The malware clause begins in one of these ways, by how much was checked:
+
+| What was checked | The clause begins |
+|---|---|
+| every file | "each file read and each archive unpacked was checked by ClamAV (clamscan, PUA off) before its text was extracted" |
+| the executables only | "only the executables were checked, the malware check being off on this computer for all but the executables of a run that runs commands, and 3 files that are not executable went unchecked; the rest were checked by ClamAV" |
+| nothing, the check being off | "no file was checked for malware: the malware check is off on this computer (the runner policy's malwareCheck), and the QuickAgent runs no commands" |
+
+With the check on and no signatures to check against, it also reads "no file
+was checked for malware:", followed by why there are none. A run that went on
+with a flagged file ends the line with "1 flagged file was handed to the agent
+anyway, since the QuickAgent runs no commands: never decoded, readable only as
+uploaded, with no execute bit:" and the file, with what flagged it.
 
 A hosted run's `inputReview` line says what AI Review read, for example
 "AI Review (the registry's model-input scan, question set
@@ -7340,7 +7391,7 @@ model, the author or the person wrote; at most eight), for some codes a
 | `mcp-install-failed` | the install | the server | `pin-changed`, `store-changed`, `image`, `install-proxy`, `builder`, `runtime-check`, `record` |
 | `mcp-start-failed` | the gateway's start of a declared server | the server | — |
 | `secret-missing` | resolving the secrets | the secrets | — |
-| `input-refused` | staging or checking the inputs ([running with files](#running-with-files)) | the input source's question id, for `source-cap`, `source-fetch` and a source's `not-reviewed`; none otherwise | `malware` (ClamAV found it, or Hybrid Analysis called it malicious), `name-clash`, `unreadable`, `ai-review` (AI Review flagged an input's text; hosted, the run settles AI Review's one credit), `not-reviewed` (AI Review could not read it; nothing is charged), `source-cap` (an input source past its cap), `source-fetch` (an input source could not be fetched) |
+| `input-refused` | staging or checking the inputs ([running with files](#running-with-files)) | the input source's question id, for `source-cap`, `source-fetch` and a source's `not-reviewed`; none otherwise | `malware` ([the malware check](#the-malware-check) flagged a file, and the QuickAgent declares commands), `name-clash`, `unreadable`, `ai-review` (AI Review flagged an input's text; hosted, the run settles AI Review's one credit), `not-reviewed` (AI Review could not read it; nothing is charged), `source-cap` (an input source past its cap), `source-fetch` (an input source could not be fetched) |
 | `inputs-not-decoded` | the decode step | none | `image` (the files image could not be made ready: its pull, or the local layer built on it), `run` (its container failed, or its output was refused) |
 | `agent-blocked` | the agent's `end_blocked` | none | — |
 | `runner-blocked` | the runner's evidence | none | `tools-unrecorded`, `inputs-unread`, `report-unwritten` |
