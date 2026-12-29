@@ -1079,6 +1079,55 @@ func TestCountWaitingCountsJobsThatHaveNotStarted(t *testing.T) {
 	})
 }
 
+// TestUnfinishedFindsAJobByItsArguments: a job is unfinished while it waits,
+// runs or is between attempts, and is found by the fields the caller names,
+// never by another kind's or another job's.
+func TestUnfinishedFindsAJobByItsArguments(t *testing.T) {
+	c, st := newRiverTestClient(t)
+	ctx := context.Background()
+	qname := testQueueName(t, st)
+	kind := "test.unfinished-" + strings.ReplaceAll(uuid.NewString(), "-", "")[:8]
+	type args struct {
+		Version string `json:"version"`
+		Trigger string `json:"trigger,omitempty"`
+	}
+	id, err := c.Enqueue(ctx, kind, qname, args{Version: "one", Trigger: "publish"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ask := func(kind string, a any) bool {
+		t.Helper()
+		found, err := c.Unfinished(ctx, kind, a)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return found
+	}
+	for state, want := range map[string]bool{
+		"available": true, "scheduled": true, "retryable": true, "pending": true, "running": true,
+		"completed": false, "cancelled": false, "discarded": false,
+	} {
+		if _, err := st.Pool().Exec(ctx, `
+			UPDATE river_job SET state = $2::river_job_state,
+			       finalized_at = CASE WHEN $2 IN ('completed', 'cancelled', 'discarded') THEN now() END
+			WHERE metadata->>'id' = $1`, id.String(), state); err != nil {
+			t.Fatalf("set %s: %v", state, err)
+		}
+		if got := ask(kind, args{Version: "one"}); got != want {
+			t.Errorf("a job that is %s: unfinished = %v, want %v", state, got, want)
+		}
+	}
+	if _, err := st.Pool().Exec(ctx, `UPDATE river_job SET state = 'available', finalized_at = NULL WHERE metadata->>'id' = $1`, id.String()); err != nil {
+		t.Fatal(err)
+	}
+	if ask(kind, args{Version: "two"}) || ask(kind, args{Version: "one", Trigger: "rescan"}) || ask(kind+"-other", args{Version: "one"}) {
+		t.Error("a job with other arguments, or of another kind, was taken for the one asked about")
+	}
+	if _, err := c.Unfinished(ctx, kind, make(chan int)); err == nil {
+		t.Error("arguments that do not encode returned no error")
+	}
+}
+
 // syncBuffer is a log sink that River's goroutines and the test can share.
 type syncBuffer struct {
 	mu sync.Mutex
