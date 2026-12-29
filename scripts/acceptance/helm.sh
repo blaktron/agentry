@@ -158,6 +158,9 @@ check "api gets no proxy" "$(count "$api" 'PROXY')" 0
 check "worker NetworkPolicy renders" "$(count "$np" 'kind: NetworkPolicy')" 1
 check "worker NetworkPolicy is egress-typed" "$(count "$np" 'policyTypes: \["Egress"\]')" 1
 check "worker NetworkPolicy allows the listed address" "$(count "$np" 'cidr: "10.40.0.0/20"')" 1
+check "a single port renders no range" "$(count "$np" 'endPort')" 0
+render np_range networkpolicy-worker.yaml --set 'worker.networkPolicy.egress[0].ports[0].port=8443' --set 'worker.networkPolicy.egress[0].ports[0].endPort=8542'
+check "a port range renders its first and last port" "$(printf '%s\n' "$np_range" | grep -A2 'port: 8443' | grep -cE 'endPort: 8542|protocol: TCP' || true)" 2
 check "worker NetworkPolicy allows DNS" "$(count "$np" 'kubernetes.io/metadata.name: kube-system')" 1
 np_off=$(helm template acc "$HELM_DIR" "${BASE[@]}" "${KMS[@]}" | grep -c 'kind: NetworkPolicy' || true)
 check "no NetworkPolicy unless enabled" "$np_off" 0

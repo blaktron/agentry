@@ -353,7 +353,8 @@ worker:
   # (the worker needs no network access of its own). dns lets the pods
   # resolve through kube-system; namespace lets them reach Services in this
   # namespace (an egress proxy); egress is a list of {cidr, ports: [{port,
-  # protocol}]} for the database and anything else reached by address.
+  # endPort, protocol}]} for the database and anything else reached by
+  # address. endPort, when given, makes the entry the range port to endPort.
   networkPolicy:
     enabled: false
     dns: true
@@ -361,6 +362,8 @@ worker:
     egress: []
     # - cidr: 10.40.0.0/20
     #   ports: [{ port: 16751, protocol: TCP }]
+    # - cidr: 192.0.2.0/28
+    #   ports: [{ port: 8443, endPort: 8542 }]
   resources:
     requests: { cpu: 500m, memory: 1Gi }
     limits: { cpu: "1", memory: 2Gi }
