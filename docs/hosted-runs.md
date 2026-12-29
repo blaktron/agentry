@@ -278,7 +278,9 @@ later:
 - **Public scope only where the deployment allows it.** A release whose
   browser may open any public site is refused (`409 browser-public-web`)
   unless `AGENTRY_RUNS_BROWSER_PUBLIC_WEB` is on, which also renders that
-  job's `browser.allowPublicWeb`.
+  job's `browser.allowPublicWeb`. `GET /api/v1/x/runs/status` says which as
+  `browser.publicWeb`, so a client can refuse such a release before it
+  uploads an input.
 - **Its secrets come from the vault**, refused, carried or left out exactly
   as the release's other declared secrets are ([below](#a-runs-secrets)).
   On the host they reach the browser's container alone.
@@ -1357,12 +1359,15 @@ and a host is taking runs.
   either changes;
 - `frame`: one display event, its `id` the frame's sequence number from 1.
   The kinds are `user_turn` (the CLI's own notices marked `synthetic`),
-  `assistant_text` (a streamed chunk), `assistant_turn` (the whole reply),
-  `tool_call` and `permission_denied` (by the tool's name), `input_added`
-  (by the file's name), `session_end` (with the reason) and `error`,
-  which carries a fixed `class` and never text the harness wrote. The
-  host's `usage` frames, the session's token counts, are taken in order
-  and not sent ([in credits, never in tokens](#in-credits-never-in-tokens));
+  `assistant_text` (a streamed chunk), `assistant_text_withdrawn` (the end
+  of the text streamed so far, which belongs to no reply because its model
+  request failed part way and is sent again: a client drops it from what it
+  shows), `assistant_turn` (the whole reply), `tool_call` and
+  `permission_denied` (by the tool's name), `input_added` (by the file's
+  name), `session_end` (with the reason) and `error`, which carries a fixed
+  `class` and never text the harness wrote. The host's `usage` frames, the
+  session's token counts, are taken in order and not sent
+  ([in credits, never in tokens](#in-credits-never-in-tokens));
 - `dropped`: the host's memory guard (16 MiB of frames for one session) let
   go of frames before `before`; they are in the transcript only;
 - a comment every 20 seconds, which keeps a quiet stream open through
