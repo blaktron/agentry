@@ -1463,7 +1463,9 @@ registry with the site in front) authors one in the browser — anyone can
 download the packed archive for local use, and signed-in users can submit
 it; and the **desktop app**'s Build tab does the same from a form. Repos
 hosted on the registry can also publish by pushing a release tag (the
-agent's auto-publish-tags setting). Whichever door, the submission is
+agent's auto-publish-tags setting). A tag whose release the registry refuses
+is still pushed, and the output of `git push` says why the release was
+refused. Whichever door, the submission is
 identical server-side: manifest validation, content scanning against the
 declared capabilities, human review where findings demand it, and DSSE
 signing. A publish to a public namespace needs a second factor on the

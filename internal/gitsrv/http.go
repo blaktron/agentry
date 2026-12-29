@@ -646,9 +646,20 @@ func (h *Handler) rpc(w http.ResponseWriter, r *http.Request, agent registry.Age
 			h.mx.RecordGitCloneFirstByte(ctx, d)
 		}}
 	}
-	_, _ = io.Copy(w, packOut)
+	// A push's answer is held open at its last packet, for what the registry
+	// has to say once it knows which refs landed.
+	var answer *tailHold
+	var out io.Writer = w
+	if service == "receive-pack" {
+		answer = &tailHold{w: w}
+		out = answer
+	}
+	_, _ = io.Copy(out, packOut)
 	err = cmd.Wait()
 	if err != nil {
+		if answer != nil {
+			answer.finish(nil, nil)
+		}
 		outcome = "error"
 		// Headers are already sent; the pkt-line stream carries the error
 		// report to the client. Log for operators.
@@ -662,8 +673,9 @@ func (h *Handler) rpc(w http.ResponseWriter, r *http.Request, agent registry.Age
 		h.log.WarnContext(r.Context(), "git rpc stderr", "service", service, "stderr", stderr.String())
 	}
 
-	if service == "receive-pack" {
-		h.afterReceive(r.Context(), agent, principal, cmdCapture)
+	if answer != nil {
+		remarks := h.afterReceive(r.Context(), agent, principal, cmdCapture)
+		answer.finish(cmdCapture.Bytes(), remarks)
 	}
 }
 
@@ -688,7 +700,8 @@ func (f *firstByteTimer) Read(p []byte) (int, error) {
 }
 
 // afterReceive updates repo bookkeeping and audit for the ref updates a push
-// actually landed, and hands them to the publication trigger.
+// actually landed, and hands them to the publication trigger. It returns what
+// the pusher is to be told, for the transport to print in the push's output.
 //
 // Two properties this function owns:
 //
@@ -704,13 +717,13 @@ func (f *firstByteTimer) Read(p []byte) (int, error) {
 //     cancellation dropped) and given a deadline of its own. Detaching inside
 //     afterReceive — not at the call site — keeps the property from being
 //     lost by a future caller.
-func (h *Handler) afterReceive(ctx context.Context, agent registry.Agent, principal *auth.Principal, cmds *bytes.Buffer) {
+func (h *Handler) afterReceive(ctx context.Context, agent registry.Agent, principal *auth.Principal, cmds *bytes.Buffer) (remarks []string) {
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), h.postReceiveTimeout)
 	defer cancel()
 
 	refs := h.acceptedRefs(ctx, agent, parseReceiveCommands(cmds.Bytes()))
 	if len(refs) == 0 {
-		return
+		return nil
 	}
 
 	refNames := make([]string, 0, len(refs))
@@ -748,8 +761,8 @@ func (h *Handler) afterReceive(ctx context.Context, agent registry.Agent, princi
 
 	// A new v* tag with auto-publish enabled submits the version: the
 	// archive is built here and the scan is handed to the worker's sandbox
-	// queue. The push already succeeded; submission failures
-	// surface via the version (or its absence) in the API, and in logs.
+	// queue. The push already succeeded; a refused submission is told to the
+	// pusher and logged.
 	if agent.AutoPublishTags && agent.QuarantineState == "none" {
 		for _, ru := range refs {
 			tag, ok := strings.CutPrefix(ru.Ref, "refs/tags/")
@@ -758,15 +771,13 @@ func (h *Handler) afterReceive(ctx context.Context, agent registry.Agent, princi
 			}
 			e := audit.Event{Actor: principal.UserID, ActorKind: audit.ActorPAT}
 			if _, err := h.reg.SubmitTag(ctx, principal, agent, tag, e); err != nil {
-				// This includes an admission refusal (registry.ErrAdmissionRefused):
-				// receive-pack has already answered the client, so the pusher
-				// learns of it from the absent version, as with every other
-				// submission failure here.
+				remarks = append(remarks, submissionRemarks(tag, err)...)
 				h.log.WarnContext(ctx, "auto-publish refused", logevent.GitPushRefused.Attr(),
 					"agent", agent.ID, "tag", tag, "err", err)
 			}
 		}
 	}
+	return remarks
 }
 
 // acceptedRefs narrows the ref updates a client asked for to the ones the

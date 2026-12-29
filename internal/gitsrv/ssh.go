@@ -439,7 +439,9 @@ func (s *SSHServer) execGit(ctx context.Context, ch ssh.Channel, client, service
 		return 1
 	}
 	if service == "receive-pack" {
-		h.afterReceive(context.WithoutCancel(ctx), agent, principal, cmdCapture)
+		for _, remark := range h.afterReceive(context.WithoutCancel(ctx), agent, principal, cmdCapture) {
+			_, _ = io.WriteString(ch.Stderr(), remarkLine(remark))
+		}
 	}
 	return 0
 }
