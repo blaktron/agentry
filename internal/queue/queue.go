@@ -38,6 +38,9 @@ type Client interface {
 	CountWaiting(ctx context.Context, kind string) (int64, error)
 }
 
+// defaultMaxAttempts is a job's retry budget when its enqueue sets none.
+const defaultMaxAttempts = 5
+
 // EnqueueOption customizes enqueue.
 type EnqueueOption func(*enqueueConfig)
 
@@ -51,7 +54,8 @@ func WithDelay(d time.Duration) EnqueueOption {
 	return func(c *enqueueConfig) { t := time.Now().Add(d); c.runAt = &t }
 }
 
-// WithMaxAttempts overrides the retry budget.
+// WithMaxAttempts overrides the retry budget, defaultMaxAttempts. A budget
+// below one attempt is refused by Enqueue.
 func WithMaxAttempts(n int) EnqueueOption {
 	return func(c *enqueueConfig) { c.maxAttempts = n }
 }
