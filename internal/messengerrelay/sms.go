@@ -17,6 +17,7 @@ import (
 	"sync"
 	"unicode/utf8"
 
+	"github.com/blaktron/agentry/internal/ratelimit"
 	"github.com/blaktron/agentry/pkg/relayproto"
 )
 
@@ -240,7 +241,7 @@ func (s *Server) handleSMSAccount(ctx context.Context, c *devConn, f *relayproto
 		s.answer(c, f, relayproto.CodeBadFrame)
 		return
 	}
-	if !s.allow("smsreg", c.device, relayRate(6), 3) {
+	if !s.allow(ratelimit.RelaySMSRegistration, c.device, relayRate(6), 3) {
 		s.answer(c, f, relayproto.CodeRate)
 		return
 	}

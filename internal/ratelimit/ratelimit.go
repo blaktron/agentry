@@ -3,9 +3,8 @@
 // per-repo git push budget.
 //
 // This is the single-node store — correct on one node, approximate across
-// replicas, since each process keeps its own buckets. A Redis-backed store
-// can replace it behind the same Allow signature on multi-node hosting.
-// Where that approximation matters (an N-replica deployment grants roughly N× the
+// replicas, since each process keeps its own buckets. Where that
+// approximation matters (an N-replica deployment grants roughly N× the
 // budget), the call site says so.
 package ratelimit
 
@@ -97,16 +96,20 @@ func (b *Buckets) Close() error {
 	return nil
 }
 
-// Allow checks and consumes one token for the class+key pair. Both the
+// Allow checks and consumes one token for the class+key pair. The class must
+// be one of Classes. Both the
 // decision and the reported numbers come from the same locked read, so the
 // headers can never describe a different moment than the decision they
 // accompany.
-func (b *Buckets) Allow(class, key string, lim rate.Limit, burst int) Result {
+func (b *Buckets) Allow(class Class, key string, lim rate.Limit, burst int) Result {
 	return b.AllowN(class, key, lim, burst, 1)
 }
 
 // AllowN consumes n tokens.
-func (b *Buckets) AllowN(class, key string, lim rate.Limit, burst int, n int) Result {
+func (b *Buckets) AllowN(class Class, key string, lim rate.Limit, burst int, n int) Result {
+	if !known[class] {
+		panic("ratelimit: no such class: " + string(class))
+	}
 	if burst <= 0 {
 		// A zero burst can never admit anything; treat it as "no budget"
 		// rather than dividing by it below.
@@ -115,10 +118,10 @@ func (b *Buckets) AllowN(class, key string, lim rate.Limit, burst int, n int) Re
 	now := b.now()
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	k := class + "|" + key
+	k := string(class) + "|" + key
 	e, ok := b.buckets[k]
 	if !ok && b.maxKeys > 0 && len(b.buckets) >= b.maxKeys {
-		k = class + "|" + OverflowKey
+		k = string(class) + "|" + OverflowKey
 		e, ok = b.buckets[k]
 	}
 	if !ok {

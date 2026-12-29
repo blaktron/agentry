@@ -84,9 +84,9 @@ func (h *Handler) admitKeyOffer(remote net.Addr) bool {
 		source = host
 	}
 	n := h.sshKeyOffersPerMin()
-	res := h.keyOffers.Allow("ssh-key-offer", source, ratelimit.PerMinute(n), n)
+	res := h.keyOffers.Allow(ratelimit.SSHKeyOffer, source, ratelimit.PerMinute(n), n)
 	if !res.OK {
-		h.log.Info("rate limited", logevent.HTTPRateLimited.Attr(), "class", "ssh-key-offer", "source", source)
+		h.log.Info("rate limited", logevent.HTTPRateLimited.Attr(), ratelimit.SSHKeyOffer.Attr(), "source", source)
 	}
 	return res.OK
 }

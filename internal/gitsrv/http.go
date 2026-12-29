@@ -538,13 +538,13 @@ func (h *Handler) receivePack(w http.ResponseWriter, r *http.Request) {
 // Burst is the full hourly budget: the limit is "60 pushes/h", not "one per
 // minute", and a developer landing a run of commits should not be paced.
 func (h *Handler) admitPush(ctx context.Context, agent registry.Agent) (retry time.Duration, ok bool) {
-	res := h.pushes.Allow("push", agent.RepoID.String(),
+	res := h.pushes.Allow(ratelimit.Push, agent.RepoID.String(),
 		ratelimit.PerHour(h.pushesPerHour()), h.pushesPerHour())
 	if res.OK {
 		return 0, true
 	}
 	h.mx.RecordGitOp(ctx, "receive-pack", "throttled", 0)
-	h.log.InfoContext(ctx, "rate limited", logevent.HTTPRateLimited.Attr(), "class", "push", "agent", agent.ID)
+	h.log.InfoContext(ctx, "rate limited", logevent.HTTPRateLimited.Attr(), ratelimit.Push.Attr(), "agent", agent.ID)
 	return res.Reset, false
 }
 

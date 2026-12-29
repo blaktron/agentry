@@ -7,6 +7,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/blaktron/agentry/internal/ratelimit"
 	"github.com/blaktron/agentry/pkg/relayproto"
 	"golang.org/x/time/rate"
 )
@@ -422,7 +423,7 @@ func (h *hub) dispatch(ctx context.Context, in *inbound) string {
 	if a != nil {
 		// A paired person may pair again, to move to another device: a
 		// message that is exactly an open offer's code does that.
-		if h.s.allow("boundpairtry", b.ID, rate.Every(3*time.Second), 20) && h.isOpenCode(in) {
+		if h.s.allow(ratelimit.RelayBoundPairTry, b.ID, rate.Every(3*time.Second), 20) && h.isOpenCode(in) {
 			return h.tryPair(ctx, in)
 		}
 		return h.deliver(conn, &b, in)
@@ -432,12 +433,12 @@ func (h *hub) dispatch(ctx context.Context, in *inbound) string {
 
 func (h *hub) deliver(conn *devConn, b *bindingData, in *inbound) string {
 	if conn == nil {
-		if h.s.allow("notrunning", b.ID, rate.Every(10*time.Minute), 1) {
+		if h.s.allow(ratelimit.RelayNotRunning, b.ID, rate.Every(10*time.Minute), 1) {
 			return textNotRunning
 		}
 		return ""
 	}
-	if !h.s.allow("inbound", b.ID, relayRate(h.s.cfg.Limits.InboundPerMinute), h.s.cfg.Limits.InboundPerMinute) {
+	if !h.s.allow(ratelimit.RelayInbound, b.ID, relayRate(h.s.cfg.Limits.InboundPerMinute), h.s.cfg.Limits.InboundPerMinute) {
 		h.s.event("inbound dropped", "kind", b.Kind, "reason", "rate")
 		return ""
 	}
@@ -489,7 +490,7 @@ func (h *hub) tryPair(_ context.Context, in *inbound) string {
 	// Few guesses per sender, however fast they come. The code's own
 	// entropy, not a limit shared by every sender, is what protects it, so
 	// one sender's guesses never lock the others out.
-	if !h.s.allow("pairtry", in.key(), rate.Every(2*time.Minute), 5) {
+	if !h.s.allow(ratelimit.RelayPairTry, in.key(), rate.Every(2*time.Minute), 5) {
 		h.s.event("inbound dropped", "kind", in.Kind, "reason", "pairing attempts")
 		return ""
 	}

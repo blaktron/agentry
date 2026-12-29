@@ -338,10 +338,10 @@ func (s *Server) admitModelInput(w http.ResponseWriter, r *http.Request, c model
 // allowModelInput draws one call from a model-input budget, answering 429
 // with detail when it is spent.
 func (s *Server) allowModelInput(w http.ResponseWriter, r *http.Request, key string, perMin int, detail string) bool {
-	res := s.limits.Allow("model-input", key, ratelimit.PerMinute(perMin), perMin)
+	res := s.limits.Allow(ratelimit.ModelInput, key, ratelimit.PerMinute(perMin), perMin)
 	writeRateLimitHeaders(w, res)
 	if !res.OK {
-		s.rateLimited(r, "model-input")
+		s.rateLimited(r, ratelimit.ModelInput.Attr())
 		problemTooMany(w, r, detail)
 		return false
 	}

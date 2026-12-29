@@ -286,7 +286,7 @@ func (d *Dispatcher) deliver(ctx context.Context, job queue.Job) error {
 	// attempts allowed, so the retry budget is shared between throttling
 	// and real failures; at 5/s against a 5-attempt budget an org would have
 	// to be sustaining a large burst for that to exhaust anything.
-	if res := d.rate.Allow("webhook", row.OrgID.String(),
+	if res := d.rate.Allow(ratelimit.WebhookDelivery, row.OrgID.String(),
 		ratelimit.PerSecond(d.deps.DeliveriesPerSecond), deliveryRateBurst); !res.OK {
 		d.mx.RecordWebhookDelivery(ctx, "throttled")
 		d.deps.Log.Debug("webhook: org delivery rate exceeded; deferring",

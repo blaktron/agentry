@@ -12,6 +12,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/blaktron/agentry/internal/auth"
+	"github.com/blaktron/agentry/internal/ratelimit"
 )
 
 const (
@@ -127,19 +128,19 @@ func (s *Server) principalMiddlewareOpts(next http.Handler, opts principalOpts) 
 			// one instead (handlers_model_input.go).
 			res = limitResult{OK: true}
 		case p.Anonymous:
-			res = s.limits.Allow("anon", clientIP(r), s.classes.anon, s.classes.anonBurst)
+			res = s.limits.Allow(ratelimit.Anon, clientIP(r), s.classes.anon, s.classes.anonBurst)
 		default:
-			res = s.limits.Allow("authed", p.UserID.String(), s.classes.authed, s.classes.authedBurst)
+			res = s.limits.Allow(ratelimit.Authed, p.UserID.String(), s.classes.authed, s.classes.authedBurst)
 		}
 		if res.Limit > 0 {
 			writeRateLimitHeaders(w, res)
 		}
 		if !res.OK {
 			if p.Anonymous {
-				s.rateLimited(r, "anon")
+				s.rateLimited(r, ratelimit.Anon.Attr())
 				problemTooManyClass(w, r, rateClassAnonymous, "Anonymous requests have used up their rate limit. Wait for the Retry-After interval, or sign in.")
 			} else {
-				s.rateLimited(r, "authed")
+				s.rateLimited(r, ratelimit.Authed.Attr())
 				problemTooManyClass(w, r, rateClassAuthed, "This account has used up its rate limit. Wait for the Retry-After interval.")
 			}
 			return
