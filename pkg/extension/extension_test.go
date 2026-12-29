@@ -566,11 +566,12 @@ func (c *countingQueue) Register(kind string, h queue.Handler) {
 	c.registered = append(c.registered, kind)
 	c.handlers[kind] = h
 }
-func (c *countingQueue) Work(context.Context, ...string) error               { return nil }
-func (c *countingQueue) CountWaiting(context.Context, string) (int64, error) { return 0, nil }
-func (c *countingQueue) SetMetrics(*metrics.Metrics, time.Duration)          {}
-func (c *countingQueue) Drain(context.Context, ...string)                    {}
-func (c *countingQueue) count() int                                          { c.mu.Lock(); defer c.mu.Unlock(); return c.n }
+func (c *countingQueue) Work(context.Context, ...string) error                 { return nil }
+func (c *countingQueue) CountWaiting(context.Context, string) (int64, error)   { return 0, nil }
+func (c *countingQueue) Unfinished(context.Context, string, any) (bool, error) { return false, nil }
+func (c *countingQueue) SetMetrics(*metrics.Metrics, time.Duration)            {}
+func (c *countingQueue) Drain(context.Context, ...string)                      {}
+func (c *countingQueue) count() int                                            { c.mu.Lock(); defer c.mu.Unlock(); return c.n }
 func (c *countingQueue) enqueues() []string {
 	c.mu.Lock()
 	defer c.mu.Unlock()

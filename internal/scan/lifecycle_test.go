@@ -400,7 +400,7 @@ func TestHeldForReviewAndAdvisoryRangeReachTheAuthor(t *testing.T) {
 
 // watchdogMidScanJudge does, on the first scan of version 1.0.1 while it
 // is still `scanning`, what the watchdog does to a scan that outlived
-// its cap — ages the row and runs ReconcileStuckScans, moving the version
+// its cap — ages the row and its run, and runs ReconcileStuckScans, moving the version
 // to review — then scores nothing, so the scan's own verdict is "publish".
 // It keys on the version string so it need not be handed
 // an id it cannot know before the row exists.
@@ -426,6 +426,10 @@ func (j watchdogMidScanJudge) Judge(ctx context.Context, _ scan.JudgeContent) (s
 	*j.fired = true
 	if _, err := j.e.st.Pool().Exec(ctx,
 		`UPDATE agent_versions SET updated_at = now() - interval '2 hours' WHERE id = $1 AND status = 'scanning'`, id); err != nil {
+		return v, err
+	}
+	if _, err := j.e.st.Pool().Exec(ctx,
+		`UPDATE scan_runs SET started_at = now() - interval '2 hours' WHERE version_id = $1 AND status = 'running'`, id); err != nil {
 		return v, err
 	}
 	if _, err := j.e.pipe.ReconcileStuckScans(ctx); err != nil {
@@ -585,9 +589,10 @@ type failingQueue struct{}
 func (failingQueue) Enqueue(context.Context, string, string, any, ...queue.EnqueueOption) (uuid.UUID, error) {
 	return uuid.Nil, errQueueDown
 }
-func (failingQueue) Register(string, queue.Handler)                      {}
-func (failingQueue) Work(context.Context, ...string) error               { return nil }
-func (failingQueue) CountWaiting(context.Context, string) (int64, error) { return 0, nil }
+func (failingQueue) Register(string, queue.Handler)                        {}
+func (failingQueue) Work(context.Context, ...string) error                 { return nil }
+func (failingQueue) CountWaiting(context.Context, string) (int64, error)   { return 0, nil }
+func (failingQueue) Unfinished(context.Context, string, any) (bool, error) { return false, nil }
 
 // TestQueuePipelineSurfacesEnqueueFailure pins that a scan that could not be
 // scheduled is reported. A discarded enqueue error would leave versions

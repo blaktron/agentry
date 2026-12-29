@@ -732,9 +732,10 @@ func (r *recordingQueue) Enqueue(_ context.Context, kind, queueName string, args
 	r.args = append(r.args, args)
 	return uuid.New(), nil
 }
-func (*recordingQueue) Register(string, queue.Handler)                      {}
-func (*recordingQueue) Work(context.Context, ...string) error               { return nil }
-func (*recordingQueue) CountWaiting(context.Context, string) (int64, error) { return 0, nil }
+func (*recordingQueue) Register(string, queue.Handler)                        {}
+func (*recordingQueue) Work(context.Context, ...string) error                 { return nil }
+func (*recordingQueue) CountWaiting(context.Context, string) (int64, error)   { return 0, nil }
+func (*recordingQueue) Unfinished(context.Context, string, any) (bool, error) { return false, nil }
 
 func TestANewRulesetEnqueuesTheSweepAndTheRedo(t *testing.T) {
 	q := &recordingQueue{}

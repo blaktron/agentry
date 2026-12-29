@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -24,81 +25,79 @@ const JobRedoReviewQueue = "scan.redo_review_queue"
 // RedoSummary reports what a redo of the review queue did.
 type RedoSummary struct {
 	// Rescanned counts the held versions judged again under this ruleset.
-	Rescanned int
+	Rescanned int `json:"rescanned"`
 	// Published counts those the gate now published.
-	Published int
+	Published int `json:"published"`
 	// Held counts those that stay in the queue, their report refreshed.
-	Held int
+	Held int `json:"held"`
 	// Moved counts those that left the queue by another route while they
 	// were judged: a reviewer's decision, a yank. That route's result stands.
-	Moved int
+	Moved int `json:"moved"`
 	// Failed counts those that could not be judged again; they stay held,
 	// with their earlier report, until a later ruleset's redo or a person.
-	Failed int
+	Failed int `json:"failed"`
 }
 
 // errReviewItemDecided is a redo that found the version's review item
 // decided by a person after it listed it.
 var errReviewItemDecided = errors.New("scan: the review item was decided while the redo judged its version")
 
-// RedoReviewQueue runs the redo and logs what it did, at error level when a
-// version could not be judged again.
-func (p *Pipeline) RedoReviewQueue(ctx context.Context) error {
-	sum, err := p.RedoReviewQueueWithSummary(ctx)
-	if err != nil {
-		return err
-	}
-	attrs := []any{"ruleset", p.rulesetVer, "rescanned", sum.Rescanned, "published", sum.Published,
-		"held", sum.Held, "moved", sum.Moved, "failed", sum.Failed}
-	if sum.Failed > 0 {
-		p.log.Error("review queue redo completed with versions it could not judge again", attrs...)
-	} else {
-		p.log.Info("review queue redo complete", attrs...)
-	}
-	return nil
-}
-
-// RedoReviewQueueWithSummary judges every version in needs_review whose
-// item is still pending again under this process's ruleset and the policy
-// now in force, through the orchestrator and the gate a submission runs. A
-// version the gate now publishes is signed and published, its review item
-// superseded; one it would still hold, or would reject, stays held for the
-// person already asked, with the new run as its report. Only the gate's own
-// verdict on the new run publishes, so a forced review in that run (no judge
-// ran, a stage failed, content went unread, the policy requires a person,
-// wildcard egress) holds the version. A version a finished run of this
-// ruleset already judged is not listed, so a second start on the same
-// ruleset, or a redelivered job, does nothing.
-func (p *Pipeline) RedoReviewQueueWithSummary(ctx context.Context) (RedoSummary, error) {
-	var sum RedoSummary
-	var after *uuid.UUID
-	for {
-		ids, err := p.st.Queries().ListHeldVersionsForRedo(ctx, storegen.ListHeldVersionsForRedoParams{
-			RulesetReleaseID: p.rulesetID, After: after, RowLimit: p.sweepBatch(),
-		})
-		if err != nil {
-			return sum, fmt.Errorf("scan: review queue list: %w", err)
-		}
-		if len(ids) == 0 {
-			return sum, nil
-		}
-		for _, id := range ids {
-			after = &id
-			sum.Rescanned++
+// reviewQueueRedo judges every version in needs_review whose item is still
+// pending again under this process's ruleset and the policy now in force,
+// through the orchestrator and the gate a submission runs. A version the
+// gate now publishes is signed and published, its review item superseded;
+// one it would still hold, or would reject, stays held for the person
+// already asked, with the new run as its report. Only the gate's own verdict
+// on the new run publishes, so a forced review in that run (no judge ran, a
+// stage failed, content went unread, the policy requires a person, wildcard
+// egress) holds the version. A version a finished run of this ruleset
+// already judged is not listed, so a second start on the same ruleset, or a
+// redelivered job, does nothing.
+func (p *Pipeline) reviewQueueRedo() sweep {
+	return sweep{
+		kind: JobRedoReviewQueue, name: "review queue redo", failed: "versions it could not judge again",
+		page: func(ctx context.Context, after *uuid.UUID) (sweepPage, error) {
+			rows, err := p.st.Queries().ListHeldVersionsForRedo(ctx, storegen.ListHeldVersionsForRedoParams{
+				RulesetReleaseID: p.rulesetID, After: after, RowLimit: p.sweepBatch(),
+			})
+			if err != nil {
+				return sweepPage{}, fmt.Errorf("scan: review queue list: %w", err)
+			}
+			var page sweepPage
+			for _, r := range rows {
+				page.ids, page.remaining = append(page.ids, r.ID), rows[0].Remaining
+			}
+			return page, nil
+		},
+		visit: func(ctx context.Context, id uuid.UUID, at *RescanSweepArgs) {
+			at.Redo.Rescanned++
 			published, err := p.redoOne(ctx, id)
 			switch {
 			case errors.Is(err, errReviewItemDecided), errors.Is(err, registry.ErrVersionMoved):
-				sum.Moved++
+				at.Redo.Moved++
 			case err != nil:
-				sum.Failed++
+				at.Redo.Failed++
 				p.log.WarnContext(ctx, "review queue redo: version left held", "version", id, "err", err)
 			case published:
-				sum.Published++
+				at.Redo.Published++
 			default:
-				sum.Held++
+				at.Redo.Held++
 			}
-		}
+		},
+		counts: func(at RescanSweepArgs) ([]any, int) {
+			sum := at.Redo
+			return []any{"rescanned", sum.Rescanned, "published", sum.Published,
+				"held", sum.Held, "moved", sum.Moved, "failed", sum.Failed}, sum.Failed
+		},
 	}
+}
+
+// RedoReviewQueueWithSummary runs the whole redo here and now and returns
+// what it did. The worker's job runs it a slice at a time (sweepJob).
+func (p *Pipeline) RedoReviewQueueWithSummary(ctx context.Context) (RedoSummary, error) {
+	var at RescanSweepArgs
+	_, err := p.reviewQueueRedo().run(ctx, &at, time.Time{})
+	return at.Redo, err
 }
 
 // redoOne judges one held version again and publishes it if the gate now
