@@ -348,7 +348,7 @@ func s9ManifestDiff(in *Input) []Finding {
 	prevServerEgress := prevCapsBlock.ServerEgress()
 	newRemote := map[string]bool{}
 	for _, h := range curCapsBlock.RemoteServerHosts() {
-		if _, reached := prevServerEgress[strings.ToLower(h)]; !prevRemote[h] && !prevEgress[h] && !reached {
+		if _, reached := prevServerEgress[h]; !prevRemote[h] && !prevEgress[h] && !reached {
 			newRemote[h] = true
 		}
 	}

@@ -264,3 +264,28 @@ func scanHistoryPatchAttribution(t *testing.T) {
 		t.Errorf("an over-long line: %d findings, truncated=%v, err=%v", len(findings), truncated, err)
 	}
 }
+
+// A patch line of exactly the limit is read, in the middle of the stream
+// and as its last line without a newline; one byte more is refused, and the
+// refusal names the limit it was held to.
+func TestScanHistoryPatchLineLimit(t *testing.T) {
+	aws := "AWS_ACCESS_KEY_ID=" + "AKIA" + "IOSFODNN7EXAMPLE"
+	for _, tc := range []struct {
+		name, end string
+	}{{"a line in the middle", "\n context\n"}, {"the last line, with no newline", ""}} {
+		t.Run(tc.name, func(t *testing.T) {
+			patch := func(size int) string {
+				line := "+" + aws + " "
+				return "\x01" + strings.Repeat("a", 40) + "\n+++ b/f.txt\n@@ -0,0 +1 @@\n" + line + strings.Repeat("y", size-len(line)) + tc.end
+			}
+			findings, truncated, err := scanHistoryPatch(strings.NewReader(patch(65536)))
+			if err != nil || truncated || len(findings) != 1 || findings[0].Scanner != "S2/history-aws-access-key" {
+				t.Errorf("a line of 65536 bytes: %+v, truncated=%v, err=%v, want its key found", findings, truncated, err)
+			}
+			findings, truncated, err = scanHistoryPatch(strings.NewReader(patch(65537)))
+			if err == nil || err.Error() != "history patch line longer than 65536 bytes" || truncated || len(findings) != 0 {
+				t.Errorf("a line of 65537 bytes: %+v, truncated=%v, err=%v, want a refusal naming 65536 bytes", findings, truncated, err)
+			}
+		})
+	}
+}
