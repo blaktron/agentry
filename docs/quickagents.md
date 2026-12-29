@@ -1287,6 +1287,16 @@ tool its key gives (`task_add` without `clock`, `quickagent_run` without
 `helper`, `browser_navigate` without `browser`, `fetch` without `fetch`) is
 held for a person at publish, as an ungranted browser or command is.
 
+**A persistent agent's MCP servers are the ones on its roster**, which the
+person fills: a suggestion they take, or a server they add with `agentry agent
+configure --add-server`, and switches on or off. They are never the
+manifest's: `capabilities.mcpServers` declares the servers of a run. A release
+that is only persistent declares none there. From CLI v0.7.78 `agentry
+validate` reports one that does (rule V16) and `agentry agent install` refuses
+it (exit 11). A release that also runs autonomously or interactively declares
+them for those runs. Its persistent agent starts without them, and the install
+says so.
+
 In a persistent release, `memory/` is a memory seed only with `memory` and
 `skills/` is read only with `skills`; without its key, each folder is left
 unread and validation warns.
