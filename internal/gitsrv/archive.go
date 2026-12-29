@@ -10,6 +10,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -354,6 +355,13 @@ func tagRef(tag string) (string, error) {
 	return ref, nil
 }
 
+// hasParentElement says a slash path has a ".." element, which steps out of
+// the directory the path is read in. Two dots inside an element, as in
+// release..notes.md, are part of an ordinary file name.
+func hasParentElement(p string) bool {
+	return slices.Contains(strings.Split(p, "/"), "..")
+}
+
 // extractPlainTar unpacks an uncompressed tar defensively: no traversal, no
 // links or devices, directories and regular files only.
 func extractPlainTar(r io.Reader, dst string) error {
@@ -367,7 +375,7 @@ func extractPlainTar(r io.Reader, dst string) error {
 			return fmt.Errorf("gitsrv: tar read: %w", err)
 		}
 		name := filepath.ToSlash(hdr.Name)
-		if strings.HasPrefix(name, "/") || strings.Contains(name, "..") {
+		if strings.HasPrefix(name, "/") || hasParentElement(name) {
 			return fmt.Errorf("gitsrv: tar path traversal: %s", name)
 		}
 		full := filepath.Join(dst, filepath.FromSlash(name))

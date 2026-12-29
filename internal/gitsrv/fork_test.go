@@ -252,6 +252,68 @@ func TestForkFromAnArchiveAndAnOriginNeverPushed(t *testing.T) {
 	}
 }
 
+// Two dots inside a file name step nowhere: a release holding such files is
+// materialized from its tag and its commit, and forked, like any other.
+func TestTwoDotsInsideAFileNameAreAnOrdinaryName(t *testing.T) {
+	repos := forkStore(t)
+	ctx := context.Background()
+	id := uuid.New()
+	if err := repos.CopyHistory(ctx, uuid.New(), id, "main", ""); err != nil {
+		t.Fatal(err)
+	}
+	names := []string{"release..notes.md", "a/b..c/d"}
+	tree := t.TempDir()
+	for _, name := range names {
+		full := filepath.Join(tree, filepath.FromSlash(name))
+		if err := os.MkdirAll(filepath.Dir(full), 0o750); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(full, []byte("body of "+name), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	base, err := repos.CommitFork(ctx, id, registry.ForkCommit{
+		Dir: tree, ManifestPath: "agent.yaml", Manifest: []byte("namespace: bob\n"),
+		Message: "Fork\n", Refs: []string{"refs/heads/main", "refs/tags/v1.0.0"},
+		AuthorName: "bob", AuthorEmail: "bob@users.noreply.agentry", When: time.Unix(1_700_000_000, 0),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	byTag, byCommit := t.TempDir(), t.TempDir()
+	if got, err := repos.MaterializeTag(ctx, id, "v1.0.0", byTag); err != nil || got != base {
+		t.Fatalf("MaterializeTag = %q, %v, want %s", got, err, base)
+	}
+	if err := repos.MaterializeCommit(ctx, id, base, byCommit); err != nil {
+		t.Fatalf("MaterializeCommit: %v", err)
+	}
+	for _, name := range names {
+		for _, dir := range []string{byTag, byCommit} {
+			if got, err := os.ReadFile(filepath.Join(dir, filepath.FromSlash(name))); err != nil || string(got) != "body of "+name {
+				t.Errorf("%s = %q, %v", name, got, err)
+			}
+		}
+		if got, err := repos.ReadFileAt(ctx, id, base, name); err != nil || string(got) != "body of "+name {
+			t.Errorf("ReadFileAt(%s) = %q, %v", name, got, err)
+		}
+	}
+	// A fork writes over such a file too, as its manifest or beside it.
+	next, err := repos.CommitFork(ctx, id, registry.ForkCommit{
+		BaseCommit: base, Parent: base, ManifestPath: "a/b..c/d", Manifest: []byte("renamed manifest"),
+		Files:   []registry.ForkFile{{Path: "release..notes.md", Content: []byte("renamed notes")}},
+		Message: "Again\n", Refs: []string{"refs/heads/main"},
+		AuthorName: "bob", AuthorEmail: "bob@users.noreply.agentry", When: time.Unix(1_700_000_001, 0),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, want := range map[string]string{"a/b..c/d": "renamed manifest", "release..notes.md": "renamed notes"} {
+		if got, err := repos.ReadFileAt(ctx, id, next, name); err != nil || string(got) != want {
+			t.Errorf("ReadFileAt(%s) after the second commit = %q, %v, want %q", name, got, err, want)
+		}
+	}
+}
+
 func TestForkRefusesWhatIsNotAnObjectOrARef(t *testing.T) {
 	repos := forkStore(t)
 	ctx := context.Background()
@@ -294,6 +356,9 @@ func TestForkRefusesWhatIsNotAnObjectOrARef(t *testing.T) {
 		{registry.ForkCommit{Dir: t.TempDir(), ManifestPath: "-agent.yaml"}, "is not a path"},
 		{registry.ForkCommit{Dir: t.TempDir(), ManifestPath: "../agent.yaml"}, "is not a path"},
 		{registry.ForkCommit{Dir: t.TempDir(), ManifestPath: "a/../agent.yaml"}, "is not a path"},
+		{registry.ForkCommit{Dir: t.TempDir(), ManifestPath: ".."}, "is not a path"},
+		{registry.ForkCommit{Dir: t.TempDir(), ManifestPath: "/agent.yaml"}, "is not a path"},
+		{registry.ForkCommit{Dir: t.TempDir(), ManifestPath: "agent.yaml", Files: []registry.ForkFile{{Path: "a/../SKILL.md"}}}, "is not a path"},
 		{registry.ForkCommit{Dir: t.TempDir(), ManifestPath: "agent.yaml", Refs: []string{"refs/heads/../x"}}, "is not a ref name"},
 		{registry.ForkCommit{Dir: t.TempDir(), ManifestPath: "agent.yaml", Refs: []string{"-d"}}, "is not a ref name"},
 		{registry.ForkCommit{Dir: t.TempDir(), ManifestPath: "agent.yaml", Refs: []string{"heads/main"}}, "is not a ref name"},
@@ -321,7 +386,7 @@ func TestForkRefusesWhatIsNotAnObjectOrARef(t *testing.T) {
 	if ok, err := repos.HasCommit(ctx, uuid.New(), second); ok || err != nil {
 		t.Errorf("HasCommit in a repository that is not there = %v, %v, want false and no error", ok, err)
 	}
-	for _, path := range []string{"", "-agent.yaml", "../agent.yaml", "dir/../agent.yaml"} {
+	for _, path := range []string{"", "-agent.yaml", "../agent.yaml", "dir/../agent.yaml", "..", "dir/.."} {
 		if _, err := repos.ReadFileAt(ctx, origin, second, path); err == nil || !strings.Contains(err.Error(), "is not a file to read") {
 			t.Errorf("ReadFileAt(%q): %v, want 'is not a file to read'", path, err)
 		}
