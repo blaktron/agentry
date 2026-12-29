@@ -1454,8 +1454,12 @@ Env: `AGENTRY_ORGS_DECOMMISSION_HOLD`, `AGENTRY_ORGS_PENDING_DIGEST_EVERY`.
   trip a high or critical finding no person has decided on. Beside it,
   `scan.redo_review_queue` judges every version in `needs_review` with a
   pending item again under the new ruleset and publishes the ones the gate
-  now passes; their items close as `superseded`. Both log a summary when they
-  finish. Every release is kept in `ruleset_releases`, and each version is
+  now passes; their items close as `superseded`. Each is a chain of short
+  jobs on the `sandbox` queue, so a submission is scanned between two of them
+  rather than after the catalogue, and an interrupted job costs a minute's
+  scans, not the sweep. After every job the log says how far it has come
+  (`rescan sweep in progress`, with `scanned` and `remaining`), and both log a
+  summary when they finish. Every release is kept in `ruleset_releases`, and each version is
   tagged `ruleset/v<semver>` in the core repository
   ([pkg/ruleset/README.md](https://github.com/blaktron/agentry/blob/main/pkg/ruleset/README.md)).
 - Runbooks for the failure modes above: [docs/ops/runbooks.md](ops/runbooks.md).

@@ -48,8 +48,9 @@ func (c *captureQueue) Register(kind string, h queue.Handler) {
 	}
 }
 
-func (*captureQueue) CountWaiting(context.Context, string) (int64, error) { return 0, nil }
-func (c *captureQueue) Work(context.Context, ...string) error             { return nil }
+func (*captureQueue) CountWaiting(context.Context, string) (int64, error)   { return 0, nil }
+func (*captureQueue) Unfinished(context.Context, string, any) (bool, error) { return false, nil }
+func (c *captureQueue) Work(context.Context, ...string) error               { return nil }
 
 // TestPushBookkeepingRidesTheQueue: with a queue wired, afterReceive
 // enqueues one repo.pushed job carrying everything the bookkeeping needs

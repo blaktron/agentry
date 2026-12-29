@@ -62,6 +62,12 @@ UTF-8 or one holding a NUL is 422 `voice-invalid`. Both are refused before
 anything is admitted or stored. A session has the account's authority; the
 desktop's and the CLI's sign-in grant carries both voice scopes.
 
+A voice whose data key no longer unwraps for its owner can never be read
+again: the key it was wrapped to is gone, as it is after the key store
+behind the wrapper was started afresh or the database was restored without
+it. Every route but the delete then answers 409 `voice-unopenable`. `DELETE
+/voice` needs no key, and the next `PUT` starts a new voice.
+
 ## The review
 
 A version goes live only when its review passes it. The review is a
