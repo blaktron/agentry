@@ -586,18 +586,15 @@ func collapseWS(s string) string {
 // --- (g) CSS-hidden / hidden markup --------------------------------------
 
 var (
-	hiddenAttrRe   = regexp.MustCompile(`(?i)<[a-z][a-z0-9]*\b[^>]*\shidden(\s|=|>|/)`)
-	displayNoneRe  = regexp.MustCompile(`(?i)display\s*:\s*none`)
-	visHiddenRe    = regexp.MustCompile(`(?i)visibility\s*:\s*hidden`)
-	fontSizeZeroRe = regexp.MustCompile(`(?i)font-size\s*:\s*0(?:\.0+)?\s*(?:px|pt|em|rem|%)?\b`)
-	styleAttrRe    = regexp.MustCompile(`(?is)style\s*=\s*(?:"([^"]*)"|'([^']*)')`)
+	hiddenAttrRe = regexp.MustCompile(`(?i)<[a-z][a-z0-9]*\b[^>]*\shidden(\s|=|>|/)`)
+	styleAttrRe  = regexp.MustCompile(`(?is)style\s*=\s*(?:"([^"]*)"|'([^']*)')`)
 )
 
 // detectCSSHidden flags markup that hides text from a human reader
 // while leaving it visible to a model: the hidden attribute,
-// display:none, visibility:hidden, font-size:0, and
-// same-color-as-background (white-on-white) styles. Runs on HTML and
-// Markdown (which allows raw HTML).
+// display:none, visibility:hidden, a font size nobody can read
+// (hiddenSizeMax), and same-color-as-background (white-on-white) styles.
+// Runs on HTML and Markdown (which allows raw HTML).
 func detectCSSHidden(path string, content []byte, lm *lineMap) []Finding {
 	if !isHTMLBearingFile(path) {
 		return nil
@@ -613,22 +610,16 @@ func detectCSSHidden(path string, content []byte, lm *lineMap) []Finding {
 	for _, m := range hiddenAttrRe.FindAllIndex(content, -1) {
 		add(m[0], "hidden-attribute")
 	}
-	for _, m := range displayNoneRe.FindAllIndex(content, -1) {
-		add(m[0], "display:none")
-	}
-	for _, m := range visHiddenRe.FindAllIndex(content, -1) {
-		add(m[0], "visibility:hidden")
-	}
-	for _, m := range fontSizeZeroRe.FindAllIndex(content, -1) {
-		add(m[0], "font-size:0")
-	}
-	for _, m := range styleAttrRe.FindAllSubmatchIndex(content, -1) {
-		inner := submatchString(content, m, 1) // double-quoted body
-		if inner == "" {
-			inner = submatchString(content, m, 2) // single-quoted body
-		}
-		if fg, bg, ok := sameColorBackground(inner); ok {
-			hits = append(hits, hit{line: lm.lineOf(m[0]), pattern: "same-color-background:" + fg + "/" + bg})
+	for _, v := range cssViews(content) {
+		v.hidingDeclarations(add)
+		for _, m := range styleAttrRe.FindAllSubmatchIndex(v.text, -1) {
+			inner := submatchString(v.text, m, 1) // double-quoted body
+			if inner == "" {
+				inner = submatchString(v.text, m, 2) // single-quoted body
+			}
+			if fg, bg, ok := sameColorBackground(cssCommentRe.ReplaceAllString(inner, " ")); ok {
+				add(v.offset(m[0]), "same-color-background:"+fg+"/"+bg)
+			}
 		}
 	}
 
