@@ -3263,7 +3263,9 @@ paths:
         413 `upload-too-large`, a tree past the pack's caps 413
         `knowledge-too-large`, a tree that is not the digest its header
         names 422 `knowledge-digest-mismatch`, and a tree past the owner's
-        allocation 413 `knowledge-allocation` with `bytes` and `max`. The
+        allocation 413 `knowledge-allocation` with `bytes`, `max` and
+        `enabled`: when `enabled` is false the allocation is not in force
+        and takes no more knowledge, and `max` is left out. The
         registry opens it to check it before it keeps it, stores it
         sealed, and queues its scan: the pack is `scanning` until the scan
         ends and `ready` after, findings or not.
@@ -5821,7 +5823,7 @@ components:
 
     KnowledgeUsage:
       type: object
-      required: [bytes, max, packs, used, pooled]
+      required: [bytes, max, enabled, packs, used, pooled]
       properties:
         bytes:
           type: integer
@@ -5840,7 +5842,13 @@ components:
         max:
           type: integer
           format: int64
-          description: The allocation; 0 is no cap.
+          description: The allocation; 0 is no cap while `enabled` is true.
+        enabled:
+          type: boolean
+          description: >-
+            Whether the allocation is in force. When false it takes no new
+            knowledge and no pack may grow, whatever `max` says; what is
+            kept stays readable.
         pooled:
           type: boolean
           description: The allocation is shared with other owners.

@@ -3121,7 +3121,10 @@ type KnowledgeUsage struct {
 	// Bytes The bytes of every pack the caller keeps here.
 	Bytes int64 `json:"bytes"`
 
-	// Max The allocation; 0 is no cap.
+	// Enabled Whether the allocation is in force. When false it takes no new knowledge and no pack may grow, whatever `max` says; what is kept stays readable.
+	Enabled bool `json:"enabled"`
+
+	// Max The allocation; 0 is no cap while `enabled` is true.
 	Max int64 `json:"max"`
 
 	// Packs The packs the caller keeps here.
@@ -5657,7 +5660,7 @@ type ClientInterface interface {
 
 	// UploadKnowledgeTreeWithBody Upload a pack's sealed tree, which replaces the one before and is scanned.
 	//
-	// One PUT of the sealed tree (`pkg/packseal`: the pack's canonical tar sealed under its data key), at most a 10 MB pack; past that 413 `upload-too-large`, a tree past the pack's caps 413 `knowledge-too-large`, a tree that is not the digest its header names 422 `knowledge-digest-mismatch`, and a tree past the owner's allocation 413 `knowledge-allocation` with `bytes` and `max`. The registry opens it to check it before it keeps it, stores it sealed, and queues its scan: the pack is `scanning` until the scan ends and `ready` after, findings or not.
+	// One PUT of the sealed tree (`pkg/packseal`: the pack's canonical tar sealed under its data key), at most a 10 MB pack; past that 413 `upload-too-large`, a tree past the pack's caps 413 `knowledge-too-large`, a tree that is not the digest its header names 422 `knowledge-digest-mismatch`, and a tree past the owner's allocation 413 `knowledge-allocation` with `bytes`, `max` and `enabled`: when `enabled` is false the allocation is not in force and takes no more knowledge, and `max` is left out. The registry opens it to check it before it keeps it, stores it sealed, and queues its scan: the pack is `scanning` until the scan ends and `ready` after, findings or not.
 	//
 	// Takes any type of body and a specified content type.
 	//
@@ -7996,7 +7999,7 @@ func (c *Client) DownloadKnowledgeTree(ctx context.Context, packId KnowledgePack
 
 // UploadKnowledgeTreeWithBody Upload a pack's sealed tree, which replaces the one before and is scanned.
 //
-// One PUT of the sealed tree (`pkg/packseal`: the pack's canonical tar sealed under its data key), at most a 10 MB pack; past that 413 `upload-too-large`, a tree past the pack's caps 413 `knowledge-too-large`, a tree that is not the digest its header names 422 `knowledge-digest-mismatch`, and a tree past the owner's allocation 413 `knowledge-allocation` with `bytes` and `max`. The registry opens it to check it before it keeps it, stores it sealed, and queues its scan: the pack is `scanning` until the scan ends and `ready` after, findings or not.
+// One PUT of the sealed tree (`pkg/packseal`: the pack's canonical tar sealed under its data key), at most a 10 MB pack; past that 413 `upload-too-large`, a tree past the pack's caps 413 `knowledge-too-large`, a tree that is not the digest its header names 422 `knowledge-digest-mismatch`, and a tree past the owner's allocation 413 `knowledge-allocation` with `bytes`, `max` and `enabled`: when `enabled` is false the allocation is not in force and takes no more knowledge, and `max` is left out. The registry opens it to check it before it keeps it, stores it sealed, and queues its scan: the pack is `scanning` until the scan ends and `ready` after, findings or not.
 //
 // Takes any type of body and a specified content type.
 //
@@ -19777,7 +19780,7 @@ type ClientWithResponsesInterface interface {
 
 	// UploadKnowledgeTreeWithBodyWithResponse Upload a pack's sealed tree, which replaces the one before and is scanned.
 	//
-	// One PUT of the sealed tree (`pkg/packseal`: the pack's canonical tar sealed under its data key), at most a 10 MB pack; past that 413 `upload-too-large`, a tree past the pack's caps 413 `knowledge-too-large`, a tree that is not the digest its header names 422 `knowledge-digest-mismatch`, and a tree past the owner's allocation 413 `knowledge-allocation` with `bytes` and `max`. The registry opens it to check it before it keeps it, stores it sealed, and queues its scan: the pack is `scanning` until the scan ends and `ready` after, findings or not.
+	// One PUT of the sealed tree (`pkg/packseal`: the pack's canonical tar sealed under its data key), at most a 10 MB pack; past that 413 `upload-too-large`, a tree past the pack's caps 413 `knowledge-too-large`, a tree that is not the digest its header names 422 `knowledge-digest-mismatch`, and a tree past the owner's allocation 413 `knowledge-allocation` with `bytes`, `max` and `enabled`: when `enabled` is false the allocation is not in force and takes no more knowledge, and `max` is left out. The registry opens it to check it before it keeps it, stores it sealed, and queues its scan: the pack is `scanning` until the scan ends and `ready` after, findings or not.
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -30723,7 +30726,7 @@ func (c *ClientWithResponses) DownloadKnowledgeTreeWithResponse(ctx context.Cont
 
 // UploadKnowledgeTreeWithBodyWithResponse Upload a pack's sealed tree, which replaces the one before and is scanned.
 //
-// One PUT of the sealed tree (`pkg/packseal`: the pack's canonical tar sealed under its data key), at most a 10 MB pack; past that 413 `upload-too-large`, a tree past the pack's caps 413 `knowledge-too-large`, a tree that is not the digest its header names 422 `knowledge-digest-mismatch`, and a tree past the owner's allocation 413 `knowledge-allocation` with `bytes` and `max`. The registry opens it to check it before it keeps it, stores it sealed, and queues its scan: the pack is `scanning` until the scan ends and `ready` after, findings or not.
+// One PUT of the sealed tree (`pkg/packseal`: the pack's canonical tar sealed under its data key), at most a 10 MB pack; past that 413 `upload-too-large`, a tree past the pack's caps 413 `knowledge-too-large`, a tree that is not the digest its header names 422 `knowledge-digest-mismatch`, and a tree past the owner's allocation 413 `knowledge-allocation` with `bytes`, `max` and `enabled`: when `enabled` is false the allocation is not in force and takes no more knowledge, and `max` is left out. The registry opens it to check it before it keeps it, stores it sealed, and queues its scan: the pack is `scanning` until the scan ends and `ready` after, findings or not.
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
