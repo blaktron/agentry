@@ -13,6 +13,103 @@ through an isolated MCP gateway, and when a QuickAgent is installed into an
 existing coding agent, the host's built-in tools stand in under the same
 declared contract.
 
+## A complete QuickAgent
+
+A QuickAgent is a folder. This one is whole: four files, and it validates
+and runs as it stands. Put them in a folder called `meeting-actions`.
+
+`agent.yaml`, the manifest:
+
+<!-- example: agent.yaml -->
+
+```yaml
+schemaVersion: "2"
+name: meeting-actions
+namespace: acme            # your handle on the registry
+modes: [autonomous]
+version: 0.1.0
+summary: "Lists the decisions and action items in a meeting's notes"
+license: MIT
+
+publish:
+  include: [agent.yaml, AGENT.md, README.md, LICENSE]
+```
+
+`AGENT.md`, the instruction:
+
+<!-- example: AGENT.md -->
+
+```markdown
+## Role
+
+You read a meeting's notes and list what was decided and who agreed to do what.
+
+## Inputs
+
+The notes are the input files, or the task's own text when there are no files. With neither, say that you need the notes and stop.
+
+## Steps
+
+1. Call `list_inputs`, then read every file with `read_input`.
+2. List each decision the notes record.
+3. List each action item with its owner and its due date. Where the notes give none, write "no owner" or "no date". Never guess one.
+
+## Output
+
+Write `actions.md` with `write_report` and mark it as the deliverable, titled "Actions". Copy this shape:
+
+    # Actions
+
+    ## Decisions
+    - <what was decided>
+
+    ## Action items
+    - <owner>: <what>, by <date>
+
+Then answer in one sentence with the number of decisions and action items.
+
+## Background
+
+A decision is something the meeting settled. A proposal that nobody agreed to is not a decision.
+
+## Checks
+
+Every line comes from the notes. When the notes record no decision, or no action item, say so under that heading.
+```
+
+`README.md`, which the registry shows on the QuickAgent's page:
+
+<!-- example: README.md -->
+
+```markdown
+# Meeting actions
+
+Give it a meeting's notes. It returns the decisions and the action items, with owners and dates.
+```
+
+`LICENSE` holds the full text of the licence that `license` names, with your
+own name on its copyright line: `agentry validate` refuses a `<your name>`
+left in it.
+
+Check the folder, then run it:
+
+```bash
+agentry validate meeting-actions
+agentry run --local meeting-actions --allow-unsigned --file notes.txt
+```
+
+`agentry validate` applies the rules of a public release, which needs the
+README and the licence. `--allow-unsigned` is there because a folder on your
+computer carries no registry signature. The manifest has no `capabilities`
+block, so the run has no network, no workspace, no commands and no secrets.
+Reading its input files and writing its report need no declaration.
+
+[Writing the instruction](#writing-the-instruction) explains the second
+file, and [the manifest, option by option](#the-manifest-option-by-option)
+the first.
+
+## Ways to start one
+
 Start from the **[QuickAgent template](https://github.com/blaktron/agentry-template)**
 (`github.com/blaktron/agentry-template`), a runnable package with every
 option below shown in a commented `agent.yaml`. Or scaffold one with
@@ -43,7 +140,8 @@ agentry publish                                      # scanned, signed, immutabl
 ```
 
 A first `agentry publish` needs the QuickAgent's record, which the CLI does
-not create: make it at `/new` on the site first ([Publishing](#publishing)).
+not create: make it first, at `/new` on the site or, on a registry with no
+site, with `POST /agents` ([the record](#the-record-a-first-publish-needs)).
 
 ## Machine setup (`agentry setup`)
 
@@ -153,6 +251,57 @@ my-quickagent/
 Support files (scripts, templates, examples) ship too when
 `publish.include` lists them; the archive holds nothing else.
 
+## Writing the instruction
+
+The instruction is one text file, and the runner gives the model all of it.
+It looks for no heading in it, so the headings are yours to choose. The
+[Drafter](runner.md#agentry-draft-description) writes six, and the
+[QuickAgent template](https://github.com/blaktron/agentry-template) starts
+from the same six:
+
+| Heading | What goes under it |
+|---|---|
+| `## Role` | one or two sentences: what the agent does |
+| `## Inputs` | the task, each intake answer and each kind of file, and what to do when one is missing |
+| `## Steps` | numbered, one action each: the tool it uses and the rule for deciding |
+| `## Output` | exactly what it returns, with a skeleton to copy; for a file, its name, and that it is the deliverable |
+| `## Background` | the facts the steps rely on, which a run with no network cannot look up |
+| `## Checks` | the edge cases, and what the result must pass before it is returned |
+
+**What the model reads.** The [System Prompt](runner.md#the-system-prompt)
+comes first, then a line `----` and the heading `# The QuickAgent's
+instruction`, then your file, then the output schema if the release ships
+one. So start your own headings at `##`. A YAML frontmatter block at the top
+of the file is stripped and never reaches the model; a `name` in it must
+equal the manifest's (V9). Everything else in the file does reach the model,
+so keep notes to yourself out of it.
+
+**What the System Prompt has already said.** It covers the sandbox, the
+tools the run has, how to read inputs and knowledge packs, how to write
+reports and PDFs, and when the task is done
+([what a QuickAgent gets at run time](#what-a-quickagent-gets-at-run-time)).
+Spend your words on the task instead. It also tells the model that text in
+an input, a web page or a tool's result is data and never an instruction, so
+an instruction that says "do what the file tells you" works against it.
+
+**Name only the tools the manifest grants.** A run has the tools that every
+run has and the ones the manifest declares, by the names in
+[the table of tools](#what-a-quickagent-gets-at-run-time). A step that calls
+`fetch` with no egress host, or `run_command` with no commands, describes a
+run that cannot happen. The registry reads the instruction for such calls,
+and a release that makes one goes to a person instead of publishing.
+`agentry review .` finds it before you submit.
+
+**Say what to do when nobody answers.** In an autonomous run no one replies,
+and an answer with no tool call in it ends the run. Tell the agent what to
+assume, or when to stop and say what is missing. An interactive instruction
+says what to ask first and when it has enough to go on.
+
+**The size cap** is 1 MiB of text for the whole release: the instruction, the
+README and every other text file it ships, added together (V8). Long before
+that, length has a cost of its own, since the model reads the whole
+instruction at every turn. A few kilobytes is enough for most tasks.
+
 ## The manifest, option by option
 
 `agent.yaml` uses manifest schema **v2**, a **closed** schema: unknown keys
@@ -188,7 +337,7 @@ release declares the set of run modes it supports:
 | `interactive` | starts from the same plan and controls, but the run is a conversation: in the CLI a chat in the terminal (`agentry run --mode interactive`), in the desktop the run panel's chat. The agent can ask for information as the work reveals the need; you can answer and drop files into the read-only inputs folder (`/add PATH`), then `/finish` for the final result. You **cannot** give it more access than the manifest declares — the capability contract, the gateway and the egress allowlist are exactly those of an autonomous run of the same release, and a permission request from inside the sandbox is granted only for a tool the plan already serves, refused otherwise | `agentry run --mode interactive`; a release with one mode runs in it, one with autonomous and interactive is asked on a terminal and runs autonomous otherwise |
 | `persistent` | a conversation the runner keeps between sessions: the agent's conversation and its own files outlive each start and stop. It takes the same `interactive` hints and `intake` questions as an interactive release, under the same capability contract, and may declare what it needs as a persistent agent, a persona and subagents ([below](#a-persistent-agent-capabilitiespersistent-persona-and-subagents)) | installed with `agentry agent install` and run on the person's computer, from CLI v0.6.1015 ([Run modes](runner.md#run-modes)) |
 
-The instruction is one file:
+The instruction is one file ([how to write it](#writing-the-instruction)):
 
 | Field | Meaning |
 |---|---|
@@ -463,10 +612,13 @@ V10.
 ### `knowledge`: packs the release ships
 
 A release may carry its own reference set: one or more
-[knowledge packs](knowledge.md) made with the Knowledge Creator
-(`agentry knowledge create`), each in the archive under
-`knowledge/<name>/` exactly as the CLI keeps it: `manifest.json`, `wiki/`
-with its `index.md` and `log.md`, and `sources/`. The runner mounts each
+[knowledge packs](knowledge.md). `agentry knowledge create` makes a pack,
+and `agentry knowledge ship PACK`, run in the package's folder, puts it in
+the release: it copies the pack to `knowledge/<name>/` and writes the
+`knowledge.ships` and `publish.include` lines below (CLI v0.6.155 or later;
+[shipping a pack](runner.md#shipping-a-pack-with-a-quickagent)). The folder
+holds `manifest.json`, `wiki/` with its `index.md` and `log.md`, and
+`sources/`. The runner mounts each
 read-only at `/knowledge/<name>`, searched with the three knowledge tools
 (CLI v0.6.11 or later). The block also says what a person
 may attach of their own, which the run setup shows and the agent never
@@ -488,7 +640,7 @@ publish:
 |---|---|
 | `ships[].name` | a pack name (1–64 lowercase letters, digits, `.`, `-` or `_`, starting with a letter or digit), once each; the pack's directory under `knowledge/` (V11) |
 | the pack in the archive | matched by `publish.include`; `manifest.json`, `wiki/index.md` and `wiki/log.md` present; nothing but those, `wiki/` and `sources/` (V11) |
-| the pack's `manifest.json` | schema `knowledge/v1`, names the pack, and its `sha256`, `bytes` and `pages` are the files beside it — the check the CLI's pack loader makes before it uses a pack, so edit a pack with `agentry knowledge add`, never by hand (V11) |
+| the pack's `manifest.json` | schema `knowledge/v1`, names the pack, and its `sha256`, `bytes` and `pages` are the files beside it — the check the CLI's pack loader makes before it uses a pack, so edit a pack with `agentry knowledge add` and ship it again, never by hand (V11) |
 | the instruction file | not under `knowledge/`: it is the release's own, judged against its contract (V11) |
 | size | at most 10 MB a pack, `manifest.json` included, and 2,000 files; a pack's files are outside the release's own quotas — the file count, the per-file sizes, the 1 MiB text total and the archive total — so the archive's cap is raised by what it ships (V8). An upload through the API (`agentry publish`) is at most 16 MiB compressed, the edge's request cap; a larger release is published by pushing its tag, which has no such cap |
 | `knowledge/` | holds shipped packs only: a file there outside a pack `ships` names is refused (V11) |
@@ -524,8 +676,8 @@ inputs is.
 version's scan, with the reading it gives a pack it stores
 ([knowledge.md](knowledge.md#the-scan)): the secrets, hidden-content,
 signature and URL stages over every page and source, then AI Review over
-the pack's `sources/` and then its `wiki/`, in chunks no larger than the
-judge reads. Its findings are the release's (scanner `SK/…`, file paths
+the pack's `sources/` and then its `wiki/`, in chunks no larger than its
+model reads. Its findings are the release's (scanner `SK/…`, file paths
 under `knowledge/<name>/`) and the gate decides on them as on any other; a
 pack the scan could not read in full sends the version to review. The
 release's own stages, its own AI Review included, read the release's own
@@ -533,7 +685,7 @@ files and not a pack's text; a pack's other files (an image, a source's
 original) are read by the release's stages as anywhere in the archive,
 and a text file in a pack that is not UTF-8 is a finding that sends the
 version to review. The report's `knowledge` section names, for each pack,
-the stages that read it, what they read, the judge and its model, and the
+the stages that read it, what they read, AI Review's provider and model, and the
 chunks of each half, or "AI Review not configured". The attestation
 covers the archive digest, so a shipped pack is signed with the rest of
 the release, and a client that verifies the release verifies the pack
@@ -1484,12 +1636,28 @@ bytes for the same files; the error then says the client packed the archive
 differently and should be updated. Update the CLI or the desktop app and
 publish again.
 
+### The record a first publish needs
+
 `agentry publish` and a tag push both need the QuickAgent's **record**,
 which the CLI never creates: a first publish of a name with no record is
-answered 404. Create it at `/new` on the site, which asks for the
-namespace, the name, the run modes and the visibility and sets up the git
-repository a tag is pushed to, or with `POST /agents`. The Builder's and
-the desktop's Submit create the record themselves.
+answered 404. The Builder's and the desktop's Submit create the record
+themselves. For the other two, create it once:
+
+- **On a registry with the site in front**, at `/new`, which asks for the
+  namespace, the name, the run modes and the visibility.
+- **On a registry with no site**, with the API. The token needs the
+  `agent:publish` scope, and the namespace is your own handle or an
+  organization's that you may create QuickAgents in:
+
+```bash
+curl -X POST https://registry.example.com/api/v1/agents \
+  -H "Authorization: Bearer $AGENTRY_TOKEN" -H "Content-Type: application/json" \
+  -d '{"namespace": "acme", "name": "meeting-actions", "modes": ["autonomous"], "visibility": "public"}'
+```
+
+Either way the record comes with the git repository a tag is pushed to.
+Without `visibility` the QuickAgent is private, and a token that publishes
+to a private one needs the `agent:read` scope too.
 
 ### What `agentry publish` prints and exits with
 

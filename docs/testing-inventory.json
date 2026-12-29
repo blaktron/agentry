@@ -5812,6 +5812,19 @@
           ]
         },
         {
+          "path": "pkg/manifest/quickagentsdoc_test.go",
+          "tests": [
+            "TestDocsOpeningExampleValidates",
+            "TestDocsStateTheQuotas"
+          ],
+          "fuzz": [],
+          "benchmarks": [],
+          "fixtureEntryPoint": false,
+          "dependencyHints": [
+            "source/file contract"
+          ]
+        },
+        {
           "path": "pkg/manifest/rename_test.go",
           "tests": [
             "TestRenameSetsTheNamespaceAndNameAndKeepsTheRest",
