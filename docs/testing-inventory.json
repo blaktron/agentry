@@ -2506,6 +2506,7 @@
           "tests": [
             "TestForkCopiesOnlyTheReleasesHistoryAndWritesOneRenamingCommit",
             "TestForkFromAnArchiveAndAnOriginNeverPushed",
+            "TestTwoDotsInsideAFileNameAreAnOrdinaryName",
             "TestForkRefusesWhatIsNotAnObjectOrARef",
             "TestForkFromAnArchiveNeverLetsGitReadItAsAWorkTree",
             "TestForkCopiesNothingNoTagPointsAt",
