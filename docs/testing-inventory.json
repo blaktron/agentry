@@ -2178,6 +2178,10 @@
             "TestFileStreamWritesNDJSON",
             "TestFileStreamRotatesDaily",
             "TestFileStreamDropsWhenBufferFull",
+            "TestFileStreamDropsOnlyTheRecordItCannotEncode",
+            "TestFileStreamKeepsWhatTheFileRefuses",
+            "TestFileStreamStaysBoundedWhenTheFileRefuses",
+            "TestFileStreamWritesARecordWholeAfterATornLine",
             "TestNewStreamKinds",
             "TestFileStreamBackgroundFlushAndClose",
             "TestWriterStreamDefaultsToNop",
@@ -2189,7 +2193,8 @@
           "benchmarks": [],
           "fixtureEntryPoint": false,
           "dependencyHints": [
-            "source/file contract"
+            "source/file contract",
+            "explicit skip"
           ]
         }
       ]
@@ -3131,6 +3136,7 @@
             "TestExtensionInstrumentIsScrapedWithTheResourceLabels",
             "TestExtensionCannotShadowACoreName",
             "TestExtensionInstrumentLeavesThroughOTLP",
+            "TestAMalformedOTLPEndpointIsRefused",
             "TestNilMetricsHandsANoOpExtensionMeter",
             "TestExtensionCannotShadowAHistogramSeries",
             "TestASeriesAttributeNeverOverridesAResourceLabel",

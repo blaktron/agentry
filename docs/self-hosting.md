@@ -651,7 +651,7 @@ Env: `AGENTRY_AUDIT_STREAM_KIND`, `AGENTRY_AUDIT_STREAM_DIR`,
 `AGENTRY_AUDIT_STREAM_FLUSH`, `AGENTRY_AUDIT_STREAM_S3_BUCKET`,
 `AGENTRY_AUDIT_RETENTION_DAYS`.
 
-- `file` appends one `audit-YYYY-MM-DD.ndjson` per UTC day to `streamDir`.
+- `file` appends one `audit-YYYYMMDD.ndjson` per UTC day to `streamDir`.
   Rotate and ship those with whatever you already use.
 - `log` mirrors every event as one line on the server's own log,
   `event=audit.<action>` ([the log contract](logging.md)), so it lands

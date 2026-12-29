@@ -10,6 +10,7 @@ import (
 	"net/url"
 	"strings"
 	"testing"
+	"unicode/utf8"
 
 	"github.com/blaktron/agentry/internal/auth"
 	"github.com/blaktron/agentry/internal/logx"
@@ -72,12 +73,34 @@ func TestRequestIDStampedFromContext(t *testing.T) {
 		t.Fatal("With() lost the request id stamping")
 	}
 
-	// So does WithGroup(): the id is still on the line, wherever the group
-	// puts it.
+	// So does WithGroup(), at the line's top level, where a filter on
+	// request_id looks. Everything else is where the groups put it.
+	grouped := log.With("before", 1).WithGroup("g").With("in", 2).WithGroup("").WithGroup("h")
+	want := `"service":"agentryd","role":"all","version":"test","before":1,"request_id":"abc123def456","g":{"in":2,"h":{"k":"v"}}}`
 	buf.Reset()
-	log.WithGroup("g").InfoContext(ctx, "grouped")
-	if !strings.Contains(buf.String(), `"request_id":"abc123def456"`) {
-		t.Fatalf("WithGroup() lost the request id stamping: %s", buf.String())
+	grouped.InfoContext(ctx, "grouped", "k", "v")
+	if got := strings.TrimSpace(buf.String()); !strings.HasSuffix(got, want) {
+		t.Fatalf("a grouped line is %s, want it to end %s", got, want)
+	}
+	// Outside a request the grouped line has the same shape without the id.
+	buf.Reset()
+	grouped.Info("grouped", "k", "v")
+	if got := strings.TrimSpace(buf.String()); !strings.HasSuffix(got, strings.Replace(want, `"request_id":"abc123def456",`, "", 1)) {
+		t.Fatalf("a grouped line outside a request is %s", got)
+	}
+	// Two loggers made from one grouped logger do not see each other's
+	// attributes or groups.
+	base := log.WithGroup("g").With("a", 1).With("b", 2)
+	one, two := base.With("one", 1), base.WithGroup("two")
+	buf.Reset()
+	one.InfoContext(ctx, "one")
+	if got := strings.TrimSpace(buf.String()); !strings.HasSuffix(got, `"g":{"a":1,"b":2,"one":1}}`) {
+		t.Fatalf("the first of two loggers made from one wrote %s", got)
+	}
+	buf.Reset()
+	two.InfoContext(ctx, "two", "k", "v")
+	if got := strings.TrimSpace(buf.String()); !strings.HasSuffix(got, `"g":{"a":1,"b":2,"two":{"k":"v"}}}`) {
+		t.Fatalf("the second of two loggers made from one wrote %s", got)
 	}
 
 	// The lookup itself: an empty context, and no context at all, carry no id.
@@ -424,12 +447,20 @@ func TestMaskEmail(t *testing.T) {
 		"a@b.io":             "a…@b.io",
 		"first.last@corp.eu": "f…@corp.eu",
 		"odd@local@host.org": "o…@host.org",
+		"é@x.com":            "é…@x.com",
+		"élodie@x.com":       "é…@x.com",
+		"日本@example.jp":      "日…@example.jp",
+		"\xffx@example.com":  "\uFFFD…@example.com",
 		"@example.com":       "…",
 		"no-at-sign":         "…",
 		"":                   "…",
 	} {
-		if got := logx.MaskEmail(in); got != want {
+		got := logx.MaskEmail(in)
+		if got != want {
 			t.Errorf("MaskEmail(%q) = %q, want %q", in, got, want)
+		}
+		if !utf8.ValidString(got) {
+			t.Errorf("MaskEmail(%q) = %q, not valid UTF-8", in, got)
 		}
 	}
 	if got := logx.MaskEmail("alice@example.com"); strings.Contains(got, "lice") {

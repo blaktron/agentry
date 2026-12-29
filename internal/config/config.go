@@ -371,7 +371,8 @@ type VerificationKey struct {
 type Telemetry struct {
 	// OTLPEndpoint is the collector base URL, e.g. http://localhost:4318 for
 	// the ADOT sidecar. Empty disables OTLP export; /metrics stays on either
-	// way, so a self-hosted instance is never dark.
+	// way, so a self-hosted instance is never dark. Anything but an http or
+	// https URL with a host stops the server from starting.
 	OTLPEndpoint string `yaml:"otlpEndpoint"`
 	// ExportInterval is the OTLP flush period (default 30s, matching the
 	// collector's batch timeout).

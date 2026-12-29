@@ -19,6 +19,7 @@ import (
 	"runtime"
 	"strconv"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -336,6 +337,180 @@ func TestFileStreamDropsWhenBufferFull(t *testing.T) {
 	for _, l := range archiveLines(t, lst.dir) {
 		if strings.Contains(l, extra.String()) {
 			t.Fatal("the dropped record reached the archive")
+		}
+	}
+}
+
+// A record that cannot be written as JSON is dropped alone, counted and
+// logged as a dropped record is; the ones queued around it are written.
+func TestFileStreamDropsOnlyTheRecordItCannotEncode(t *testing.T) {
+	var logbuf bytes.Buffer
+	st, err := NewFileStream(t.TempDir(), time.Hour, logx.New(logx.Options{W: &logbuf}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = st.Close() })
+	drops := 0
+	st.OnDrop = func() { drops++ }
+	before, bad, after := uuid.New(), uuid.New(), uuid.New()
+	st.Append(Record{ID: before, OccurredAt: time.Now().UTC(), ActorKind: string(ActorSystem), Action: string(ActionUserLogin)})
+	st.Append(Record{ID: bad, OccurredAt: time.Now().UTC(), ActorKind: string(ActorSystem), Action: string(ActionPATRevoke), Detail: json.RawMessage(`{"cut`)})
+	st.Append(Record{ID: after, OccurredAt: time.Now().UTC(), ActorKind: string(ActorSystem), Action: string(ActionUserLogin)})
+	if err := st.Flush(t.Context()); err == nil || !strings.Contains(err.Error(), "audit: stream encode") {
+		t.Fatalf("flush = %v, want an error that says a record was refused", err)
+	}
+	lines := archiveLines(t, st.dir)
+	if len(lines) != 2 || !strings.Contains(lines[0], before.String()) || !strings.Contains(lines[1], after.String()) {
+		t.Fatalf("the archive holds %q, want the records before and after the refused one", lines)
+	}
+	drop := line(t, &logbuf)
+	if drops != 1 || drop["event"] != "failopen.audit_stream_drop" || drop["level"] != "ERROR" || drop["action"] != string(ActionPATRevoke) || drop["id"] != bad.String() || drop["err"] == nil {
+		t.Fatalf("OnDrop fired %d times and the log line is %v", drops, drop)
+	}
+	// It is gone, not queued to be refused again.
+	if err := st.Flush(t.Context()); err != nil || drops != 1 {
+		t.Fatalf("a second flush: %v, %d drops", err, drops)
+	}
+}
+
+// A file that refuses a write loses nothing: the record it refused and the
+// ones behind it stay queued, in order, ahead of what arrives meanwhile.
+func TestFileStreamKeepsWhatTheFileRefuses(t *testing.T) {
+	dir := t.TempDir()
+	st, err := NewFileStream(dir, time.Hour, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = st.Close() })
+	drops := 0
+	st.OnDrop = func() { drops++ }
+	full, err := os.OpenFile("/dev/full", os.O_WRONLY, 0)
+	if err != nil {
+		t.Skipf("no always-full device here: %v", err)
+	}
+	t.Cleanup(func() { _ = full.Close() })
+	st.f, st.day = full, time.Now().UTC().Format("20060102")
+
+	var want []string
+	queue := func() {
+		id := uuid.New()
+		want = append(want, id.String())
+		st.Append(Record{ID: id, OccurredAt: time.Now().UTC(), ActorKind: string(ActorSystem), Action: string(ActionUserLogin)})
+	}
+	queue()
+	queue()
+	if err := st.Flush(t.Context()); !errors.Is(err, syscall.ENOSPC) {
+		t.Fatalf("flush to a full disk = %v, want ENOSPC", err)
+	}
+	queue()
+	_ = full.Close()
+	st.f = nil // the disk has room again
+	if err := st.Flush(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	lines := archiveLines(t, dir)
+	if len(lines) != len(want) || drops != 0 {
+		t.Fatalf("the archive holds %d lines and %d records were dropped, want %d and 0", len(lines), drops, len(want))
+	}
+	for i, id := range want {
+		if !strings.Contains(lines[i], id) {
+			t.Errorf("line %d is %s, want record %s", i, lines[i], id)
+		}
+	}
+}
+
+// What a refused flush puts back counts against the buffer's bound: the
+// records queued while it ran are dropped past it, the oldest are kept.
+func TestFileStreamStaysBoundedWhenTheFileRefuses(t *testing.T) {
+	st, err := NewFileStream(t.TempDir(), time.Hour, slog.New(slog.DiscardHandler))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = st.Close() })
+	full, err := os.OpenFile("/dev/full", os.O_WRONLY, 0)
+	if err != nil {
+		t.Skipf("no always-full device here: %v", err)
+	}
+	t.Cleanup(func() { _ = full.Close() })
+	st.f, st.day = full, time.Now().UTC().Format("20060102")
+	rec := func() Record {
+		return Record{ID: uuid.New(), OccurredAt: time.Now().UTC(), ActorKind: string(ActorSystem), Action: string(ActionUserLogin)}
+	}
+	// The first record cannot be written, and while the flush says so a
+	// whole buffer of others arrives.
+	drops := 0
+	st.OnDrop = func() {
+		if drops++; drops == 1 {
+			for range fileStreamBufferMax {
+				st.Append(rec())
+			}
+		}
+	}
+	bad, kept := rec(), rec()
+	bad.Detail = json.RawMessage(`{"cut`)
+	st.Append(bad)
+	st.Append(kept)
+	if err := st.Flush(t.Context()); !errors.Is(err, syscall.ENOSPC) {
+		t.Fatalf("flush to a full disk = %v, want ENOSPC", err)
+	}
+	if len(st.buf) != fileStreamBufferMax || st.buf[0].ID != kept.ID || drops != 2 {
+		t.Fatalf("%d records queued and %d dropped, want %d with the refused one first, and 2", len(st.buf), drops, fileStreamBufferMax)
+	}
+}
+
+// shortWriter takes room bytes and then refuses.
+type shortWriter struct {
+	bytes.Buffer
+	room int
+}
+
+func (w *shortWriter) Write(p []byte) (int, error) {
+	n := min(len(p), w.room)
+	w.room -= n
+	w.Buffer.Write(p[:n])
+	if n < len(p) {
+		return n, syscall.ENOSPC
+	}
+	return n, nil
+}
+
+// A write that stops part way through a line leaves that part on a line of
+// its own, so the record is whole when it is written again.
+func TestFileStreamWritesARecordWholeAfterATornLine(t *testing.T) {
+	st, err := NewFileStream(t.TempDir(), time.Hour, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = st.Close() })
+	recs := make([]Record, 3)
+	for i := range recs {
+		recs[i] = Record{ID: uuid.New(), OccurredAt: time.Now().UTC(), ActorKind: string(ActorSystem), Action: string(ActionUserLogin)}
+	}
+	first, err := json.Marshal(recs[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	w := &shortWriter{room: len(first) + 1 + 10}
+	rest, err := st.write(w, recs)
+	if !errors.Is(err, syscall.ENOSPC) || len(rest) != 2 || rest[0].ID != recs[1].ID || rest[1].ID != recs[2].ID {
+		t.Fatalf("write into a short file = %d left, %v, want the second and third records", len(rest), err)
+	}
+	// Still full: nothing more is written, and the torn line is remembered.
+	if rest, err = st.write(w, rest); err == nil || len(rest) != 2 {
+		t.Fatalf("write into a full file = %d left, %v", len(rest), err)
+	}
+	w.room = 1 << 20
+	if rest, err = st.write(w, rest); err != nil || len(rest) != 0 {
+		t.Fatalf("write after the file has room = %d left, %v", len(rest), err)
+	}
+	lines := strings.Split(strings.TrimSuffix(w.String(), "\n"), "\n")
+	if len(lines) != 4 || len(lines[1]) != 10 {
+		t.Fatalf("the file holds %q, want the torn part alone on its line", lines)
+	}
+	for i, l := range []string{lines[0], lines[2], lines[3]} {
+		var got Record
+		if err := json.Unmarshal([]byte(l), &got); err != nil || got.ID != recs[i].ID {
+			t.Errorf("record %d is written as %q: %v", i, l, err)
 		}
 	}
 }

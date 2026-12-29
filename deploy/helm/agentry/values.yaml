@@ -150,9 +150,10 @@ config:
     model: ""
     region: ""
   telemetry:
-    # OTLP/HTTP endpoint (an OTel collector or ADOT sidecar). Empty disables
-    # OTLP export; /metrics stays served either way, so a cluster with a
-    # Prometheus scrape needs nothing here.
+    # OTLP/HTTP endpoint (an OTel collector or ADOT sidecar), an http or https
+    # URL such as http://collector:4318; anything else stops the server from
+    # starting. Empty disables OTLP export; /metrics stays served either way,
+    # so a cluster with a Prometheus scrape needs nothing here.
     otlpEndpoint: ""
   notify:
     # log | smtp. log records what WOULD have been sent — a fresh install
