@@ -3419,6 +3419,11 @@ paths:
                 $ref: "#/components/schemas/Voice"
         "404":
           description: The caller keeps no voice here (`voice-not-found`).
+        "409":
+          description: >-
+            The key that sealed the voice no longer exists, so its text can
+            no longer be opened (`voice-unopenable`). Every voice route but
+            the delete answers so; delete the voice to start again.
         "503":
           description: The store is off (`voice-unconfigured`) — no key wrapper, or no AI Review model that can review a voice.
         default:

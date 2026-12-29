@@ -39123,6 +39123,9 @@ func ParseGetVoiceResponse(rsp *http.Response) (*GetVoiceResponse, error) {
 	case rsp.StatusCode == 404:
 		break // No content-type
 
+	case rsp.StatusCode == 409:
+		break // No content-type
+
 	case rsp.StatusCode == 503:
 		break // No content-type
 
