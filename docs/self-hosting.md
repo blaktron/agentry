@@ -680,7 +680,10 @@ Size your storage for the upper bound.
 Each month's partition is created ahead of time: every process creates this
 month's and the next month's when it starts, and the worker checks again every
 hour. If neither has happened, events are still recorded, in
-`audit_events_default`, which pruning leaves alone.
+`audit_events_default`, and the worker's next check moves them into their
+month's partition. Audited changes wait while it copies a month. A process that
+finds events in the default partition when it starts logs a warning with their
+number.
 
 ### Notification email
 

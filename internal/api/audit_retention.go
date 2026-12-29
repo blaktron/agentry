@@ -15,6 +15,7 @@ package api
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgtype"
@@ -35,13 +36,19 @@ const auditPruneInterval = 24 * time.Hour
 // partitions ahead of time. The worker enqueues it at start and hourly.
 const JobAuditPartitions = "audit.partitions"
 
-// runAuditPartitions makes this month's and next month's partitions, so a
+// runAuditPartitions moves events that were written before their month had a
+// partition into it, then makes this month's and next month's partitions, so a
 // month's partition is there weeks before its first event.
 func (s *Server) runAuditPartitions(ctx context.Context, _ queue.Job) error {
 	if s.st == nil {
 		return nil
 	}
-	return s.st.EnsureAuditPartitions(ctx, time.Now())
+	moved, moveErr := s.st.MoveAuditDefaultRows(ctx)
+	for _, m := range moved {
+		s.log.InfoContext(ctx, "audit events moved out of the default partition", "month", m.Month, "rows", m.Rows)
+	}
+	_, err := s.st.EnsureAuditPartitions(ctx, time.Now())
+	return errors.Join(moveErr, err)
 }
 
 type auditPruneArgs struct {

@@ -4682,7 +4682,8 @@
           "path": "internal/store/audit_partitions_test.go",
           "tests": [
             "TestAuditWritesOutliveARolledBackFirstWriteOfTheMonth",
-            "TestEnsureAuditPartitionsMakesThisMonthAndTheNext"
+            "TestEnsureAuditPartitionsMakesThisMonthAndTheNext",
+            "TestMoveAuditDefaultRowsGivesEachMonthItsPartition"
           ],
           "fuzz": [],
           "benchmarks": [],

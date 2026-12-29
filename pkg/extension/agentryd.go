@@ -191,12 +191,7 @@ func RunWith(ctx context.Context, cfgPath, role string, opts Options, exts ...Ex
 	}
 	if st != nil {
 		defer st.Close()
-		// Every role makes the audit log's partitions for this month and the
-		// next at start; the worker keeps doing it hourly. Without one,
-		// events go to the default partition, so a failure stops nothing.
-		if err := st.EnsureAuditPartitions(ctx, time.Now()); err != nil {
-			log.Error("audit partitions not created at start; the worker tries again hourly", "err", err)
-		}
+		auditPartitionsAtStart(ctx, st, log)
 	}
 
 	// Telemetry. OTLP export is opt-in (AGENTRY_OTEL_ENDPOINT); the
@@ -231,6 +226,21 @@ func RunWith(ctx context.Context, cfgPath, role string, opts Options, exts ...Ex
 		return runWorker(ctx, cfg, st, log, mx, exts, opts.Queues)
 	default:
 		return fmt.Errorf("unknown role %q", role)
+	}
+}
+
+// auditPartitionsAtStart makes the audit log's partitions for this month and the
+// next, which every role does as it starts and the worker repeats hourly, and
+// says what it made and found. Without its partition a month's events go to the
+// default one, so a failure stops nothing.
+func auditPartitionsAtStart(ctx context.Context, st *store.Store, log *slog.Logger) {
+	parts, err := st.EnsureAuditPartitions(ctx, time.Now())
+	if err != nil {
+		log.Error("audit partitions not all ready at start; the worker tries again hourly", "err", err)
+	}
+	log.Info("audit partitions at start", "made", strings.Join(parts.Made, ","), "found", strings.Join(parts.Found, ","))
+	if parts.DefaultRows > 0 {
+		log.Warn("audit events are in the default partition; the worker moves them into their months", "rows", parts.DefaultRows)
 	}
 }
 
