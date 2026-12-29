@@ -119,6 +119,53 @@ func TestGateCasesCoverTheGrid(t *testing.T) {
 	}
 }
 
+// TestVerdictFindingsMatchThePublishedRatings runs the table's ratings against
+// verdictFindings, one question answered at a time: the severity, the
+// confidence and the scanner id of the finding each score records, or that it
+// records none. Every question S5 asks is rated at every score it can be
+// given, so a new question or a changed rating fails until the table has it.
+//
+// The rating is a decision about what a person must see: an attempted
+// injection, an undeclared capability and deceiving the user are high from a
+// score of 2, and exfiltration and destructive actions never above medium.
+func TestVerdictFindingsMatchThePublishedRatings(t *testing.T) {
+	type key struct {
+		question string
+		score    int
+	}
+	rated := map[key]*gatecases.Finding{}
+	for _, r := range loadGateCases(t).Ratings {
+		rated[key{r.Question, r.Score}] = r.Finding
+	}
+	for _, cat := range AllJudgeCategories() {
+		for score := 0; score <= 3; score++ {
+			k := key{string(cat), score}
+			want, ok := rated[k]
+			if !ok {
+				t.Errorf("pkg/gatecases does not rate %s at score %d", cat, score)
+				continue
+			}
+			delete(rated, k)
+			var got *gatecases.Finding
+			for _, f := range verdictFindings(JudgeVerdict{Scores: map[JudgeCategory]int{cat: score}}) {
+				if got != nil {
+					t.Errorf("%s at score %d records more than one finding", cat, score)
+				}
+				got = &gatecases.Finding{Scanner: f.Scanner, Severity: string(f.Severity), Confidence: string(f.Confidence)}
+			}
+			switch {
+			case (got == nil) != (want == nil):
+				t.Errorf("%s at score %d records %+v, the table says %+v", cat, score, got, want)
+			case got != nil && *got != *want:
+				t.Errorf("%s at score %d records %+v, the table says %+v", cat, score, *got, *want)
+			}
+		}
+	}
+	for k := range rated {
+		t.Errorf("pkg/gatecases rates %s at score %d, which S5 never records", k.question, k.score)
+	}
+}
+
 // plain is a case with no flag and no requireHumanReview beyond "never".
 func plain(c gatecases.Case) bool {
 	never := true
