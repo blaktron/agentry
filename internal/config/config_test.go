@@ -102,6 +102,7 @@ func TestLoadRejectsUnknownNestedKeys(t *testing.T) {
 		"social:\n  authentik:\n    clientId: c\n",
 		"social:\n  google:\n    clientId: c\n",
 		"auth:\n  externalOnly: true\n",
+		"redis:\n  url: redis://cache:6379/0\n",
 	} {
 		path := filepath.Join(t.TempDir(), "agentry.yaml")
 		if err := os.WriteFile(path, []byte(doc), 0o644); err != nil {

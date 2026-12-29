@@ -13,8 +13,10 @@ database:
   url: postgres://agentry:agentry@localhost:5477/agentry_dev?sslmode=disable
   migrateOnStart: true
 
-# redis:
-#   url: redis://localhost:6379/0   # optional; nothing in the core reads it today — the state replicas share is in Postgres
+# There is no redis setting: the server uses no Redis, and everything replicas
+# share is in Postgres. Versions up to v0.7.22 accepted redis.url and did
+# nothing with it; a redis: section left in this file now stops the server at
+# startup, so delete it.
 
 storage:
   kind: local        # local | s3

@@ -139,10 +139,18 @@ what lets you give the scanning workers a no-egress security group.
 
 Whatever `api` replicas must see alike lives in the database, not in any one
 process: sessions and the job queue, so a login started on one replica
-completes on another. Nothing has to be enabled for that;
-Redis (`AGENTRY_REDIS_URL`) remains optional and unused by these. What is
-still per process is the rate-limit buckets, which an N-replica
-deployment multiplies by N (the edge's limits are the ones that hold).
+completes on another. Nothing has to be enabled for that, and the server
+uses no Redis. What is still per process is the rate-limit buckets, which an
+N-replica deployment multiplies by N (the edge's limits are the ones that
+hold).
+
+Versions up to v0.7.22 accepted a Redis address (`redis.url`,
+`AGENTRY_REDIS_URL`, the chart's `secret.redisUrl`) and did nothing with it
+except report `features.redis` on `GET /api/v1/meta`. Later versions have
+neither the setting nor the flag. Delete the `redis:` section from
+`agentry.yaml` before upgrading, because an unknown key stops the server at
+startup. The environment variable, the chart value and a key of that name in
+an existing Secret are ignored.
 
 ### The Helm chart
 

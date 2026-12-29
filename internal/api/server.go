@@ -666,7 +666,6 @@ func (s *Server) requireDB(w http.ResponseWriter, r *http.Request) bool {
 // GetMeta implements GET /api/v1/meta: server version + feature flags.
 func (s *Server) GetMeta(w http.ResponseWriter, r *http.Request) {
 	features := map[string]bool{
-		"redis":   s.cfg.Redis.URL != "",
 		"signing": s.cfg.Signing.Kind != "none",
 		"judge":   s.cfg.Judge.Provider != "none",
 		"s3":      s.cfg.Storage.Kind == "s3",

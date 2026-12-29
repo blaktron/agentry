@@ -9,13 +9,11 @@
 #     config.storage.s3Bucket / s3Region and provide credentials via
 #     serviceAccount IRSA (recommended on EKS) or extraEnv (AWS_ACCESS_KEY_ID,
 #     AWS_SECRET_ACCESS_KEY, AWS_ENDPOINT_URL_S3 for non-AWS stores).
-#   * Redis (optional) — nothing the chart runs requires it, and
-#     nothing in the core reads secret.redisUrl today: setting it only
-#     reports features.redis on GET /api/v1/meta. The state a replica set
-#     must share — sessions and the queue — is in Postgres, so every api
-#     replica shares it as it is.
-#     What stays per process is the rate-limit buckets, so N
-#     replicas allow N times the budget behind the edge's own.
+#
+# The state a replica set must share — sessions and the queue — is in
+# Postgres, so every api replica shares it as it is. What stays per process
+# is the rate-limit buckets, so N replicas allow N times the budget behind
+# the edge's own.
 
 nameOverride: ""
 fullnameOverride: ""
@@ -213,10 +211,9 @@ secret:
   # Each role reads only the keys it uses (docs/self-hosting.md):
   # git the database URL and the sealing key, the worker also knowledge and
   # mail, the api all of them.
-  existingSecret: "" # if set, must provide keys: AGENTRY_DATABASE_URL, AGENTRY_AUTH_SEALING_KEY, and optionally AGENTRY_KNOWLEDGE_SEALING_KEY / AGENTRY_REDIS_URL / AGENTRY_SMTP_PASS / AGENTRY_AUTH_OIDC_CLIENT_SECRET
+  existingSecret: "" # if set, must provide keys: AGENTRY_DATABASE_URL, AGENTRY_AUTH_SEALING_KEY, and optionally AGENTRY_KNOWLEDGE_SEALING_KEY / AGENTRY_SMTP_PASS / AGENTRY_AUTH_OIDC_CLIENT_SECRET
   oidcClientSecret: "" # OIDC client secret for config.auth.oidc
   databaseUrl: "" # postgres://user:pass@host:5432/agentry?sslmode=require
-  redisUrl: "" # rediss://:pass@host:6379/0 (optional)
   sealingKey: "" # base64 32 bytes; required outside dev (config validation)
   # base64 32 bytes, a key of its own (never the sealingKey above): what the
   # store of knowledge packs wraps their data keys under. Empty leaves the
