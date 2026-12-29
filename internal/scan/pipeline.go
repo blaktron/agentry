@@ -370,7 +370,9 @@ func (p *Pipeline) runOrchestrator(
 	}
 	_ = blob.Close()
 
-	// S9's baseline. Absence is normal (first-ever publish); a
+	// S9's baseline: the release before this one, yanked since or not, so
+	// that what a publisher does with an old release changes nothing in how
+	// the next is read. Absence is normal (first-ever publish); a
 	// database error is NOT, and treating the two alike would silently skip
 	// the rug-pull diff — the single most documented real-world attack shape.
 	//
