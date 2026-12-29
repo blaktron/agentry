@@ -4582,9 +4582,9 @@ canonical form is at most 24 KB without its images and custom cover.
 - `cover` is the cover page: `style` from the six built-in layouts or
   `custom`; `shows`, the facts it carries, each at most once, from
   `title`, `subtitle`, `author`, `date`, `brand`, `logo` and
-  `confidentiality`; and `when`: `long` draws it for a titled report past
-  the template's length threshold, `always` for every titled report,
-  `never` for none.
+  `confidentiality`; and `when`: `long` draws it for a titled report of
+  1,500 words or more, `always` for every titled report, `never` for
+  none. A letter and a memo have no cover.
 - Every free text is one line of plain text: no control, line-break,
   bidirectional formatting or other invisible format characters
   (zero-width characters, the soft hyphen, the tag block).
@@ -4605,6 +4605,15 @@ exactly a value of the editors' model: Plain (the default, near-monochrome),
 Classic, Modern, Editorial, Technical, Boardroom, Studio, Field, Civic and
 Lumen. Loading one is one click, and its document round-trips byte for
 byte. None carries a logo, a name, an address or Agentry's branding.
+
+**What each form draws.** The template lays the design out by the form the
+agent picked:
+
+| Form | Title | Running header and footer |
+|---|---|---|
+| `report` | the title block, or a cover page when `cover.when` calls for one | the header from page 2 and the footer on every page, neither of them on a cover page |
+| `letter` | a letterhead, and the lines of the text keep their breaks | no header; the footer, without a page number when the letter is one page |
+| `memo` | the title over a To, From, Cc, Date and Subject block | the header and the footer on every page |
 
 **The images.** A design may carry three, each the person's own upload,
 never the model's and never a URL, each kept only as the core's own
@@ -4637,11 +4646,23 @@ registry's, and it has no shell, no network, no package imports and no file writ
 because the renderer runs under the same confinement as every export
 (offline, the package downloader compiled out, a fixed argument list, an
 empty environment, a time and memory cap). The registry holds the cover to
-its bounds and never reads the code. A custom cover that fails to compile,
-draws more or fewer than one page, leaves an image untagged or runs past
-the cap is passed over for the design's built-in cover style; the agent's
-answer and the receipt say so, naming the kind of failure and never the
-compiler's text, and the export never fails for its cover.
+its bounds and never reads the code. The source defines a function named
+`cover` that takes the facts and the design and returns one page. It sets
+`facts.title` as the page's heading and gives every image a text alternative.
+A custom cover that breaks this contract is passed over: the report is laid out
+again with the built-in `band` cover, the export never fails for its cover, and
+the agent's answer and the receipt name the kind of failure, never the
+compiler's text:
+
+| `coverFailure` | The custom cover |
+|---|---|
+| `compile` | does not compile |
+| `import` | imports a package |
+| `pages` | tries to draw more than one page |
+| `title` | never draws the report's title |
+| `altText` | draws an image with no text alternative |
+| `image` | carries an image that cannot be read |
+| `time`, `memory` | goes past the render's time or memory cap |
 
 **The library.** The registry keeps an account's designs at
 `/api/v1/user/report-designs`, with the `user:profile` scope that the CLI's
@@ -4722,6 +4743,91 @@ the organization's audit log (`org.report_design_create`,
 `org.report_design_update`, naming the image when one changed, and
 `org.report_design_delete`), naming the design and never a byte of it.
 
+**From the command line.** `agentry report-design` keeps the library of the
+signed-in account. The library, the ten themes and design documents of
+version 3 need CLI v0.7.22 or later.
+
+| Command | What it does |
+|---|---|
+| `list` | the library: each design's name, the built-in it started from, its revision, whether it is the default, its images and its id. `--json` prints `registry`, `default` and `designs` |
+| `show [NAME\|ID]` | the design the next run would take and what chose it, or the design you name; `--json` adds its document |
+| `use NAME\|ID` | makes a design the default. `use --none` leaves the account with none |
+| `delete NAME\|ID` | removes a design and its images; removing the default leaves the account with none |
+| `export [NAME\|ID] FILE` | writes the default design, or the one you name, as its canonical document, images included. `--theme NAME` writes a built-in theme instead, `--force` replaces a file that exists, and `-` writes to stdout |
+| `import FILE` | checks a document against every rule of a design, naming the field it refuses, and adds it to the library. `--name` saves it under another name, `--default` makes it the default, and `--replace` puts it in the place of the design of the same name and keeps its id. Without `--replace` a name already taken is refused. `-` reads stdin |
+
+`show` with no name, and `export --theme`, work without signing in. The others
+answer exit 2 until you run `agentry login`. `import` reads back unchanged
+a file that `export` wrote.
+
+```bash
+agentry report-design export --theme technical technical.json   # a built-in theme, to edit
+agentry report-design import technical.json --name "Field notes" --default
+```
+
+**Having one designed.** `agentry report-design design` and `cover` (CLI
+v0.7.23 or later) run the built-in **Report Designer** on your computer,
+against the model your runner policy names. It costs no credits.
+
+```bash
+agentry report-design design --brief "quarterly reports for a lab, calm and plain" --logo logo.png --save
+agentry report-design cover --design "Field notes" --brief "a contour map in the accent colour"
+```
+
+`design` writes a whole design document:
+
+| Flag | What it gives the Designer |
+|---|---|
+| `--brief TEXT` | what the reports are and how they should look; required |
+| `--document FILE` | (CLI v0.7.26 or later) one PDF or Word document (`.docx`) of yours, up to 20 MB, to build the design around |
+| `--from NAME` | a design to start from: one of your library's (name or id), a built-in theme or a design file |
+| `--logo FILE` | your logo, a PNG or a JPEG, kept in the design |
+| `--image FILE` | a reference image, looked at and never kept; up to four |
+| `--url URL` | the https address of a page about you or your brand, up to two. AI Review reads each page first, with your own TypeSafe key |
+
+`cover` writes a custom cover for the design `--design` names, which it
+requires beside `--brief`. Its `--image` files are pictures the cover may draw,
+six at most with the design's own. The design you named is left as it is, and
+the result is a new one that carries the cover.
+
+Both take `--out` (default `./agentry-out/report-designer`), `--policy`,
+`--timeout`, `--max-turns`, `--max-cost` and `--output-format`. The result is
+`design/design.json` in the output folder, whole and with its images, and for a
+custom cover also `cover.typ`, the images it draws and `thumbnail.png`.
+`--save` adds the design to your library under a name that is free, and never
+makes it the default. A library of ten designs is full, and `--save` then
+refuses and keeps the file.
+
+*What the Designer has.* Six tools that no other QuickAgent gets, beside
+`write_report`:
+
+| Tool | What it does | At most, a run |
+|---|---|---|
+| `render_preview` | lays a fixed sample report out in the design, as an export would, and shows the model the cover or the first page after it | 12 |
+| `check_design` | holds a design to the rules above | |
+| `view_reference` | shows the model one of your reference images | 12 |
+| `document_pages` | shows the model a page of your document, or a picture in it, with its text, fonts and colours (CLI v0.7.26 or later) | 12 |
+| `crop_logo` | takes a picture, or a box of a page, as the design's logo (CLI v0.7.26 or later) | 6 |
+| `take_picture` | takes one as the design's cover image, or as an image of a custom cover (CLI v0.7.29 or later) | 12 |
+
+A model that cannot read images designs by `check_design` alone, and the
+command says so.
+
+*Your document* is read as an input is ([running with
+files](#running-with-files)). Of a PDF, the Designer gets the first twelve
+pages as images and the pictures on them. Of a Word document, it gets the
+theme, the header, the footer and the pictures, since no Word layout is
+rendered. The design keeps your logo and your cover page's artwork when the
+Designer takes them. No whole page and none of the text is kept.
+
+With `--output-format json` the command prints the run's envelope with a
+`reportDesign` block: `job` (`design` or `cover`), the design's `name`,
+`sha256` and `cover` style, `looked` (whether the model could look at its
+renders), `previews`, `dir`, and `saved` with the new design's `id`, `name`
+and `registry` when `--save` added it. For a run with a document it also has
+`documentPages`, and says what was taken from it: `logoFromDocument`,
+`coverImageFromDocument`, `coverFromDocument` and `coverPicturesFromDocument`.
+
 **Which design a local run takes.** Report designs need CLI v0.6.88 or later;
 the ten themes, a saved design's name or id and version-3 design documents
 need CLI v0.7.22 or later. The CLI takes the first of these that applies:
@@ -4787,9 +4893,24 @@ its line:
 ```json
 "pdfs": {
   "theme": {"name": "Plain", "basedOn": "plain", "version": "1", "sha256": "…", "from": "the default"},
-  "files": [{"path": "reports/letter.pdf", "sha256": "…", "pages": 2, "bytes": 48213, "form": "letter"}]
+  "files": [{"path": "reports/review.pdf", "sha256": "…", "pages": 14, "bytes": 148213, "form": "report", "cover": "band", "customCover": "passedOver", "coverFailure": "pages"}]
 }
 ```
+
+A file's entry says what became of its cover and its logo, and leaves out what
+does not apply:
+
+| Field | What it says |
+|---|---|
+| `logo` | `true` when the person's logo is in the title block |
+| `cover` | (CLI v0.7.22 or later) the style of the cover page drawn: `band`, `split`, `geometric`, `largeType`, `framed`, `plate` or `custom`. Absent for a PDF with no cover page |
+| `customCover` | (CLI v0.7.23 or later) for a design with a custom cover: `drawn`, or `passedOver` when it failed and `cover` names the built-in style in its place |
+| `coverFailure` | (CLI v0.7.23 or later) why it was passed over, [from the list above](#the-report-design) |
+
+A Report Designer run's envelope has two counts of its own beside the block:
+`previews`, how many pages `render_preview` rendered (CLI v0.7.23 or later),
+and `documentPages`, how many images of the person's document
+`document_pages` showed the model (CLI v0.7.26 or later).
 
 The block is what a reader holds a PDF to before opening it in place:
 

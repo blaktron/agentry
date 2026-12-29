@@ -1584,6 +1584,31 @@ use) pins the gateway/harness images, names the model endpoint and its
 API-key variable, sets the egress-proxy allowlist and budgets, chooses
 the secret source, and gates wildcard egress.
 
+## The built-in QuickAgents
+
+The CLI carries QuickAgents of Agentry's own and runs each one from the copy
+inside it. `agentry builtins` prints them, each with the digest of its release.
+The registry serves the same bytes, so you can read a built-in's files on its
+page. Installing that release runs it as an ordinary QuickAgent, without the
+steps and tools the CLI adds.
+
+| Built-in | What it does | What runs it |
+|---|---|---|
+| `agentry/drafter` | writes a QuickAgent from a description | [`agentry draft`](runner.md#agentry-draft-description) |
+| `agentry/examiner` | reviews a QuickAgent before you submit it | `agentry review` ([publishing](#publishing)) |
+| `agentry/knowledge-creator` | makes a knowledge pack from documents or a brief | `agentry knowledge create`, `agentry knowledge add` ([knowledge packs](runner.md#knowledge-packs)) |
+| `agentry/voice-writer` | writes your Writing Voice from samples of your writing | `agentry voice create`, `improve` and `edit` ([a Writing Voice](runner.md#a-writing-voice)) |
+| `agentry/report-designer` | designs how your PDF reports look, or writes a cover page for one of your designs (CLI v0.7.23 or later) | `agentry report-design design`, `agentry report-design cover` ([the report design](runner.md#the-report-design)) |
+| `agentry/main`, `agentry/assistant`, `agentry/coder` | the three persistent agents: Agentry Helper, the Assistant and the Coding agent | [`agentry agent`](runner.md#agentry-agent) |
+
+The **Report Designer**'s manifest declares no network, files or commands. The
+CLI gives it your brief, a design to start from, your logo, your reference
+images and your document as inputs, and six tools for looking at what it draws,
+which no other QuickAgent gets. It ships a guide of its own, the read-only pack
+`design-guide`. What it writes is held to the rules of every
+[report design](runner.md#the-report-design), and it never becomes your default
+unless you make it so.
+
 ## Installing into an existing coding agent
 
 The same package installs into a host coding agent with **that
