@@ -169,7 +169,7 @@ One QuickAgent, one job, one container tree, then gone.
 | `--mode autonomous\|interactive` | the run mode (default: the release's only mode; asked on a terminal when it declares autonomous and interactive, autonomous otherwise) |
 | `--input FILE` | task text (else piped stdin, else an empty task) |
 | `--intake id=value` | answer an intake question non-interactively (repeatable; unanswered questions are asked on a terminal, and a `secret` answer is never recorded) |
-| `--file PATH` | provide a file or directory to the run, read-only under `/inputs` (repeatable; basename-rooted; duplicate basenames refused); it is checked for malware and turned into text before the agent starts ([running with files](#running-with-files)) |
+| `--file PATH` | provide a file or directory to the run, read-only under `/inputs` (repeatable; basename-rooted; duplicate basenames refused); it is turned into text before the agent starts, and [checked for malware](#the-malware-checks) where the check is on ([running with files](#running-with-files)) |
 | `--knowledge DIR` | attach a knowledge pack read-only at `/knowledge/<name>`, searched with the knowledge tools (repeatable; [below](#knowledge-packs)) |
 | `--voice` / `--no-voice` | attach the [Writing Voice](#a-writing-voice) kept on this computer to this run, or leave it off; with neither, the voice's own flag decides (`agentry voice attach on\|off`) |
 | `--report-theme NAME` | the built-in theme of the [report design](#the-report-design) this run's PDFs take, for this run alone: `plain`, `classic`, `modern`, `editorial`, `technical`, `boardroom`, `studio`, `field`, `civic` or `lumen`; any other name refuses the run (exit 2). Without it or `--report-design`, the design is chosen in [this order](#the-report-design) |
@@ -1389,7 +1389,7 @@ segment's teardown nor the sweep of a dead run removes them.
 **The checks.** For Agentry Helper, the Assistant and every published agent, before each turn the
 runner copies what is new or changed in the share (at most 2,000 files and
 512 MiB a check), runs the decode step's ClamAV check over the copies
-([ClamAV, on every file](#clamav-on-every-file)) and records a verdict per
+([ClamAV](#clamav)) and records a verdict per
 file; each is a line of `receipts/share-checks.ndjson`. `fs_read` reads a file
 whole (at most 64 MiB) only if its bytes have a verdict that is not a finding,
 or the agent wrote it; `grep` leaves out files whose size and time are not
@@ -2963,8 +2963,9 @@ repeatable), the answer to an intake question of `type: file`, a file you
 add to a session (`/add PATH`, or a driver's `add`), and on Agentry the
 inputs uploaded with a hosted run. They are copied read-only to `/inputs`.
 Before the agent starts, the runner opens every one of them in a container
-of its own, checks each for malware and turns what it can into text, and
-the agent then reads them through three tools. A run with no files does
+of its own, [checks them for malware](#the-malware-checks) as this computer
+or the sandbox host is set to, and turns what it can into text, and the agent
+then reads them through three tools. A run with no files does
 none of this and pulls nothing.
 
 ### Before the agent starts
@@ -2985,8 +2986,8 @@ none of this and pulls nothing.
    and another for unpacked archives, for at most 30 minutes and 2,000
    files. In it each file is identified by its content, not its name, so a
    renamed `.docx` is still read as a document. Each archive is unpacked,
-   every file is checked by ClamAV, and only what ClamAV did not find is
-   turned into text.
+   the files [the check covers](#which-files-are-checked) are read by ClamAV,
+   and only what ClamAV did not find is turned into text.
 3. **The runner checks what came out.** It reads the container's output
    only as regular files within their caps, each text it made at most
    10 MiB, and only for the files it staged. It hashes each staged file
@@ -3071,23 +3072,53 @@ repeat them ([what a run enforces](#what-a-run-enforces)).
 
 ### The malware checks
 
-#### ClamAV, on every file
+#### Which files are checked
 
-Every file and every file in an archive is checked by ClamAV's `clamscan`
-in the same container, before its text is extracted, locally and on
-Agentry. The one exception is a repository given as an
+It depends on where the run is and what the QuickAgent may do (CLI v0.6.141
+or later):
+
+| Where | The QuickAgent declares commands | It declares none |
+|---|---|---|
+| Agentry's sandbox hosts | every file | every file |
+| This computer, `malwareCheck: true` in the [runner policy](#the-operator-policy-agentryrunnerpolicyyaml) | every file | every file |
+| This computer otherwise (the default) | the executables | none |
+
+"Every file" includes each file in an archive. The one exception is a
+repository given as an
 [input source](#input-sources-a-repository-or-a-file-at-a-web-address),
-where only the executable and binary risky files are checked; a file at a
-web address is checked as an upload is. Its arguments are fixed, potentially unwanted
+where only the executable and binary risky files are checked. A file at a web
+address is checked as an upload is. "The executables" are programs, libraries,
+Java and WebAssembly code and installers, told by their content and their
+name, and archives whole. Where nothing is checked, the receipt says that the
+check was off. An organization's
+[managed settings](managed-settings.md) can turn the whole check on.
+
+Every input, checked or not, is staged with no execute bit.
+
+#### What a finding does
+
+A finding is a file ClamAV names, or one Hybrid Analysis calls malicious.
+
+- **The QuickAgent declares commands:** the run is refused before the agent
+  starts, with exit 11, the reason `input-refused` and the detail `malware`,
+  naming the files and what was found (the first five, then how many more):
+  "the run was refused before the agent started: ClamAV found malware in
+  eicar.com (Eicar-Test-Signature)". On Agentry it costs nothing. In a
+  session, a file you add is refused alone: the agent is not told of it, and
+  the session goes on.
+- **It declares none:** the run goes on, since nothing in it could run the
+  file. The agent is given the file unopened. No text is taken from it,
+  `list_inputs` marks it as flagged, and the agent can read only the bytes
+  you uploaded. The receipt names it. A flagged file in an archive stays in
+  its archive.
+
+#### ClamAV
+
+ClamAV's `clamscan` runs in the same container, before a file's text is
+extracted. Its arguments are fixed, potentially unwanted
 applications are not flagged, and a file past 256 MiB, or an archive's
 contents past that, is not checked and the receipt says so.
 
-- **A finding refuses the run** before the agent starts, with exit 11, the
-  reason `input-refused` and the detail `malware`, naming the files and
-  what was found (the first five, then how many more): "the run was refused before the agent started: ClamAV
-  found malware in eicar.com (Eicar-Test-Signature)". On Agentry it costs
-  nothing. In a session, a file you add that ClamAV finds is refused alone:
-  the agent is not told of it, and the session goes on.
 - **The signatures** are a bundle agentry-dockerimages publishes daily,
   `ghcr.io/blaktron/agentry-clamav-db` (`images.clamavSignatures` may
   name a mirror). The CLI keeps a copy under the runner home and refreshes
@@ -3115,9 +3146,8 @@ receives the hash and the key, and sees the address the request came from.
   disk images (`.lnk`, `.iso`, `.img`); legacy and macro Office (`.docm`,
   `.xlsm`, `.pptm` and their templates); RTF; PDF; CHM. Anything else, a `.txt` or a `.docx`, is not
   asked about.
-- **The verdict.** `malicious` refuses the run as a ClamAV finding does,
-  with exit 11 and the detail `malware`, naming the file and its threat
-  score: "Hybrid Analysis's verdict on eicar.com is malicious (threat
+- **The verdict.** `malicious` is [a finding](#what-a-finding-does), as
+  ClamAV's is, and names the file and its threat score: "Hybrid Analysis's verdict on eicar.com is malicious (threat
   score 100)". `suspicious` is noted in the receipt with its threat score,
   and the run goes on. Any other verdict, or a hash it has never seen, is
   clean.

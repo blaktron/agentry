@@ -1,4 +1,4 @@
-# Hosted runs
+# How hosted runs work
 
 A hosted run is `agentry run` on the platform's machine instead of yours.
 An account asks the registry to run a published release, the registry queues
@@ -303,10 +303,12 @@ A run's inputs are the files uploaded with it: at most twenty, each at most
 starts, every file and every file in an archive is checked by ClamAV and
 turned into text where it can be, in a container with no network, and the
 risky ones are looked up on Hybrid Analysis by their SHA-256 with
-Agentry's key ([the host's settings](#the-hosts-settings)). A file either
-check refuses ends the run `refused` before the agent starts, with the
-receipt's reason `input-refused` and the detail `malware`, and the hold is
-refunded in full.
+Agentry's key ([the host's settings](#the-hosts-settings)). When the release
+declares commands, a file either check finds ends the run `refused` before
+the agent starts, with the receipt's reason `input-refused` and the detail
+`malware`, and the hold is refunded in full. A release that declares none is
+given the file unopened, and the receipt names it
+([what a finding does](runner.md#what-a-finding-does)).
 
 ### AI Review of a run's inputs
 
