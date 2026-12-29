@@ -983,7 +983,7 @@ func (p *Pipeline) FailToReview(ctx context.Context, v storegen.AgentVersion, ag
 		"version", v.ID, "agent", agent.ID, "run", runID, "kind", kind, "trigger", trigger, "err", cause)
 	finding := Finding{
 		Scanner: "S0/pipeline-error", Severity: SevMedium, Confidence: ConfHigh,
-		Title:  "Pipeline could not complete — routed to human review",
+		Title:  "Incomplete pipeline run",
 		Detail: map[string]any{"stage": kind, "error": cause.Error()},
 	}
 	if err := p.st.WithTx(ctx, func(tx *storegen.Queries) error {

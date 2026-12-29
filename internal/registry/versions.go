@@ -551,7 +551,8 @@ func (s *Service) SubmitVersion(ctx context.Context, p *auth.Principal, a Agent,
 		return Version{}, err
 	}
 	if today >= lim.VersionsPerDay {
-		return Version{}, fmt.Errorf("%w: daily version quota reached", ErrDenied)
+		return Version{}, fmt.Errorf("%w: this QuickAgent has reached its quota of %d versions a day. Submit this one tomorrow, or ask the server's administrator to raise the quota",
+			ErrDenied, lim.VersionsPerDay)
 	}
 
 	// Inventory the workspace and validate the manifest against it.

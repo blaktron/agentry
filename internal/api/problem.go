@@ -106,6 +106,13 @@ func sentence(s string) string {
 	return s + "."
 }
 
+// refusalSentence is sentence for an error whose package opens every message
+// with its own name ("manifest: ", "scan: policy: "): the name is for a log,
+// and the reader gets what follows it.
+func refusalSentence(err error, label string) string {
+	return sentence(strings.TrimPrefix(err.Error(), label))
+}
+
 // Common problem writers. Add new slugs here, not inline in handlers.
 
 func problemInternal(w http.ResponseWriter, r *http.Request) {

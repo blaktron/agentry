@@ -27,6 +27,10 @@ import (
 	"github.com/blaktron/agentry/pkg/ruleset"
 )
 
+// rescanHighReason is what a version page and an advisory say of a version a
+// rescan quarantined on a high finding.
+const rescanHighReason = "A rescan found a high finding that no reviewer has decided on, so the version was quarantined."
+
 // ---------------------------------------------------------------- block
 
 // TestBlockWalksVersionsAndReinstateReverses pins `blocked`, and that a reinstate
@@ -140,8 +144,8 @@ func TestRescanQuarantineIsReviewableAndClearable(t *testing.T) {
 	if after.Status != string(registry.StatusQuarantined) {
 		t.Fatalf("status after rescan = %s, want quarantined", after.Status)
 	}
-	if after.StatusReason == nil || *after.StatusReason != "rescan found new high finding" {
-		t.Fatalf("quarantine reason = %v, want \"rescan found new high finding\"", after.StatusReason)
+	if after.StatusReason == nil || *after.StatusReason != rescanHighReason {
+		t.Fatalf("quarantine reason = %v, want %q", after.StatusReason, rescanHighReason)
 	}
 
 	// The evidence: a rescan run with the finding that caused it.
@@ -1902,8 +1906,8 @@ func TestQuarantineNotifiesAuthorAndEmitsAdvisoryEvent(t *testing.T) {
 	if n.ToEmail != u.Email {
 		t.Fatalf("notice went to %q, want the submitter %q", n.ToEmail, u.Email)
 	}
-	if n.Agent != u.Handle+"/notified" || n.Version != v.Version || n.Severity != "high" || n.Reason != "rescan found new high finding" {
-		t.Fatalf("notice = %+v, want %s/notified %s, high, \"rescan found new high finding\"", n, u.Handle, v.Version)
+	if n.Agent != u.Handle+"/notified" || n.Version != v.Version || n.Severity != "high" || n.Reason != rescanHighReason {
+		t.Fatalf("notice = %+v, want %s/notified %s, high, %q", n, u.Handle, v.Version, rescanHighReason)
 	}
 
 	// Subscribers hear about it: the quarantine AND the advisory.

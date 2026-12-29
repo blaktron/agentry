@@ -437,7 +437,7 @@ func (p *Pipeline) rescanOne(ctx context.Context, versionID uuid.UUID) (rescanOu
 		return out, nil
 	}
 
-	reason := fmt.Sprintf("rescan found new %s finding", worst)
+	reason := fmt.Sprintf("A rescan found a %s finding that no reviewer has decided on, so the version was quarantined.", worst)
 	if err := p.reg.Transition(ctx, versionID, registry.StatusQuarantined, reason,
 		audit.Event{ActorKind: audit.ActorSystem}); err != nil {
 		return out, err

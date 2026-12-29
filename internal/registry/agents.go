@@ -405,7 +405,8 @@ func (s *Service) checkRoomInTx(ctx context.Context, q *storegen.Queries, t crea
 		return fmt.Errorf("registry: quota count: %w", err)
 	}
 	if n >= t.lim.AgentsPerNamespace {
-		return fmt.Errorf("%w: namespace agent quota reached", ErrDenied)
+		return fmt.Errorf("%w: this namespace has reached its quota of %d QuickAgents. Delete one there, or ask the server's administrator to raise the quota",
+			ErrDenied, t.lim.AgentsPerNamespace)
 	}
 	if visibility == "private" {
 		return s.checkPrivateAgentCapFor(ctx, q, t.subject, t.ns.ID, 1)
