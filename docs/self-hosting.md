@@ -925,9 +925,10 @@ compose override that gives the server another writable path mounts a volume
 or tmpfs for it. The edge, the object store, the mail catcher and the
 database keep their images' defaults.
 
-Every image in `docker-compose.yaml` is named by tag and digest
-(`name:tag@sha256:…`, the digest of the multi-architecture index), so a pull
-fetches the image that was tested. `make bump-pins` moves each digest to what
+Every image in `docker-compose.yaml`, and every image the Dockerfiles build
+from, is named by tag and digest (`name:tag@sha256:…`, the digest of the
+multi-architecture index), so a pull or a build fetches the image that was
+tested. `make bump-pins` moves each digest to what
 its tag serves now; to move to another version, change the tag and run it.
 `scripts/compose-pins.sh check --online` reports a pinned digest the registry
 no longer serves, or a tag that has moved since the pin was written.
