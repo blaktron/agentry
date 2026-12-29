@@ -3246,6 +3246,7 @@
             "TestRiverJobTimeoutLeavesRoomForTheRescue",
             "TestOpenSelectsDriver",
             "TestCountWaitingCountsJobsThatHaveNotStarted",
+            "TestUnfinishedFindsAJobByItsArguments",
             "TestRiverSamplesTheBacklogPerQueue",
             "TestSettleRescuedGivesEachRescuedJobItsLastAttempt"
           ],
@@ -3980,6 +3981,21 @@
           "benchmarks": [],
           "fixtureEntryPoint": false,
           "dependencyHints": []
+        },
+        {
+          "path": "internal/scan/sweep_test.go",
+          "tests": [
+            "TestASweepLargerThanOneAttemptLetsASubmissionThrough",
+            "TestAnInterruptedSliceIsRetriedFromItsStart",
+            "TestASweepHandsOnItsPlaceAndItsCounts",
+            "TestTheWatchdogLeavesASubmissionThatWaitsForAWorker"
+          ],
+          "fuzz": [],
+          "benchmarks": [],
+          "fixtureEntryPoint": false,
+          "dependencyHints": [
+            "database fixture"
+          ]
         },
         {
           "path": "internal/scan/testdb_test.go",

@@ -80,16 +80,18 @@ The queue is River (`queue.driver: river`, the only driver) on the
    ```
    Capture the last error, open a bug. A discarded scan job leaves its
    version in `scanning`. That is **fail-closed and correct**; the version is
-   not published. The `scan.reconcile` job then moves any version older than
-   30 minutes in `scanning` to review with an `S0/pipeline-error` finding, so
-   a person decides; after the fix, re-submit the version rather than
-   transitioning it by hand.
+   not published. The `scan.reconcile` job then moves a version whose scan
+   started more than 30 minutes ago, or whose scan job is gone after 30
+   minutes, to review with an `S0/pipeline-error` finding, so a person
+   decides; after the fix, re-submit the version rather than transitioning it
+   by hand. A version whose job is still in the queue is left `scanning`: it
+   waits for a worker, and the log says how many wait past 30 minutes.
 
 **Never** move a version to `published` in SQL to clear a backlog. The gate is
 the product.
 
 **Verify:** queue age falling, `available` count draining, no version older
-than 30 minutes in `scanning`.
+than 30 minutes in `scanning` once the queue has drained.
 
 ---
 

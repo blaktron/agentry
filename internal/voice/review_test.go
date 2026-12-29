@@ -93,8 +93,9 @@ func (q *fakeQueue) Register(kind string, h queue.Handler) {
 	}
 	q.handlers[kind] = h
 }
-func (*fakeQueue) Work(context.Context, ...string) error               { return nil }
-func (*fakeQueue) CountWaiting(context.Context, string) (int64, error) { return 0, nil }
+func (*fakeQueue) Work(context.Context, ...string) error                 { return nil }
+func (*fakeQueue) CountWaiting(context.Context, string) (int64, error)   { return 0, nil }
+func (*fakeQueue) Unfinished(context.Context, string, any) (bool, error) { return false, nil }
 
 // maxAttempts reads the retry budget an enqueue option sets.
 func maxAttempts(t *testing.T, opts []queue.EnqueueOption) int {
