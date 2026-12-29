@@ -192,7 +192,7 @@ One QuickAgent, one job, one container tree, then gone.
 | `--allow-screen` | let a QuickAgent whose computer use asks for the whole screen (`capabilities.desktop.computerUse: screen`) see and use it for this run, where the policy's `desktop.allowScreen` does not; the receipt records what allowed it ([the person's computer](#the-persons-computer-capabilitiesdesktop); CLI v0.7.30 or later) |
 | `--pin sha256:…` | require the resolved archive digest to equal this value |
 | `--prepare` | verify, compile, install images, run guided profile setup — then stop |
-| `--dry-run` | print the compiled run plan; touches no docker, never prompts |
+| `--dry-run` | say what the compiled run plan would run, and stop; touches no docker, never prompts. With `--json` it prints the plan itself ([below](#what-a-dry-run-prints)) |
 | `--yes` | accept the capability consent gate non-interactively |
 | `--policy FILE` | operator policy override (tests, fleets) |
 | `--keep-run-dir` | keep the per-run scratch dir for debugging (secrets are still deleted) |
@@ -240,16 +240,67 @@ report is left out: Docker Agent reports no context size.
 The line is never drawn with `--output-format json`, on a pipe or a file,
 under `TERM=dumb`, or with `CI` set. `--quiet` turns it off.
 
+#### What a finished run prints
+
+CLI v0.6.1012 or later. When a run succeeds, the CLI writes a summary to
+stderr, whatever `--output-format` puts on stdout:
+
+```
+run finished in 1m12s ($0.04)
+deliverable: reports/actions.md (Actions)
+receipts: /home/you/agentry-out/acme-meeting-actions-3f9a1c2e/receipts
+```
+
+- The first line has the run's duration, and its cost where the run knows
+  one: dollars as the harness reports them, or the credits Agentry charged.
+- The second names the run's [deliverables](#deliverables), each with the
+  title the agent gave it. A run that lists none names its output files, and
+  one that wrote nothing says that the result is the output above. At most 12
+  files are named, then "and N more".
+- The last is the receipts folder. What each
+  [delivery](#agentry-deliver-run-folder) did follows it, when the run made
+  any.
+
 #### The report of a failed run
 
-CLI v0.7.66 or later. The report of a failed run gives the checklist's
-state, with the last step in progress, and the last tool called. A run
+CLI v0.6.1012 or later. A failed run writes this to stderr instead:
+
+```
+agentry: run failed: gateway: the container engine or the tool gateway could not be started or reached
+  cause: …
+  receipts: /home/you/agentry-out/acme-meeting-actions-3f9a1c2e/receipts
+  running it again with the same inputs may well succeed
+```
+
+The first line names the run's [exit class](#exit-codes-stage-and-reason)
+and what it means. The cause is the error the receipt records. The receipts
+line appears once the run has a receipts folder. The last line says whether
+the same run again is likely to help, which the exit class decides, except
+that a run whose model kept repeating calls is told that another model or a
+narrower task is likelier to finish. The root `--verbose` flag adds the
+error's detail.
+
+From CLI v0.7.66 the report also gives the checklist's state, with the last
+step in progress, and the last tool called. A run
 stopped at its time, turn or cost limit is told the setting that raises it:
 `--timeout` or `budgets.timeoutSeconds`, `--max-turns` or
 `budgets.maxTurns`, `--max-cost` or `budgets.maxCostUsd`. Where this
 computer's [managed settings](#managed-settings) hold the limit lower
 (`run.timeout`, `run.maxTurns`, `run.maxCost`), the report says that only
 their administrator can raise it.
+
+#### What a dry run prints
+
+CLI v0.6.1012 or later. `--dry-run` compiles the plan, says on stdout what it
+would run, and stops. It lists the mode, the harness and its image, the
+model, the tools, the network, the files, the commands, the servers, the
+names of the secrets, the target hosts, the browser and the desktop
+applications, the inputs, the budgets, what the run would leave behind, and
+the plan's hash and folder. A line the plan has nothing for is left out.
+
+With the root `--json` flag, stdout carries the plan as JSON, and the plan's
+hash, its folder and the mode go to stderr. An earlier CLI prints the plan's
+JSON without the flag.
 
 ### Run modes
 
@@ -1044,13 +1095,38 @@ The CLI checks every draft in four steps:
 `agentry runs [--dir DIR] [--json]` lists the runs made from here, newest
 first, read from their output folders under `./agentry-out` (or `--dir`):
 when each started, its outcome (`ok`, or the exit class of a failure), how
-long it took, the QuickAgent and its folder. `--json` prints them as data.
-It changes nothing. The two commands below read one of those runs; `RUN`
-names it in any of three ways: the folder's path, the folder's name under
-`./agentry-out` (or `--dir`), or the run's id, whole or its first
-characters when they name one run, as `agentry runs` lists them. The same
-names work for `agentry open RUN`, which opens the folder in the system's
-file manager.
+long it took, the QuickAgent and its folder. It changes nothing. It needs CLI
+v0.6.1012 or later.
+
+`--json` prints `dir`, the folder read, and `runs[]`. Each run has `dir`,
+`runId`, `ref`, `status`, `exitCode`, `exitClass`, `exitClassMeaning`,
+`retryLikelyHelps`, `started`, `ended` and `wallMs`, with `error` on a failed
+run and `deliverables[]`, by path, on one that listed any.
+
+The commands below read one of those runs. `RUN` names it in any of three
+ways: the folder's path, the folder's name under `./agentry-out` (or
+`--dir`), or the run's id, whole or its first characters when they name one
+run, as `agentry runs` lists them.
+[`agentry deliver`](#agentry-deliver-run-folder) copies or sends a past run's
+files, and takes the folder's path alone.
+
+### `agentry open RUN`
+
+```
+agentry open RUN [--dir DIR] [--print]
+```
+
+Needs CLI v0.6.1012 or later. Prints the absolute path of the run's output
+folder and opens the folder in the system's file manager. `--print` prints
+the path and opens nothing, for a script or a terminal with no desktop:
+
+```bash
+cd "$(agentry open --print 3f9a1c2e)"
+```
+
+A `RUN` that names no run, or an id whose first characters name more than
+one, exits 2. On a system with no program to open a folder with, the path is
+still printed and the command exits 1.
 
 ### `agentry runs show RUN`
 
@@ -5502,7 +5578,7 @@ publish:
 ```
 
 `SKILL.md` holds one sentence, "Do the skill task well." `agentry run --local
-full-caps --allow-unsigned --dry-run` prints the plan, whose instruction
+full-caps --allow-unsigned --dry-run --json` prints the plan, whose instruction
 record is:
 
 ```json
@@ -7150,8 +7226,9 @@ runs the image.
 
 ```
 <out>/
-  result.json            the machine-readable envelope (status, exit class,
-                         stage and reason when it failed, digest,
+  result.json            the machine-readable envelope (status, the exit
+                         class with its meaning and retry hint, stage
+                         and reason when it failed, digest,
                          attestation state, capabilities_enforced, usage,
                          run-plan hash, the pdfs block when the run
                          exported a PDF, the deliverables block, and the
@@ -7192,14 +7269,35 @@ is not recognised.
 
 ### Exit codes, stage and reason
 
-Exit codes: `0` ok · `1` other CLI error · `2` usage · `10` verify failed ·
-`11` refused by policy / missing secret · `12` not compilable/runnable ·
-`13` gateway or docker environment · `14` the QuickAgent failed ·
-`15` timeout · `16` budget (a turn or cost limit, your plan's usage limit, or a
-provider out of credits) · `17` output schema · `18` blocked. The
-envelope's `exitClass` names the code (`ok`, `cli`, `usage`, `verify`,
-`policy`, `compile`, `gateway`, `harness`, `timeout`, `budget`,
-`outputSchema`, `blocked`); a client acts on the name, never on the number.
+Every command exits with one of these codes. A run's envelope names the code
+in `exitClass`, says what it means in `exitClassMeaning`, and says in
+`retryLikelyHelps` whether the same run again is likely to help (both from CLI
+v0.6.1012). A client acts on the name, never on the number or the sentence.
+`agentry run --help` prints the same table.
+
+<!-- exit-classes: generated from the CLI's exit-classes.json by scripts/docs/exit-classes.py; do not edit -->
+
+| Code | `exitClass` | What it means | Does the same run again help? |
+|---|---|---|---|
+| `0` | `ok` | the run finished and its result was collected | — |
+| `1` | `cli` | the CLI itself could not finish the run: it was interrupted, or something it needed was missing | no |
+| `2` | `usage` | the command cannot work as asked; change the flags or how it is called | no |
+| `10` | `verify` | the release could not be verified: its digest, signature or installed files do not match | no |
+| `11` | `policy` | refused by the operator policy or a missing secret before the agent started | no |
+| `12` | `compile` | the QuickAgent's manifest and the policy could not be compiled into a run plan | no |
+| `13` | `gateway` | the container engine or the tool gateway could not be started or reached | often |
+| `14` | `harness` | the agent's harness failed or could not reach its model | often |
+| `15` | `timeout` | the run's time budget ran out | no |
+| `16` | `budget` | a turn, cost or usage budget ran out before the agent finished | no |
+| `17` | `outputSchema` | the agent's final answer did not match the declared output schema | often |
+| `18` | `blocked` | the agent could not do the task with what the run had | no |
+
+<!-- /exit-classes -->
+
+`budget` covers a turn or cost limit, your plan's usage limit and a provider
+out of credits. `agentry publish` and `agentry review` add codes of their own
+from `20`, for a version that is held or rejected
+([publishing](quickagents.md#what-agentry-publish-prints-and-exits-with)).
 
 A command used the wrong way exits `2`, the usage code (CLI v0.7.35 or later):
 a flag it does not take, the wrong arguments, a command that does not exist,
@@ -7771,7 +7869,7 @@ key variable's **name** only.
 | `models list --json` | `default` (the default's id), `max` (10), `models[]` (`id`, `name`, `provider`, `model`, `contextWindow`, `compactAt` (CLI v0.7.68 or later), `default`, and, for a model on a server of your own, `endpoint`: what [the check](#the-check-of-a-server-of-your-own) found, with `structuredOutput`; CLI v0.7.66 or later) |
 | `models add\|edit\|default --json` | the saved model as saved (as one entry of `models[]`, with `resolved`, the id a Claude alias resolved to at the check) |
 | `models check <name> --json` | `ok`, `model` (as above, with `resolved`), `contextWindow` (what an endpoint of your own reported), `warning`, and for a server of your own `endpoint` (CLI v0.7.66 or later) |
-| `runs --json` | `dir` (the output directory read) and `runs[]`, each with its outcome, its exit class's meaning and its retry hint |
+| `runs --json` | `dir` (the output directory read) and `runs[]` ([its fields](#agentry-runs)); CLI v0.6.1012 or later |
 | `runs show RUN --json` | one `run-report/v1` document: the model requests, the tools, the repeated calls, the replies with no reasoning, the conversation's growth, each summary, each notice and the ending; a member is absent when the run's events did not hold it; with `--transcript`, `transcript`, the file written (CLI v0.7.65 or later) |
 | `runs export RUN --json` | `path`, `format`, `schemaVersion`, `steps`, `notInRecord[]` (CLI v0.7.66 or later) |
 | `models remove\|providers remove --json` | `removed[]`, `moved[]` (each schedule or agent moved: `kind`, `name`, `id`, and `model`, the id it named), `movedTo`, `default`, and for a provider `provider` and `credential` (what became of its key or sign-in) |
@@ -7781,7 +7879,7 @@ key variable's **name** only.
 | `harness overseer [<saved-model>\|off] --json` | (CLI v0.7.72 or later) `overseer` (the saved model's `model` and `id`, `summaries`, `loopMessages`, `endings`, `checkEvery`, and `active`, true on the Agentry harness; null for none), `policyPath`, and after a change `previous` |
 | `harness --json`, `harness use <name> --json` | (CLI v0.7.57 or later) `harness` (the container harness chosen), `default`, `choices[]`, `runsOn` (the harness a run on the default model takes), `policyPath`, and after a change `previous` |
 | `run ns/name --plan --json` (or `--local DIR`) | the consent-free preview a client shows before a person consents: `ref`, `version`, `digest`, `mode`, `modes`, `plan` (the compiled plan, canonical — what a run would enforce), `planSha256` (the receipt's `runPlanSha256`, over the plan's canonical indented form — match it, do not re-derive it from the compact `plan` bytes), `contract`, `contractDigest`, `model` (the saved model the plan was compiled on: `savedModel` with its `id` and `name`, `model` as `<provider>/<model id>`, and `adapter`), `attestation` verified\|unsigned\|local\|mismatch\|unverifiable, `keyId`, `signed`, `installed`, `diff`, `needsConfirmation`, `reason`, `refusals[]` (every refusal the attestation and vulnerable-server gates would meet, in the order a run meets them: `kind` attestation\|vulnerable_server, `message`, `lift` — the flag that lifts it, `--allow-unsigned`, `--allow-unscanned` or `--allow-vulnerable-mcp`, absent when none does), `refusal` (deprecated: the first refusal's message). Asks nothing, records nothing, materializes into a temp home; exit 0 whether or not a run would be refused (`--dry-run` is the plan for a person who consented on the terminal) |
-| `run … --output-format json` | the result envelope: `agentry` (`run/v1`), `status`, `exitCode` and `exitClass`, `error`, for a failed run `stage` and `reason` ([Exit codes, stage and reason](#exit-codes-stage-and-reason)), `runId`, `ref`, `digest`, `attestation`, `capabilities_enforced`, `harness` (with `savedModel`, the saved model's `id` and `name`, beside `model`, `<provider>/<model id>`), `usage` (tokens, cost, time and turns, and [the counts of what the harness did](#the-envelopes-usage-counts)), `windDown` (an autonomous run with a time limit: [when the model was told its time was running out](#the-envelopes-winddown-block); CLI v0.7.66 or later), `result`, `outDir`, `resultFile`, `receipts` (`dir`, `runPlanSha256`), `pdfs` (when the run exported a PDF: `theme`, the design, with `name`, `basedOn`, `version`, `sha256` and `from`, and `files[]` with `path`, `sha256`, `pages`, `bytes` and `form`; [what the receipt records](#what-the-receipt-records)), `deliverables` (the files the run was for: `files[]` with `path`, `title`, `sha256`, `bytes`, `type` and `marked`; [deliverables](#deliverables)), `deliveries` (each copy `--deliver-to` made and each send to a [destination](#destinations-sending-a-runs-result-somewhere): `destination`, `kind`, `host` and `onMyNetwork` for a send, `object`, `sha256`, `status` and `error`), `fetchSaves` (when `fetch` saved a body into the scratch folder: `files`, `bytes`, `asked` and `ledger`; [the fetch ledger](#the-fetch-ledger-and-fetchsaves)), and `policy` (`path` of the operator policy file the run enforced, absolute; `source` default\|flag\|env — the runner home's file, `--policy`, or a home relocated by `AGENTRY_RUNNER_HOME`; `sha256`, the plan's `policySha256` — the digest of that file) |
+| `run … --output-format json` | the result envelope: `agentry` (`run/v1`), `status`, `exitCode`, `exitClass`, `exitClassMeaning` and `retryLikelyHelps` (the class's meaning, and whether the same run again is likely to help; CLI v0.6.1012 or later), `error`, for a failed run `stage` and `reason` ([Exit codes, stage and reason](#exit-codes-stage-and-reason)), `runId`, `ref`, `digest`, `attestation`, `capabilities_enforced`, `harness` (with `savedModel`, the saved model's `id` and `name`, beside `model`, `<provider>/<model id>`), `usage` (tokens, cost, time and turns, and [the counts of what the harness did](#the-envelopes-usage-counts)), `windDown` (an autonomous run with a time limit: [when the model was told its time was running out](#the-envelopes-winddown-block); CLI v0.7.66 or later), `result`, `outDir`, `resultFile`, `receipts` (`dir`, `runPlanSha256`), `pdfs` (when the run exported a PDF: `theme`, the design, with `name`, `basedOn`, `version`, `sha256` and `from`, and `files[]` with `path`, `sha256`, `pages`, `bytes` and `form`; [what the receipt records](#what-the-receipt-records)), `deliverables` (the files the run was for: `files[]` with `path`, `title`, `sha256`, `bytes`, `type` and `marked`; [deliverables](#deliverables)), `deliveries` (each copy `--deliver-to` made and each send to a [destination](#destinations-sending-a-runs-result-somewhere): `destination`, `kind`, `host` and `onMyNetwork` for a send, `object`, `sha256`, `status` and `error`), `fetchSaves` (when `fetch` saved a body into the scratch folder: `files`, `bytes`, `asked` and `ledger`; [the fetch ledger](#the-fetch-ledger-and-fetchsaves)), and `policy` (`path` of the operator policy file the run enforced, absolute; `source` default\|flag\|env — the runner home's file, `--policy`, or a home relocated by `AGENTRY_RUNNER_HOME`; `sha256`, the plan's `policySha256` — the digest of that file) |
 | `draft … --json` | the draft itself, `draft.json`: `manifest` (the v2 manifest as JSON), `instructions`, `notes`, `matches[]` (`ref`, `why`), `sources[]` (`url`, `used`, `withheld`), `openQuestions[]`, `drafter` (`ref`, `build`, `model`, `runId`), `aiReview` (the description's verdict, the receipt's web counts as its own fields — `scan`, `pages`, `read`, `passed`, `withheld`, … — `withheldSources[]` with `tool`, `url` and `reason`, and `check`, AI Review's check of the finished draft: `rubric` (`verdict` pass, flagged or not_scanned, `scores`, `findings[]` with `id`, `score` and `path`, `rubricHash`, `failure`), `draft` (`verdict`, `score`, `scores`, `flagged[]`, `questionSet`, `failure`), `model`, `requests`, `inputTokens`, `checks` (how many checks were asked, at most 2), or `unanswered`, the reason it has no answer, with no verdicts), `validation` (the `validate --json` report on the rendered package), `manifestError` |
 | `draft … --output-format json` | the Drafter run's result envelope, as `run … --output-format json` writes one (its `usage`, the attestation `builtin`, the `web` counts), with an empty `result` and the draft's report under `draft`: `file` (where `draft.json` is), `rendered`, `passed`, `manifestError` (a flag), `matches`, `openQuestions` and `withheld` (counts), `corrections` (how many slips were corrected), `repaired` (whether the one repair turn ran) and `check` (AI Review's check as one word: `pass`, `flagged`, `not_scanned`, or `unanswered`; absent for a draft that could not be rendered). The envelope's usage is both turns' together. A draft that stops before the Drafter runs still writes one envelope with its class and stage |
 | `knowledge create NAME --json` / `knowledge add DIR --json` | `dir`, `manifest` (the pack's `manifest.json`: `schema`, `name`, `id`, `created`, `updated`, `creator`, `pages`, `bytes`, `sha256`, and `scan`, the string `not scanned` or a registry's record), `documents[]` (what the run was given), `skipped[]` (documents not ingested), `written[]` (the paths the build applied), `dropped[]` (`path`, `reason`, `kept`), `sources[]` (each `--repo` and `--url`: `kind` repository or url, `url` with any query hidden, `ref`, `commit`, `document` it is cited under, `files`, `bytes`, `leftOut` by reason, and `token`, where the token came from (flag, keychain or prompt), never the token itself), `receipts` (the Creator run's receipt directory), `decode` (the decode step's report, when documents were decoded), `stopped` (the budget or error that stopped the run early, when one did) |
@@ -7807,10 +7905,9 @@ are not yet pinned pins them on first use, as `verify` does — the one thing
 mismatch, a refused attestation, a failed download) exits non-zero with the
 reason on stderr and no JSON on stdout — the exit class is the answer then.
 
-**Exit classes.** Every command exits with one of these classes, which
-`run`'s envelope names in `exitClass`: `0` ok, `1` cli, `2` usage, `10`
-verify, `11` policy, `12` compile, `13` gateway, `14` harness, `15` timeout,
-`16` budget, `17` outputSchema. An interrupted run (SIGINT, SIGTERM) tears
+**Exit classes.** Every command exits with one of
+[the exit classes](#exit-codes-stage-and-reason), which `run`'s envelope names
+in `exitClass`. An interrupted run (SIGINT, SIGTERM) tears
 down and writes its envelope with `error: interrupted` under `cli`, receipts
 kept; the unsigned gate asks for `--allow-unsigned` on every run of an
 unsigned or local release, a cached install included.

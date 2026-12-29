@@ -1521,11 +1521,10 @@ empty task. Runs compose: `agentry run a … | agentry run b …`.
 **Budgets and exit codes.** The operator policy sets the default timeout,
 tool-call budget and cost ceiling; `--timeout` / `--max-turns` /
 `--max-cost` override per run (a run is killed once the harness reports
-more than the cost ceiling, `0` = unlimited). Exit codes: `0` ok · `1`
-other CLI error · `2` usage · `10` verify failed · `11` refused by policy /
-missing secret · `12` not compilable/runnable · `13` gateway or docker
-environment · `14` the QuickAgent failed · `15` timeout · `16` budget ·
-`17` output schema. A long autonomous run under docker-agent survives a
+more than the cost ceiling, `0` = unlimited). Each way a run can end has its
+own exit code, from `0` to `18`, and a name a script can branch on; the
+runner reference has [the table](runner.md#exit-codes-stage-and-reason).
+A long autonomous run under docker-agent survives a
 model server that fails after its first tool call: the runner resumes its
 conversation, up to 5 times, within the timeout (CLI v0.7.27 or later;
 [when the model server fails](runner.md#when-the-model-server-fails-during-a-run)).
