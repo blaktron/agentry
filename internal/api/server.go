@@ -1042,7 +1042,6 @@ func NewHandlerWithGit(s *Server, mountGit func(httpmux.Mux)) http.Handler {
 			API:          apiHandler,
 			Mode:         s.cfg.UI.Mode,
 			SiteURL:      s.cfg.Web.URL,
-			BaseURL:      s.cfg.BaseURL,
 			Brand:        s.uiBrand(),
 			Providers:    s.socialProviders(),
 			IdPLogoutURL: s.cfg.Auth.IdPLogoutURL,

@@ -4756,6 +4756,8 @@
             "TestOnlyTheSignInAndAuthorizePagesAreServed",
             "TestLandingSaysWhoIsSignedIn",
             "TestLogoutRevokesAndClears",
+            "TestLogoutGoesWhereItIsConfigured",
+            "TestAnAPICallCarriesOnlyWhatTheAPIReads",
             "TestVerifyEmailConfirmsThroughTheAPI",
             "TestCSPAdmitsTheSignOutOrigin",
             "TestCSPIsExactlyThisString",
