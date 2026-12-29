@@ -37,13 +37,7 @@ func (s S8Metadata) Run(sc stageContext, in *Input) StageResult {
 	findings = append(findings, s8URLReputation(in)...)
 	findings = append(findings, s8Spam(in)...)
 
-	// Platform staff skip the publisher signals:
-	// staff is an account set the platform controls, and its
-	// checks and first-party publishes are bursts from young accounts by
-	// design. The rest of S8 and every other stage still run for them.
-	if !in.SubmitterIsStaff {
-		findings = append(findings, s8PublisherSignals(in)...)
-	}
+	findings = append(findings, s8PublisherSignals(in)...)
 	return StageResult{Scanner: "S8", Findings: findings}
 }
 
@@ -72,14 +66,34 @@ func s8URLReputation(in *Input) []Finding {
 	return findings
 }
 
+// The publisher signals' scanner ids: what S8 reports from who submitted
+// and when, not from the archive's bytes.
+const (
+	scannerPublisherVelocity = "S8/publisher-velocity"
+	scannerIPCluster         = "S8/ip-cluster"
+)
+
+// isPublisherSignal reports whether a finding is one s8PublisherSignals
+// raises.
+func isPublisherSignal(f Finding) bool {
+	return f.Scanner == scannerPublisherVelocity || f.Scanner == scannerIPCluster
+}
+
 // s8PublisherSignals raises the publisher-behaviour findings: account age
 // against publish velocity, and the several-accounts-one-address cluster.
+//
+// Platform staff skip them: staff is an account set the platform controls,
+// and its checks and first-party publishes are bursts from young accounts by
+// design. The rest of S8 and every other stage still run for them.
 func s8PublisherSignals(in *Input) []Finding {
+	if in.SubmitterIsStaff {
+		return nil
+	}
 	var out []Finding
 	// Publisher anomaly: young account + high velocity.
 	if in.AccountAgeDays >= 0 && in.AccountAgeDays < 7 && in.RecentPublishCount >= 5 {
 		out = append(out, Finding{
-			Scanner: "S8/publisher-velocity", Severity: SevMedium, Confidence: ConfMedium,
+			Scanner: scannerPublisherVelocity, Severity: SevMedium, Confidence: ConfMedium,
 			Title:    "New account with high publish velocity",
 			Detail:   map[string]any{"accountAgeDays": in.AccountAgeDays, "recentPublishes": in.RecentPublishCount},
 			Taxonomy: []string{"LLM03"},
@@ -92,7 +106,7 @@ func s8PublisherSignals(in *Input) []Finding {
 	// month-rotated, so the finding names counts, never an address.
 	if in.IPClusterAccounts >= ipClusterMinAccounts && in.IPClusterVersions >= ipClusterMinVersions {
 		out = append(out, Finding{
-			Scanner: "S8/ip-cluster", Severity: SevMedium, Confidence: ConfMedium,
+			Scanner: scannerIPCluster, Severity: SevMedium, Confidence: ConfMedium,
 			Title:    "Several accounts publishing from one address",
 			Detail:   map[string]any{"accounts24h": in.IPClusterAccounts, "versions24h": in.IPClusterVersions},
 			Taxonomy: []string{"LLM03", "ASI04"},

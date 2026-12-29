@@ -3239,6 +3239,7 @@
           "tests": [
             "TestRiverRunsJobAndCompletes",
             "TestRiverRetriesWithBackoffThenFails",
+            "TestRetryDelayIsCappedAtADay",
             "TestRiverRecoversFromHandlerPanic",
             "TestRiverUnknownKindIsCancelled",
             "TestRiverDelayedJobWaits",
@@ -3592,6 +3593,7 @@
           "path": "internal/scan/remote_server_caps_test.go",
           "tests": [
             "TestARemoteServerIsNetwork",
+            "TestS9ComparesARemoteServersHostWithoutCase",
             "TestS2ManifestOAuthReadsUnquotedValues"
           ],
           "fuzz": [],
@@ -3632,6 +3634,18 @@
           "benchmarks": [],
           "fixtureEntryPoint": false,
           "dependencyHints": []
+        },
+        {
+          "path": "internal/scan/cache_test.go",
+          "tests": [
+            "TestARescanJudgesThePublisherSignalsAfresh"
+          ],
+          "fuzz": [],
+          "benchmarks": [],
+          "fixtureEntryPoint": false,
+          "dependencyHints": [
+            "database fixture"
+          ]
         },
         {
           "path": "internal/scan/desktop_test.go",
@@ -4439,7 +4453,8 @@
           "tests": [
             "TestScanHistoryPatch",
             "TestScanHistoryPatchCap",
-            "TestS2HistoryOutcomes"
+            "TestS2HistoryOutcomes",
+            "TestScanHistoryPatchLineLimit"
           ],
           "fuzz": [],
           "benchmarks": [],
