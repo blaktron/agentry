@@ -17,6 +17,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/blaktron/agentry/internal/auth"
+	"github.com/blaktron/agentry/internal/knowledge"
 	"github.com/blaktron/agentry/internal/registry"
 	"github.com/blaktron/agentry/internal/voice"
 )
@@ -98,6 +99,12 @@ func (s *Server) voiceProblem(w http.ResponseWriter, r *http.Request, err error,
 	case errors.Is(err, voice.ErrRestoreNeedsReview):
 		writeProblem(w, r, http.StatusConflict, "voice-restore-changed", "Restore changed",
 			"AI Review's questions changed while the restore was asked for. Ask again.")
+	case errors.Is(err, knowledge.ErrNotOwner):
+		// The account key the voice's data key was wrapped to is gone, so
+		// nothing opens the text again. Deleting the voice needs no key.
+		s.log.ErrorContext(r.Context(), what, "err", err)
+		writeProblem(w, r, http.StatusConflict, "voice-unopenable", "Writing Voice cannot be opened",
+			"The key that sealed this Writing Voice no longer exists, so its text can no longer be opened. Delete the voice, then write or upload a new one.")
 	default:
 		s.log.ErrorContext(r.Context(), what, "err", err)
 		problemInternal(w, r)

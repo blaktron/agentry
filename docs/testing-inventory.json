@@ -781,6 +781,7 @@
             "TestAVoiceIsReviewedBeforeItIsLive",
             "TestOnlyTheNewestPendingVersionIsReviewed",
             "TestAVoiceIsSealedAtRest",
+            "TestAVoiceNoKeyOpensIsRefusedInWordsAndCanBeDeleted",
             "TestAVoiceIsTheCallersOwnAndTheScopesHold",
             "TestTheVoiceRoutesRefuseWhatIsNotAVoice",
             "TestWithNoVoiceJudgeTheStoreIsOff",
