@@ -26,22 +26,22 @@ var stylesheetVersion = func() string {
 
 // page is what every template receives.
 type page struct {
-	Title   string
-	Brand   Brand
-	Mode    string
-	Site    bool
+	Title string
+	Brand Brand
+	Mode  string
+	Site  bool
 	// Settings is the site's account settings, where a person manages their
 	// tokens; "" without a site, since the server has no page of its own
 	// for them.
 	Settings string
-	User    *userInfo
-	Flash   string
-	Error   string
-	CSRF    string
-	Path    string
-	Data    any
-	LogoURL string
-	CSSURL  string
+	User     *userInfo
+	Flash    string
+	Error    string
+	CSRF     string
+	Path     string
+	Data     any
+	LogoURL  string
+	CSSURL   string
 	// CSSVersion busts the stylesheet's hour-long cache whenever the sheet
 	// changes: a short hash of its bytes, not the build version (which is
 	// "dev" in an unstamped build).
