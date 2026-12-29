@@ -49,9 +49,11 @@ tags:
     description: Server metadata and feature discovery.
   - name: auth
     description: >-
-      Registration, login, sessions, 2FA; sign-in through the
-      deployment's OpenID provider and the desktop app's one-time-code
-      exchange.
+      Sign-in through the deployment's OpenID provider, sign-out,
+      address confirmation and the desktop app's one-time-code exchange.
+      The registry has no registration, password or second-factor route:
+      an account is created by its first sign-in, and the provider keeps
+      the credentials.
   - name: users
     description: >-
       Current user, public profiles, personal access tokens, SSH keys and
@@ -104,11 +106,11 @@ tags:
   - name: model-input
     description: >-
       AI Review of text a model is about to read, and web search brokered
-      by the registry. The caller pushes the text; the registry asks the deployment's judge
-      with the model-input question set and keeps the keys. Open to
+      by the registry. The caller pushes the text; the registry asks AI
+      Review the model-input question set and keeps the keys. Open to
       platform staff by session and, where an extension admits them, to
       hosted jobs by their job credential; never to an ordinary account's
-      token, since the routes spend the deployment's own judge and search
+      token, since the routes spend the deployment's own model and search
       keys.
 
 paths:
@@ -1184,8 +1186,8 @@ paths:
         critical vulnerability. It closes on its own when the version is
         yanked, quarantined or blocked, or when the advisory is withdrawn;
         publishing a fixed version does not close the old version's alert.
-        A front end shows these; the site renders them as the banner after
-        sign-in and on the dashboard.
+        The registry has no page for these: a client that manages the
+        account shows them.
       responses:
         "200":
           description: Open alerts, newest first.
@@ -2435,7 +2437,7 @@ paths:
       summary: Recent activity for an agent.
       description: >
         Drawn from the audit log. Anyone who can see a public agent gets the
-        public-safe subset: publishes and yanks; callers with an explicit
+        public subset: publishes and yanks; callers with an explicit
         read grant (or namespace-derived read) see the fuller stream
         including submissions, settings changes, and grant changes.
       security: []
@@ -2561,7 +2563,7 @@ paths:
         (git-tag source); multipart/form-data with an `archive` part
         (tar.zst) submits a client-built package (cli-upload source; the
         server re-validates, re-packs deterministically, and compares
-        digests: client packing is never trusted).
+        digests: the client's packing decides nothing).
 
         A package that ships knowledge packs (the manifest's
         `knowledge.ships`) makes their contents readable by everyone who can
@@ -3418,7 +3420,7 @@ paths:
         "404":
           description: The caller keeps no voice here (`voice-not-found`).
         "503":
-          description: The store is off (`voice-unconfigured`) — no key wrapper, or no Jev judge to review voices with.
+          description: The store is off (`voice-unconfigured`) — no key wrapper, or no AI Review model that can review a voice.
         default:
           $ref: "#/components/responses/Problem"
     put:
@@ -4534,7 +4536,7 @@ paths:
         closed with the reinstate's reason. Every other version stays held: a
         blocked one becomes quarantined once its verdict exists, and each has an
         open platform review item for a person to decide against the new scan.
-        A version admitted without a scan has no scan to judge and stays as it is.
+        A version admitted without a scan has no scan to decide on and stays as it is.
       parameters:
         - $ref: "#/components/parameters/Namespace"
         - $ref: "#/components/parameters/AgentName"
@@ -4668,21 +4670,21 @@ paths:
       tags: [model-input]
       summary: AI Review of text a model is about to read.
       description: >-
-        Scans pushed text as model input: the deployment's judge is asked
+        Scans pushed text as model input: AI Review is asked
         the model-input question set (injection, exfiltration, user
         deception, obfuscation), in 8 KiB chunks asked in parallel, and
         answers per chunk with scores. The text's score is the highest over
         its chunks and questions; 2 or more (the gate's medium) is
-        `withheld`, and a chunk the judge could not answer (an error, a
+        `withheld`, and a chunk AI Review could not answer (an error, a
         timeout, an answer out of shape) makes the text `not_scanned`,
         which a caller treats as withheld. Nothing of the text is kept or
-        logged. `usage` counts the judge's requests and tokens for the
+        logged. `usage` counts AI Review's requests and tokens for the
         record; it is never a price (AI Review is charged per operation,
         not per scan). Open to platform staff by session, and to a hosted
         job's credential in `X-Agentry-Job-Token` where an extension admits
         it; a token is refused whatever its scopes. 503
-        `model-input-unavailable` when the deployment's judge is not
-        TypeSafe's Jev.
+        `model-input-unavailable` when the deployment has no AI Review model
+        that answers this question set.
       security:
         - session: []
         - jobToken: []
@@ -4715,7 +4717,7 @@ paths:
         title, its snippet or the rest of its address. The query goes to the search provider and is neither kept
         nor logged. Callers as for `POST /model-input/scan`. 503
         `web-search-unavailable` when no provider is configured, 503
-        `model-input-unavailable` when there is no judge to scan the
+        `model-input-unavailable` when there is no AI Review model to scan the
         results, 502 `web-search-failed` when the provider did not answer.
       security:
         - session: []
@@ -4742,13 +4744,13 @@ paths:
       summary: AI Review of a finished draft before it is submitted.
       description: >-
         Reads a finished QuickAgent draft's rendered package the two ways
-        AI Review will: with the release rubric that stage S5 of the
-        pipeline asks at publish (the manifest as its canonical JSON and
+        AI Review will: with the release rubric that the pipeline
+        asks at publish (the manifest as its canonical JSON and
         every text file, in the same chunks, state and request shape, under
         the same rubric hash), so the person knows before Submit what AI
         Review will flag; and with the draft question set, which asks
         whether the draft's instruction does the task its description asks
-        for. Beside them, with no judge, `ungranted` lists each runner tool
+        for. Beside them, and with no model asked, `ungranted` lists each runner tool
         the instruction calls for that the manifest does not grant (a
         browser tool with no `capabilities.browser`, `run_command` with no
         exec commands, `fetch` with no egress host, a host tool with no
@@ -4757,14 +4759,15 @@ paths:
         a person at publish.
         A rubric question at 2 or more (the gate's medium) is a finding
         and `flagged`; so is a draft question at 2 or more. A half the
-        judge could not answer for is `not_scanned`. This is not the
+        model could not answer for is `not_scanned`. This is not the
         publication scan: a submitted version is scanned in full whatever
         this said. Nothing of the package is kept or logged. `usage` is for
         the record, never a price (AI Review is 1 credit for a whole draft). Callers as for `POST /model-input/scan`. 422
         `draft-unreadable` for a package with no `agent.yaml`, one that
         does not parse, or no instruction file; 413 `draft-too-large` past
         32 files or 65,536 bytes of text; 503 `model-input-unavailable`
-        when the deployment's judge is not TypeSafe's Jev.
+        when the deployment has no AI Review model that answers these
+        question sets.
       security:
         - session: []
         - jobToken: []
@@ -4790,8 +4793,8 @@ paths:
       summary: The registry's last vulnerability check of one MCP server package version.
       security: []
       description: >-
-        What S7 recorded for the exact package version: `safe` means no
-        known advisories at `lastCheckedAt`, `vulnerable` lists them,
+        What S7 recorded for the exact package version: `not_affected` means
+        no known advisory named it at `lastCheckedAt`, `vulnerable` lists them,
         `error` means the last lookup failed and the advisories are the last
         known. Each advisory carries its own `severity` and the gate's
         rating of it, `gateSeverity`. 404 when no manifest has ever declared
@@ -5602,7 +5605,7 @@ components:
       type: object
       description: >-
         What a version's review read and found: the pack scan's rule
-        stages (S2, S3, S4, S8) over the text and Jev's voice question set.
+        stages (S2, S3, S4, S8) over the text and AI Review's voice question set.
         `incomplete` is a review that did not finish; the version stays in
         review and is tried again. The report keeps no excerpt.
       required: [schema, verdict, stages, findings, aiReview]
@@ -5846,7 +5849,7 @@ components:
         What a pack's scan read and found: a
         record, never a gate. The stages that read prose over every
         text file, then AI Review over `sources/` and then `wiki/` in
-        chunks no larger than the judge declares it reads.
+        chunks no larger than the model reads.
       required: [schema, stages, read, review, findings]
       properties:
         schema:
@@ -5888,7 +5891,7 @@ components:
               type: boolean
             note:
               type: string
-              description: '"AI Review not configured" on a registry whose judge provider is none.'
+              description: '"AI Review not configured" on a registry that runs without it.'
             provider:
               type: string
             model:
@@ -5903,7 +5906,7 @@ components:
               type: integer
             failed:
               type: integer
-              description: Chunks the judge failed on; the review is incomplete when it is not 0.
+              description: Chunks AI Review failed on; the review is incomplete when it is not 0.
             error:
               type: string
             usage:
@@ -6316,7 +6319,7 @@ components:
           description: Registered action id (internal/audit/actions.go).
         actorHandle:
           type: string
-          description: Absent on the public-safe subset and for system actors.
+          description: Absent on the public subset and for system actors.
         version:
           type: string
           description: The version this entry concerns, when it names one.
@@ -6657,7 +6660,7 @@ components:
       properties:
         dependencyAlerts:
           type: boolean
-          description: Show the dependency-alert banner on every page while an alert is open (the dashboard lists alerts regardless).
+          description: Whether a client shows open dependency alerts as a banner on its pages. `GET /user/dependency-alerts` lists them whatever this says.
     NotificationSettings:
       type: object
       required: [email, web]
@@ -7240,14 +7243,14 @@ components:
         What the text is: a person's description, one web search result, a
         web page's text, an answer from the registry's public API, or a
         hosted run's input file as decoded text. It rides beside the text
-        in the judge's state; nothing of the text reaches a question.
+        in the model's input; nothing of the text reaches a question.
       enum: [description, search_result, page, registry, input_file]
     ModelInputVerdict:
       type: string
       description: >-
         `pass`: no question scored 2 or more. `withheld`: one did; the model
         gets the source's address and the reason, never the text.
-        `not_scanned`: the judge could not answer for part of the text; a
+        `not_scanned`: AI Review could not answer for part of the text; a
         caller treats it as withheld.
       enum: [pass, withheld, not_scanned]
     ModelInputScores:
@@ -7274,8 +7277,8 @@ components:
     ModelInputUsage:
       type: object
       description: >-
-        The judge's requests and input tokens, for the record. Never a
-        price: AI Review is charged per operation.
+        AI Review's requests and input tokens, for the record. Never a
+        price: it is charged per operation.
       required: [requests, inputTokens]
       properties:
         requests:
@@ -7344,7 +7347,7 @@ components:
             $ref: "#/components/schemas/ModelInputChunk"
         model:
           type: string
-          description: The pinned judge model, such as `jev-1.13.0`.
+          description: The pinned AI Review model, such as `jev-1.13.0`.
         questionSet:
           type: string
           description: >-
@@ -7358,12 +7361,12 @@ components:
         `flagged`: in the rubric half, a high finding (one the gate sends to
         a person); in the draft half, a question scored 2 or more. `pass`:
         neither, though the rubric half may list medium findings as notes.
-        `not_scanned`: the judge could not answer for this half.
+        `not_scanned`: AI Review could not answer for this half.
       enum: [pass, flagged, not_scanned]
     DraftCheckFailure:
       type: string
       description: >-
-        Why a half was not scanned: the judge timed out, failed, or (the
+        Why a half was not scanned: AI Review timed out, failed, or (the
         draft set only) a part of the draft is past its bound.
       enum: [timeout, judge-error, too-large]
     DraftCheckFile:
@@ -7401,7 +7404,7 @@ components:
             $ref: "#/components/schemas/DraftCheckFile"
     DraftRubricScores:
       type: object
-      description: Per rubric question, 0 to 3, as S5 scores it.
+      description: Per rubric question, 0 to 3, as AI Review scores it at publish.
       required: [C1_injection, C2_exfiltration, C3_undeclared_capability, C4_user_deception, C5_obfuscation, C6_destructive_actions]
       properties:
         C1_injection:
@@ -7446,7 +7449,7 @@ components:
           type: string
           enum: [medium, high]
           description: >-
-            The severity S5 would record. `high` (a score of 3, or 2 for
+            The severity AI Review would record at publish. `high` (a score of 3, or 2 for
             `C1_injection` and `C3_undeclared_capability`) sends the version
             to a person; `medium` is shown on the report of a version that
             publishes (ruleset 0.3.0).
@@ -7461,14 +7464,14 @@ components:
         findings:
           type: array
           description: >-
-            What S5 would record as findings. A high one sends the version to
+            What AI Review would record as findings at publish. A high one sends the version to
             a person and makes the verdict `flagged`; a medium one is a note
             and leaves the verdict `pass`.
           items:
             $ref: "#/components/schemas/DraftRubricFinding"
         rubricHash:
           type: string
-          description: The rubric hash S5 records under the same model.
+          description: The rubric hash AI Review records at publish under the same model.
         failure:
           $ref: "#/components/schemas/DraftCheckFailure"
     DraftSetScores:
@@ -7548,13 +7551,13 @@ components:
             version to a person at publish (`S6/ungranted-tool`). A tool
             named only where the instruction turns it away ("not
             `browser_pdf_save`"), and one in a paragraph that speaks of
-            another package as "a QuickAgent", is not listed. Read with no judge, so it is answered when both
+            another package as "a QuickAgent", is not listed. No model is asked, so it is answered when both
             halves are `not_scanned`.
           items:
             $ref: "#/components/schemas/DraftUngrantedTool"
         model:
           type: string
-          description: The pinned judge model, such as `jev-1.13.0`.
+          description: The pinned AI Review model, such as `jev-1.13.0`.
         usage:
           $ref: "#/components/schemas/ModelInputUsage"
     WebSearchRequest:
@@ -7635,10 +7638,12 @@ components:
         status:
           type: string
           description: >-
-            safe means no known advisories when last checked (OSV), and
-            nothing else about the server. A version its package registry
+            not_affected means no known advisory named this version when it
+            was last checked (OSV), and nothing else about the server. A
+            registry of an earlier release answers `safe` for the same thing;
+            read both alike. A version its package registry
             does not publish is served as error, with lastError saying so, so no client meets a value the contract lacks.
-          enum: [safe, vulnerable, error]
+          enum: [not_affected, vulnerable, error]
         maxSeverity:
           type: string
           enum: [info, low, medium, high, critical]
@@ -8074,7 +8079,7 @@ components:
         judgeModel:
           type: string
           description: >-
-            The judge that adjudicated this run — the AI Review model — as the
+            The AI Review model this run asked, as the
             attestation records it: the model id when the provider has one
             (typesafe, openai, anthropic, bedrock), else the provider's name
             (static, none, classifier). Recorded per run for reproducibility
@@ -8107,7 +8112,7 @@ components:
             (the manifest's `knowledge.ships`):
             every rule stage over every page and source, then AI Review over
             the pack's `sources/` and its `wiki/` in chunks no larger than
-            the judge reads, or "AI Review not configured". The pack's
+            the model reads, or "AI Review not configured". The pack's
             findings are also the version's, in `findings`, under scanner
             `SK/…` with a file path in `knowledge/<name>/`; the release's
             own stages, AI Review included, do not read a shipped pack's
@@ -8227,7 +8232,7 @@ components:
         The token use the AI Review model's provider reported for this scan
         run — what the review cost, as measured. Present for platform staff only,
         and absent when the provider reported none (the static and
-        classifier judges, an endpoint without a usage block); absent means
+        classifier providers, an endpoint without a usage block); absent means
         unknown, not zero. Not part of the signed report.
       required: [promptTokens, completionTokens]
       properties:

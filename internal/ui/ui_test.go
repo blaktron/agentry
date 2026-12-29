@@ -140,6 +140,16 @@ func TestAuthorizeNeedsASession(t *testing.T) {
 	if want := "Scopes: " + strings.Join(auth.SignInGrantScopes(), ", ") + "."; !strings.Contains(w.Body.String(), want) || !strings.Contains(want, "secret:write") {
 		t.Fatalf("authorize page does not name the grant's scopes %q:\n%s", want, w.Body.String())
 	}
+	// Where the token can be revoked: the site's settings when a site is in
+	// front, the API's route when the registry stands alone. The server has
+	// no page of its own for it, so it names none.
+	alone, site := w.Body.String(), get(h, "/ui/authorize?port=40123&state=abcdefghij", sessCookie, csrfCookieV).Body.String()
+	if !strings.Contains(alone, "DELETE /api/v1/user/tokens/{tokenId}") || strings.Contains(alone, "account settings") {
+		t.Fatalf("a registry with no site in front says where to revoke as:\n%s", alone)
+	}
+	if !strings.Contains(site, `<a href="https://site.example/settings">your account settings</a>`) || strings.Contains(site, "/user/tokens/") {
+		t.Fatalf("a registry behind a site says where to revoke as:\n%s", site)
+	}
 	if csp := w.Header().Get("Content-Security-Policy"); !strings.Contains(csp, "form-action 'self' http://127.0.0.1:*") || !strings.Contains(csp, "default-src 'none'") {
 		t.Fatalf("csp: %q", csp)
 	}

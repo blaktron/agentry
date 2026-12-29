@@ -30,6 +30,10 @@ type page struct {
 	Brand   Brand
 	Mode    string
 	Site    bool
+	// Settings is the site's account settings, where a person manages their
+	// tokens; "" without a site, since the server has no page of its own
+	// for them.
+	Settings string
 	User    *userInfo
 	Flash   string
 	Error   string
@@ -113,6 +117,9 @@ func (h *handler) render(w http.ResponseWriter, r *http.Request, status int, nam
 	p.Brand = h.opt.Brand
 	p.Mode = h.opt.Mode
 	p.Site = h.opt.SiteURL != ""
+	if p.Site {
+		p.Settings = h.opt.SiteURL + "/settings"
+	}
 	p.Path = r.URL.Path
 	p.CSRF = cookieValue(r, csrfCookie)
 	// The notice a redirect left for this render (ui.go back); a page's

@@ -85,7 +85,7 @@ func (p *Pipeline) MCPSweep(ctx context.Context) (sum MCPSweepSummary, err error
 			prev := mcpScanRecordFromRow(r)
 			if prev.Status == "not-found" {
 				// A version its registry does not publish:
-				// OSV's "no advisories" would turn it back into "safe".
+				// OSV's "no advisories" would turn it back into "not affected".
 				// It keeps its status and moves past the cutoff, so the
 				// loop ends; S7 asks the registry again on every
 				// submission that names it.
@@ -110,7 +110,7 @@ func (p *Pipeline) MCPSweep(ctx context.Context) (sum MCPSweepSummary, err error
 				continue
 			}
 			cur := MCPScanRecord{Ecosystem: r.Ecosystem, Package: r.Package, Version: r.Version,
-				Status: "safe", Advisories: scoredAdvisories(vulns[pkgs[i].Key()]), FirstSeen: prev.FirstSeen, LastChecked: time.Now()}
+				Status: MCPNotAffected, Advisories: scoredAdvisories(vulns[pkgs[i].Key()]), FirstSeen: prev.FirstSeen, LastChecked: time.Now()}
 			if len(cur.Advisories) > 0 {
 				cur.Status = "vulnerable"
 				cur.MaxSeverity = worstSeverity(cur.Advisories)
@@ -125,7 +125,7 @@ func (p *Pipeline) MCPSweep(ctx context.Context) (sum MCPSweepSummary, err error
 					return sum, oerr
 				}
 				sum.AlertsOpened += opened
-			} else if prev.Status == "vulnerable" && cur.Status == "safe" {
+			} else if prev.Status == "vulnerable" && cur.Status == MCPNotAffected {
 				reason := "withdrawn"
 				n, rerr := q.ResolveMCPDependencyAlertsForServer(ctx, storegen.ResolveMCPDependencyAlertsForServerParams{
 					Ecosystem: r.Ecosystem, Package: r.Package, PackageVersion: r.Version, ResolvedReason: &reason})
@@ -146,8 +146,8 @@ func (p *Pipeline) MCPSweep(ctx context.Context) (sum MCPSweepSummary, err error
 
 // newlyAlertable returns the high/critical advisory ids of cur that prev did
 // not already carry, and the worst of their severities. A server that was
-// safe, or vulnerable only at lower severities, and now has a high or
-// critical advisory is exactly the "new CVE for a version marked safe" the
+// not affected, or vulnerable only at lower severities, and now has a high or
+// critical advisory is exactly the "new CVE for a version marked not affected" the
 // sweep exists to catch; an advisory prev already knew is not news.
 func newlyAlertable(prev *MCPScanRecord, cur MCPScanRecord) ([]string, string) {
 	known := map[string]bool{}

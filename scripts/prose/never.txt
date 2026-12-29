@@ -1,4 +1,4 @@
-# Words the core's markdown does not use.
+# Words the core's markdown, API description and HTML templates do not use.
 #
 # One entry per line, matched as whole words, case-insensitive, with flexible
 # whitespace and either apostrophe. Blank lines and lines starting with # are
