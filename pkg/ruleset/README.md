@@ -47,6 +47,5 @@ go run ./scripts/dev/ruleset-digest "$d/rules"   # prints: 0.2.2 <digest>
 
 and compare the digest with the row's `bundleDigest`, which platform staff read
 from `GET /api/v1/platform/ruleset-releases`. They match, or the bundle changed
-without a version bump. The digest is computed with the bundle directory as
-the root, as the server loads it; the same files loaded from another path give
-another digest.
+without a version bump. The digest covers the files' names and bytes, not the
+directory they are loaded from.
