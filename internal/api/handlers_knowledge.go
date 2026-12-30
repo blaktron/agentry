@@ -56,6 +56,9 @@ func (s *Server) knowledgeProblem(w http.ResponseWriter, r *http.Request, err er
 			"This registry keeps no knowledge packs: it has no knowledge sealing key and no extension that wraps keys.")
 	case errors.Is(err, knowledge.ErrNotFound):
 		problemNotFound(w, r)
+	case errors.Is(err, knowledge.ErrBusy):
+		w.Header().Set("Retry-After", "10")
+		problemUnavailable(w, r, "Other uploads are using this knowledge allocation. Nothing was stored; send the pack again in a moment.")
 	case errors.As(err, &alloc):
 		writeProblemWith(w, r, http.StatusRequestEntityTooLarge, "knowledge-allocation", "Knowledge allocation reached",
 			"This pack would take the knowledge kept here past the allocation it draws on. Delete a pack, or keep this one on this machine.",

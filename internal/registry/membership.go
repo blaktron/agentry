@@ -132,6 +132,7 @@ func (s *Service) ActivateMember(ctx context.Context, req ActivateMemberRequest)
 		viaSCIM   bool
 		viaDomain bool
 	)
+	plan := s.PlanOfOrg(ctx, req.OrgID)
 	err := s.st.WithTx(ctx, func(q *storegen.Queries) error {
 		// The organization's row is the lock every seat decision is taken
 		// under, so two admins approving at the same moment cannot both
@@ -199,7 +200,7 @@ func (s *Service) ActivateMember(ctx context.Context, req ActivateMemberRequest)
 			return ErrAlreadyAMember
 		}
 
-		if err := s.checkSeatAllowance(ctx, q, req.OrgID); err != nil {
+		if err := s.checkSeatAllowance(ctx, q, req.OrgID, plan); err != nil {
 			return err
 		}
 
@@ -253,9 +254,10 @@ const eventMemberAdded = "member.added"
 // seat, for a door that reserves one before any membership exists — an
 // admin sending an invitation. It runs inside the caller's transaction, so
 // the count and the insert that consumes it commit together; the caller
-// holds the organization's row lock first, as ActivateMember does.
-func (s *Service) CheckSeatAllowanceIn(ctx context.Context, q *storegen.Queries, orgID uuid.UUID) error {
-	return s.checkSeatAllowance(ctx, q, orgID)
+// holds the organization's row lock first, as ActivateMember does. plan is
+// the organization's, read before that transaction.
+func (s *Service) CheckSeatAllowanceIn(ctx context.Context, q *storegen.Queries, orgID uuid.UUID, plan Plan) error {
+	return s.checkSeatAllowance(ctx, q, orgID, plan)
 }
 
 // checkSeatAllowance refuses one more seat when the organization's
@@ -266,11 +268,11 @@ func (s *Service) CheckSeatAllowanceIn(ctx context.Context, q *storegen.Queries,
 // organization's row lock: an invitation that has just been spent has
 // already left the open count, so accepting one takes the seat that
 // invitation was holding rather than a second one.
-func (s *Service) checkSeatAllowance(ctx context.Context, q *storegen.Queries, orgID uuid.UUID) error {
-	f, err := s.Entitlements().Features(ctx, entitlements.ForOrg(orgID))
-	if err != nil {
-		return fmt.Errorf("registry: entitlements: %w", err)
+func (s *Service) checkSeatAllowance(ctx context.Context, q *storegen.Queries, orgID uuid.UUID, plan Plan) error {
+	if plan.err != nil {
+		return fmt.Errorf("registry: entitlements: %w", plan.err)
 	}
+	f := plan.features
 	if !f.Seats.Enabled {
 		return ErrSeatsNotOffered
 	}
