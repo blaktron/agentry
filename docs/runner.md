@@ -167,7 +167,7 @@ One QuickAgent, one job, one container tree, then gone.
 | Flag | Meaning |
 |---|---|
 | `--mode autonomous\|interactive` | the run mode (default: the release's only mode; asked on a terminal when it declares autonomous and interactive, autonomous otherwise) |
-| `--input FILE` | task text (else piped stdin, else an empty task) |
+| `--input FILE` | task text (else piped stdin, else an empty task), at most 4 MiB: a longer one is refused before the run starts (exit 2, CLI v0.7.78 or later; an earlier one cut it) |
 | `--intake id=value` | answer an intake question non-interactively (repeatable; unanswered questions are asked on a terminal, and a `secret` answer is never recorded) |
 | `--file PATH` | provide a file or directory to the run, read-only under `/inputs` (repeatable; basename-rooted; duplicate basenames refused); it is turned into text before the agent starts, and checked for malware where [the malware check](#the-malware-check) covers it ([running with files](#running-with-files)) |
 | `--knowledge DIR` | attach a knowledge pack read-only at `/knowledge/<name>`, searched with the knowledge tools (repeatable; [below](#knowledge-packs)) |
@@ -408,10 +408,10 @@ agentry run ns/name --mode interactive --session-protocol \
   flag the session takes no files. The engine checks the file again when it
   copies it under `/inputs`.
 - **Events** leave on descriptor 3, one JSON line each: the session's own
-  event, redacted exactly as it reaches the receipt's `events.ndjson`,
-  without `raw`. Descriptor 3 must be a pipe or a socket open for writing;
-  anything else is a usage error before anything runs. It is closed on exec,
-  so no process the CLI starts can write to it.
+  event, redacted as the receipt's `events.ndjson` is, without `raw`.
+  Descriptor 3 must be a pipe or a socket open for writing; anything else is
+  a usage error before anything runs. It is closed on exec, so no process the
+  CLI starts can write to it.
 - **Refusals.** A command the protocol will not take is answered on
   descriptor 3 by an `error` event carrying `refused`: `malformed`,
   `unknown_command`, `busy`, `input_refused`, or for a steer `no_turn`,
@@ -2047,7 +2047,10 @@ under `~/.agentry/runner/profiles/…` (directory `0700`, file `0600`).
   asked.
 - **Resolution order** at run time: profile → host environment / the
   policy's env file. A required secret nothing resolves refuses the run
-  (exit 11, naming the variable) — never a silent degrade. A manifest may
+  (exit 11, naming the variable) — never a silent degrade. A run hands its
+  servers secrets of one line, so from CLI v0.7.78 a value with a line break
+  inside it, or longer than 64 KiB, refuses the run too, naming the secret
+  (exit 11). A manifest may
   mark declared secrets optional (`capabilities.optionalSecrets`, see
   [QuickAgents](quickagents.md)), and a run starts without an
   optional secret nothing resolves (v0.6.66 or later). It is written **empty** into the
@@ -2795,6 +2798,10 @@ outside the ranges above is an error when the policy is read. Docker
 itself refuses a `cpus` above the host's count, which is why the default
 is one.
 
+From CLI v0.7.78 an agent that is killed, most often for passing `memory`,
+ends the run with exit 14, and the error names the limit and the setting. An
+earlier version reports it as the container engine's failure (exit 13).
+
 Two containers keep one capability each. The gateway keeps
 `DAC_READ_SEARCH`, because it runs as root in its container and must read
 the run's `secrets.env`, which is `0600` and yours. The session store's
@@ -3125,7 +3132,9 @@ by its path inside the archive: `bundle.zip/notes/memo.docx`.
 - At most 2,000 files in all, the files you gave and the files inside
   archives counted together, and 512 MiB unpacked, shared by every archive
   in the run and checked as each file is unpacked, not after. An archive
-  stopped by a cap is listed as unpacked in part, with the cap it hit.
+  stopped by a cap is listed as unpacked in part, with the cap it hit. From
+  CLI v0.7.78 the files inside a repository's `.git` folder count apart,
+  against as many again, so they leave room for the files beside it.
 - An archive with a member whose path is absolute, climbs out with `..`
   or is not a plain name is not unpacked at all.
 - Links, devices and FIFOs inside an archive are never unpacked, nor is a
@@ -3344,7 +3353,9 @@ A hosted run's `inputReview` line says what AI Review read, for example
 "AI Review (the registry's model-input scan, question set
 f04db41f43fc, jev-1.13.0) was asked about the inputs' text; before the
 agent started: 3 text(s), 2 KiB, in 1 call(s) and 1 judge request(s), none
-flagged". It names any file withheld past the cap.
+flagged". Where AI Review flagged a text it ends "1 flagged and refused",
+on the receipt of the refused run too (CLI v0.7.78 or later). It names any
+file withheld past the cap.
 
 ### Input sources: a repository or a file at a web address
 
