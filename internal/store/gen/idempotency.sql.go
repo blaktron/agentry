@@ -18,7 +18,7 @@ INSERT INTO idempotency_keys (key, user_id, endpoint, request_hash, expires_at)
 VALUES ($1, $2, $3, $4, $5)
 ON CONFLICT (user_id, endpoint, key) DO UPDATE
   SET key = idempotency_keys.key           -- no-op update so RETURNING fires
-RETURNING key, user_id, endpoint, request_hash, response_status, response_body, resource_id, created_at, expires_at, (xmax = 0) AS claimed
+RETURNING key, user_id, endpoint, request_hash, response_status, response_body, resource_id, created_at, expires_at, (xmax = 0) AS claimed, (expires_at < now())::boolean AS expired
 `
 
 type ClaimIdempotencyKeyParams struct {
@@ -40,12 +40,14 @@ type ClaimIdempotencyKeyRow struct {
 	CreatedAt      time.Time  `json:"created_at"`
 	ExpiresAt      time.Time  `json:"expires_at"`
 	Claimed        bool       `json:"claimed"`
+	Expired        bool       `json:"expired"`
 }
 
 // Idempotency-Key replay store ("Mutating POSTs accept Idempotency-Key").
 // Reserves the key for this request. A conflicting row means the key was
 // used before: the existing row comes back so the caller can decide between
-// replaying its recorded response (same request_hash) and refusing (409).
+// replaying its recorded response (same request_hash), refusing (409) and,
+// once it has expired, taking it over (TakeOverExpiredIdempotencyKey).
 func (q *Queries) ClaimIdempotencyKey(ctx context.Context, arg ClaimIdempotencyKeyParams) (ClaimIdempotencyKeyRow, error) {
 	row := q.db.QueryRow(ctx, claimIdempotencyKey,
 		arg.Key,
@@ -66,6 +68,7 @@ func (q *Queries) ClaimIdempotencyKey(ctx context.Context, arg ClaimIdempotencyK
 		&i.CreatedAt,
 		&i.ExpiresAt,
 		&i.Claimed,
+		&i.Expired,
 	)
 	return i, err
 }
@@ -101,6 +104,7 @@ const purgeExpiredIdempotencyKeys = `-- name: PurgeExpiredIdempotencyKeys :execr
 DELETE FROM idempotency_keys WHERE expires_at < now()
 `
 
+// The hourly sweep. An expired row is anyone's to claim, so nothing needs it.
 func (q *Queries) PurgeExpiredIdempotencyKeys(ctx context.Context) (int64, error) {
 	result, err := q.db.Exec(ctx, purgeExpiredIdempotencyKeys)
 	if err != nil {
@@ -124,4 +128,36 @@ type ReleaseIdempotencyKeyParams struct {
 func (q *Queries) ReleaseIdempotencyKey(ctx context.Context, arg ReleaseIdempotencyKeyParams) error {
 	_, err := q.db.Exec(ctx, releaseIdempotencyKey, arg.UserID, arg.Endpoint, arg.Key)
 	return err
+}
+
+const takeOverExpiredIdempotencyKey = `-- name: TakeOverExpiredIdempotencyKey :execrows
+UPDATE idempotency_keys
+SET request_hash = $4, expires_at = $5, created_at = now(),
+    response_status = NULL, response_body = NULL, resource_id = NULL
+WHERE user_id = $1 AND endpoint = $2 AND key = $3 AND expires_at < now()
+`
+
+type TakeOverExpiredIdempotencyKeyParams struct {
+	UserID      uuid.UUID `json:"user_id"`
+	Endpoint    string    `json:"endpoint"`
+	Key         string    `json:"key"`
+	RequestHash string    `json:"request_hash"`
+	ExpiresAt   time.Time `json:"expires_at"`
+}
+
+// Makes an expired row this request's claim, whatever it held. Of several
+// requests at once, one updates the row and the others find it no longer
+// expired.
+func (q *Queries) TakeOverExpiredIdempotencyKey(ctx context.Context, arg TakeOverExpiredIdempotencyKeyParams) (int64, error) {
+	result, err := q.db.Exec(ctx, takeOverExpiredIdempotencyKey,
+		arg.UserID,
+		arg.Endpoint,
+		arg.Key,
+		arg.RequestHash,
+		arg.ExpiresAt,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }

@@ -340,6 +340,9 @@ func newWorkerQueue(ctx context.Context, cfg config.Config, srv *api.Server, st 
 	// Remembered browsers past their expiry: hourly, and once at start;
 	// the handler deletes only what has expired.
 	go periodicTicker(ctx, q, api.JobTrustedDeviceSweep, "core", time.Hour, log)
+	// Idempotency-Key records past their expiry: hourly, and once at start;
+	// the handler deletes only what has expired.
+	go periodicTicker(ctx, q, api.JobIdempotencySweep, "core", time.Hour, log)
 	// Writing Voice reviews left in review since their last try:
 	// hourly, and once at start; a judge that could not answer is asked
 	// again, never skipped.

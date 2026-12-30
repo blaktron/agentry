@@ -1154,6 +1154,19 @@
           ]
         },
         {
+          "path": "internal/api/credential_lookup_test.go",
+          "tests": [
+            "TestCredentialsThatCannotBeLookedUpAre503"
+          ],
+          "fuzz": [],
+          "benchmarks": [],
+          "fixtureEntryPoint": false,
+          "dependencyHints": [
+            "database fixture",
+            "HTTP transport"
+          ]
+        },
+        {
           "path": "internal/api/db_hardening_test.go",
           "tests": [
             "TestVersionImmutabilityBlocksStatusRollback",
@@ -1297,6 +1310,7 @@
             "TestErasureRequiresAnExplicitDisposition",
             "TestErasureWithNothingPublishedNeedsNoChoice",
             "TestErasureYankPath",
+            "TestErasureStopsWhenAYankFails",
             "TestErasureTransferPath",
             "TestErasureTransferTargetIsValidated"
           ],
@@ -1317,6 +1331,20 @@
           "benchmarks": [],
           "fixtureEntryPoint": false,
           "dependencyHints": []
+        },
+        {
+          "path": "internal/api/idempotency_recovery_test.go",
+          "tests": [
+            "TestIdempotencyKeysAreNeverLockedForGood"
+          ],
+          "fuzz": [],
+          "benchmarks": [],
+          "fixtureEntryPoint": false,
+          "dependencyHints": [
+            "database fixture",
+            "HTTP transport",
+            "real-time wait"
+          ]
         },
         {
           "path": "internal/api/image_proxy_key_test.go",
@@ -2480,7 +2508,8 @@
             "TestPreReceiveHookWarnTier",
             "TestOrgStateGatesGit",
             "TestArchiveTagRefusesAnOptionShapedName",
-            "TestACreditsTokenReachesNoRepository"
+            "TestACreditsTokenReachesNoRepository",
+            "TestATokenThatCannotBeLookedUpIsNotA401"
           ],
           "fuzz": [],
           "benchmarks": [],
@@ -2773,7 +2802,8 @@
             "TestSSHServesNothingButGitSessions",
             "TestSSHStopsAfterTheAuthTries",
             "TestHostKeyIsCreatedOnceAndKept",
-            "TestTruncateKeepsAtMostN"
+            "TestTruncateKeepsAtMostN",
+            "TestSSHSaysWhenAKeyCannotBeLookedUp"
           ],
           "fuzz": [],
           "benchmarks": [],
@@ -4893,6 +4923,19 @@
           "fixtureEntryPoint": false,
           "dependencyHints": [
             "HTTP transport"
+          ]
+        },
+        {
+          "path": "internal/webhook/lookup_test.go",
+          "tests": [
+            "TestDeliver_RetriesADeliveryItCannotRead"
+          ],
+          "fuzz": [],
+          "benchmarks": [],
+          "fixtureEntryPoint": false,
+          "dependencyHints": [
+            "database fixture",
+            "explicit skip"
           ]
         },
         {

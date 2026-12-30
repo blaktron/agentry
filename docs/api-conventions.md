@@ -27,6 +27,10 @@ human-facing reason; do not parse `title`. A `422` carries field-level
 validation errors; a `409` means the request conflicts with current state
 and the `detail` says how.
 
+A `401` means the token or session you sent is not valid. When the server
+cannot find that out, it answers **`503 unavailable`** with a `Retry-After`
+in seconds: keep the credential and try again.
+
 Three problems exist only where a deployment runs an admission extension
 (the hosted product's subscription tiers); a core registry never answers
 them. `402 credits-exhausted` refuses a submission after every core check
@@ -172,7 +176,10 @@ Semantics:
   some other request's answer would be worse than an error.
 - **A retry while the first attempt is still running gets `409`** rather than
   racing it. Back off and retry.
-- **Records live 24 hours**, then the key is reusable.
+- **An answer is recorded even if you disconnect before it arrives**, so the
+  retry gets it.
+- **Records live 24 hours**, then the key is reusable, whether or not its
+  request finished.
 - **A claim whose request failed is released**, so one bad attempt cannot
   lock a key out for a day.
 

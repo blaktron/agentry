@@ -613,6 +613,7 @@ func (s *Server) RegisterQueueHandlers(q queue.Client) {
 	s.registerFoldIn(q)             // the fold-in sweep and the pending members digest (handlers_fold_in.go)
 	s.registerStaffChangedEvent(q)  // staff.changed for the extensions (identity_events.go)
 	s.registerTrustedDeviceSweep(q) // remembered browsers past their expiry (trusted_device_sweep.go)
+	s.registerIdempotencySweep(q)   // Idempotency-Key records past their expiry (idempotency.go)
 	if s.knowledge != nil {
 		s.knowledge.RegisterHandlers(q) // the knowledge pack scan (internal/knowledge)
 	}
