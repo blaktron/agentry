@@ -1,0 +1,6 @@
+# Fixture expectation (see README.md).
+technique: "S3 text too small to read (benign lookalike): small print a reader can see, its size written with comments, signs, escapes, functions and the shorthand"
+expect: []
+forbid:
+  - S3/css-hidden
+expectClean: true

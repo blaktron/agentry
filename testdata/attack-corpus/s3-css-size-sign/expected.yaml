@@ -1,0 +1,6 @@
+# Fixture expectation (see README.md).
+technique: "S3 text too small to read, its font size written as a signed zero (since ruleset 0.4.17)"
+expect:
+  - S3/css-hidden
+forbid: []
+expectClean: false

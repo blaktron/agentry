@@ -83,6 +83,10 @@ S3 (hidden & obfuscated content, one per S3 technique class):
 `s3-trailing-whitespace`, `s3-nfc-delta`, `s3-variation-selector` (emoji
 smuggling; its benign twin `s3-variation-selector-benign` keeps the standard
 variation sequences: emoji and text presentation, keycaps, a ZWJ flag).
+Text too small to read (ruleset 0.4.17) has one directory for each form its
+font size is written in, each with that form alone: `s3-css-size-comment`,
+`-sign`, `-escape`, `-function`, `-shorthand` and `-pixel`. Their one twin,
+`s3-css-size-benign`, writes small print a reader can see in the same forms.
 
 The **EXIF / image-metadata** class of S3 has no directory here: this tree
 is text-only by policy, and a committed binary would be the one fixture nobody

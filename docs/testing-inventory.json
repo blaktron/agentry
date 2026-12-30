@@ -6469,6 +6469,18 @@
           ]
         },
         {
+          "path": "pkg/rules/css_test.go",
+          "tests": [
+            "TestFontSizeInEveryForm",
+            "TestHidingDeclarationsWhereTheyStand",
+            "TestLongDeclarationsAreReadInBoundedTime"
+          ],
+          "fuzz": [],
+          "benchmarks": [],
+          "fixtureEntryPoint": false,
+          "dependencyHints": []
+        },
+        {
           "path": "pkg/rules/declared_test.go",
           "tests": [
             "TestRateByDeclaration",
