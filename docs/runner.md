@@ -2800,7 +2800,8 @@ is one.
 
 From CLI v0.7.78 an agent that is killed, most often for passing `memory`,
 ends the run with exit 14, and the error names the limit and the setting. An
-earlier version reports it as the container engine's failure (exit 13).
+earlier version reports it as the container engine's failure (exit 13). A
+session, or a persistent agent, ends at once in the same way.
 
 Two containers keep one capability each. The gateway keeps
 `DAC_READ_SEARCH`, because it runs as root in its container and must read
@@ -5578,8 +5579,9 @@ Hidden files are searched and ignore files are not read, so nothing the
 person gave is skipped because a `.gitignore` said so. Where ripgrep walks
 a folder it skips `.git` and any file larger than 8 MiB; a file or a
 `.git` folder a call names directly is searched, and so is every input,
-which ripgrep is given by name, whatever its size. A search of the inputs reads
-each input in the view `read_input` gives it (a document's text, a text
+which ripgrep is given by name, whatever its size. The files of a `.git`
+folder among the inputs are the exception: they are listed and never read as
+text, so no search finds them. A search of the inputs reads each input in the view `read_input` gives it (a document's text, a text
 file as uploaded), or in the `view` the call names, and answers as
 `search_inputs` does: the person's own files, unchanged, past the
 gateway's secret block. Every other area answers as a
