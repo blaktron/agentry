@@ -179,7 +179,8 @@ Semantics:
 - **An answer is recorded even if you disconnect before it arrives**, so the
   retry gets it.
 - **Records live 24 hours**, then the key is reusable, whether or not its
-  request finished.
+  request finished. The recorded answer rests encrypted with the registry's
+  sealing key.
 - **A claim whose request failed is released**, so one bad attempt cannot
   lock a key out for a day.
 
