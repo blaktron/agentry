@@ -8303,8 +8303,8 @@ components:
         versionDetail:
           $ref: "#/components/schemas/AgentVersion"
         previous:
-          # The most recent previously published version, when one exists:
-          # the baseline for the capability diff.
+          # The release before this version, yanked since or not, when one
+          # exists: the baseline for the capability diff.
           $ref: "#/components/schemas/AgentVersion"
         manifest:
           description: The submitted manifest (canonical JSON form).

@@ -741,9 +741,8 @@ func readCorpusFile(rel string) (string, error) {
 	return string(b), err
 }
 
-// TestALaterReleaseDoesNotTakeTheBenefitAway: a rescan diffs a version
-// against the newest other release, which after a later publish is a newer
-// one. A proved revision keeps the benefit against it: the proof is about
+// TestALaterReleaseDoesNotTakeTheBenefitAway: a proved revision keeps the
+// benefit when a rescan reads it after a later release: the proof is about
 // its own bytes, recorded at its publish scan.
 func TestALaterReleaseDoesNotTakeTheBenefitAway(t *testing.T) {
 	e := newPipeEnv(t)
@@ -763,8 +762,8 @@ func TestALaterReleaseDoesNotTakeTheBenefitAway(t *testing.T) {
 	if v.Source != scan.SourceDrafterRevision || v.Status != "published" {
 		t.Fatalf("setup: the revision is %s / %s", v.Source, v.Status)
 	}
-	// A later release, back to the first wording: rescanned, the revision is
-	// diffed against it, and every line of the rewrite is new against it.
+	// A later release, back to the first wording: every line of the rewrite
+	// would be new against it.
 	later := revisionFiles(u.Handle, "outlived", "1.0.2", cleanInstructions)
 	if l := e.publishRevision("outlived", later, nil); l.Status != "published" {
 		t.Fatalf("setup: the later release is %s", l.Status)
