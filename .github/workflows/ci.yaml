@@ -182,6 +182,8 @@ jobs:
         run: scripts/prose/check.sh
       - name: the gate fails when it should
         run: scripts/prose/check.sh --self-test
+      - name: the runner page's exit classes are the CLI's
+        run: make docs-check
 
   govulncheck:
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository

@@ -9,7 +9,8 @@
 #   BLOCKING  the posture sentences (protected.txt) are present byte for
 #             byte, with whitespace normalised, in the files that carry
 #             them; and no never-word (never.txt) appears in the core's
-#             markdown outside an allowlisted span. Both halves are needed: a word ban alone is
+#             markdown, the API description's prose or the server's HTML
+#             templates outside an allowlisted span. Both halves are needed: a word ban alone is
 #             satisfied by deleting the disclaimer, and a presence check alone
 #             lets "safe" spread everywhere else.
 #
@@ -68,7 +69,7 @@ self_test() {
   trap 'rm -rf "$tmp"' RETURN
   status=0
 
-  rule "self-test 1/4: a faithful copy of the protected files passes"
+  rule "self-test 1/5: a faithful copy of the protected files passes"
   copy_protected "$tmp"
   if "$PY" "$HERE/gates.py" protected --root "$tmp"; then
     echo "  OK"
@@ -77,7 +78,7 @@ self_test() {
     status=1
   fi
 
-  rule "self-test 2/4: the softening fixture fails the protected check"
+  rule "self-test 2/5: the softening fixture fails the protected check"
   "$PY" - "$tmp/docs/trust.md" "$HERE/fixtures/softened.txt" <<'PY'
 import re, sys
 from pathlib import Path
@@ -109,7 +110,7 @@ PY
   # allowlisted span, which would make step 4 fail for the wrong reason.
   copy_protected "$tmp"
 
-  rule "self-test 3/4: a never-word outside the allowlist fails the never check"
+  rule "self-test 3/5: a never-word outside the allowlist fails the never check"
   mkdir -p "$tmp/docs"
   cp "$HERE/fixtures/never-word.md" "$tmp/docs/never-word.md"
   out="$("$PY" "$HERE/gates.py" never --root "$tmp" --markdown docs 2>&1)"
@@ -122,12 +123,29 @@ PY
     status=1
   fi
 
-  rule "self-test 4/4: the same tree without the fixture passes the never check"
+  rule "self-test 4/5: the same tree without the fixture passes the never check"
   rm -f "$tmp/docs/never-word.md"
   if "$PY" "$HERE/gates.py" never --root "$tmp" --markdown docs; then
     echo "  OK"
   else
     echo "  FAILED: the never check flags a tree with nothing in it"
+    status=1
+  fi
+
+  rule "self-test 5/5: the API description's prose and the templates are read, and only their prose"
+  mkdir -p "$tmp/spec" "$tmp/templates"
+  cp "$HERE/fixtures/never-word.yaml" "$tmp/spec/never-word.yaml"
+  cp "$HERE/fixtures/never-word.html" "$tmp/templates/never-word.html"
+  out="$("$PY" "$HERE/gates.py" never --root "$tmp" --spec spec --template templates 2>&1)"
+  local rc=$? found
+  found="$(grep -oE 'NEVER-WORD +[^ ]+ +"[^"]+"' <<<"$out" | tr -s ' ' | sort)"
+  printf '%s\n' "$out" | sed 's/^/  /'
+  if [ "$rc" -ne 0 ] && [ "$found" = 'NEVER-WORD spec/never-word.yaml:10 "safe"
+NEVER-WORD spec/never-word.yaml:13 "judge"
+NEVER-WORD templates/never-word.html:3 "secure"' ]; then
+    echo "  OK"
+  else
+    echo "  FAILED: expected one hit in the operation's description, one in its response's and one in the template, and nothing else"
     status=1
   fi
 
@@ -303,7 +321,7 @@ fi
 
 rule "blocking: no never-word outside an allowlisted span"
 if "$PY" "$HERE/gates.py" never --root "$ROOT"; then
-  echo "  OK: no banned word in the core's docs, README, CONTRIBUTING or SECURITY"
+  echo "  OK: no banned word in the core's docs, README, CONTRIBUTING, SECURITY, API description or templates"
 else
   status=1
 fi

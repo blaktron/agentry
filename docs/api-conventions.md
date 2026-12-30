@@ -420,9 +420,8 @@ forks there are.
 
 ## Personal access tokens and their scopes
 
-A personal access token (`POST /user/tokens`, or the Tokens page under the
-account) is a least-privilege credential: it can do only what its scopes
-allow, and the list is flat — no scope implies another. A browser session
+A personal access token is a least-privilege credential: it can do only
+what its scopes allow, and the list is flat — no scope implies another. A browser session
 carries the account's full authority instead and is gated by CSRF. The
 scopes:
 
@@ -505,15 +504,16 @@ takes a signed-in session.
 `GET /user/dependency-alerts` lists the open dependency alerts on published
 versions the caller submitted — a version that declares an MCP server
 version which the daily sweep found to carry a newly known high or critical
-vulnerability. The web app's sign-in banner and dashboard read it. An alert
+vulnerability. The registry has no page for them: a client that manages the
+account shows them. An alert
 closes on its own when the version is yanked, quarantined or blocked, or
 the advisory is withdrawn; publishing a fixed version does not close the old
 version's alert. The same alerts appear publicly as `dependencyAlerts` on
 `GET /agents/{ns}/{name}`.
 
 `GET /mcp-servers/scan?ecosystem=npm|pypi&package=…&version=…` is the
-registry's last vulnerability check of one exact package version (`safe`
-means "no known advisories at `lastCheckedAt`", never "safe"); `404` means
+registry's last vulnerability check of one exact package version
+(`not_affected` means "no known advisories at `lastCheckedAt`", never "safe"); `404` means
 no manifest has ever declared that version. The runner asks here before it
 installs a declared server.
 

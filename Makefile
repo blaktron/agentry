@@ -8,7 +8,7 @@ GO      ?= go
 BIN_DIR := bin
 LDFLAGS := -X github.com/blaktron/agentry/internal/version.Version=$(shell git describe --tags --match 'v[0-9]*' --always --dirty 2>/dev/null || echo 0.0.0-dev)
 
-.PHONY: all build test lint vuln generate generate-check check prose-check dev db-up db-down clean e2e sync-rules sync-rules-check fuzz deps-audit attest-interop test-inventory-check compose-pins-check bump-pins workflows-check notices notices-check
+.PHONY: all build test lint vuln generate generate-check check prose-check dev db-up db-down clean e2e sync-rules sync-rules-check fuzz deps-audit attest-interop test-inventory-check compose-pins-check bump-pins workflows-check notices notices-check docs-check
 
 all: build
 
@@ -133,6 +133,13 @@ workflows-check:
 ## it needs python3 rather than Go, and CI runs it as its own job.
 prose-check:
 	./scripts/prose/check.sh
+
+## docs-check: the runner page's exit-class table is the CLI's own. It reads
+## the CLI's file from its public repository, so it needs the network and is
+## not part of `check`; `scripts/docs/exit-classes.py --write` takes a change.
+docs-check:
+	./scripts/docs/exit-classes.py --self-test
+	./scripts/docs/exit-classes.py
 
 ## dev: boot the dev stack (compose when docker exists, else local pg) and run agentryd all
 dev:

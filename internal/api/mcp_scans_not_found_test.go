@@ -22,13 +22,16 @@ func TestMCPServerScanNotFoundIsServedAsError(t *testing.T) {
 	if *out.LastError != "the package registry does not publish this version" {
 		t.Fatalf("not-found row's reason is %q", *out.LastError)
 	}
-	safe := mcpServerScanToAPI(storegen.McpServerScan{Ecosystem: "npm", Package: "x", Version: "1.0.0",
-		Status: "safe", Advisories: []byte("[]"), FirstSeenAt: now, LastCheckedAt: now})
-	if safe.Status != Safe || safe.LastError != nil {
-		t.Fatalf("safe row served as %q, lastError %v", safe.Status, safe.LastError)
-	}
-	if safe.MaxSeverity != nil || safe.Advisories == nil || len(safe.Advisories) != 0 {
-		t.Fatalf("safe row served with max severity %v and advisories %#v, want none and an empty list", safe.MaxSeverity, safe.Advisories)
+	// "safe" is the word a server of an earlier release stored.
+	for _, stored := range []string{"not_affected", "safe"} {
+		clear := mcpServerScanToAPI(storegen.McpServerScan{Ecosystem: "npm", Package: "x", Version: "1.0.0",
+			Status: stored, Advisories: []byte("[]"), FirstSeenAt: now, LastCheckedAt: now})
+		if clear.Status != NotAffected || clear.LastError != nil {
+			t.Fatalf("%s row served as %q, lastError %v", stored, clear.Status, clear.LastError)
+		}
+		if clear.MaxSeverity != nil || clear.Advisories == nil || len(clear.Advisories) != 0 {
+			t.Fatalf("%s row served with max severity %v and advisories %#v, want none and an empty list", stored, clear.MaxSeverity, clear.Advisories)
+		}
 	}
 
 	// A lookup that failed keeps its reason, and says nothing is known.
