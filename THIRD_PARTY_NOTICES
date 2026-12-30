@@ -218,7 +218,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ==============================================================================
-github.com/aws/aws-sdk-go-v2 v1.51.3
+github.com/aws/aws-sdk-go-v2 v1.51.4
 License: Apache-2.0 AND BSD-3-Clause
 ------------------------------------------------------------------------------
 
@@ -464,7 +464,7 @@ Copyright 2015 Amazon.com, Inc. or its affiliates. All Rights Reserved.
 Copyright 2014-2015 Stripe, Inc.
 
 ==============================================================================
-github.com/aws/aws-sdk-go-v2/aws/protocol/eventstream v1.8.3
+github.com/aws/aws-sdk-go-v2/aws/protocol/eventstream v1.8.4
 License: Apache-2.0
 ------------------------------------------------------------------------------
 
@@ -672,7 +672,7 @@ License: Apache-2.0
    limitations under the License.
 
 ==============================================================================
-github.com/aws/aws-sdk-go-v2/config v1.34.4
+github.com/aws/aws-sdk-go-v2/config v1.34.5
 License: Apache-2.0
 ------------------------------------------------------------------------------
 
@@ -880,7 +880,7 @@ License: Apache-2.0
    limitations under the License.
 
 ==============================================================================
-github.com/aws/aws-sdk-go-v2/credentials v1.22.4
+github.com/aws/aws-sdk-go-v2/credentials v1.22.5
 License: Apache-2.0
 ------------------------------------------------------------------------------
 
@@ -1088,7 +1088,7 @@ License: Apache-2.0
    limitations under the License.
 
 ==============================================================================
-github.com/aws/aws-sdk-go-v2/feature/ec2/imds v1.20.18
+github.com/aws/aws-sdk-go-v2/feature/ec2/imds v1.20.19
 License: Apache-2.0
 ------------------------------------------------------------------------------
 
@@ -1296,7 +1296,7 @@ License: Apache-2.0
    limitations under the License.
 
 ==============================================================================
-github.com/aws/aws-sdk-go-v2/internal/configsources v1.5.21
+github.com/aws/aws-sdk-go-v2/internal/configsources v1.5.22
 License: Apache-2.0
 ------------------------------------------------------------------------------
 
@@ -1504,7 +1504,7 @@ License: Apache-2.0
    limitations under the License.
 
 ==============================================================================
-github.com/aws/aws-sdk-go-v2/internal/endpoints/v2 v2.8.21
+github.com/aws/aws-sdk-go-v2/internal/endpoints/v2 v2.8.22
 License: Apache-2.0
 ------------------------------------------------------------------------------
 
@@ -1712,7 +1712,7 @@ License: Apache-2.0
    limitations under the License.
 
 ==============================================================================
-github.com/aws/aws-sdk-go-v2/internal/v4a v1.5.21
+github.com/aws/aws-sdk-go-v2/internal/v4a v1.5.22
 License: Apache-2.0
 ------------------------------------------------------------------------------
 
@@ -1920,7 +1920,7 @@ License: Apache-2.0
    limitations under the License.
 
 ==============================================================================
-github.com/aws/aws-sdk-go-v2/service/bedrockruntime v1.66.4
+github.com/aws/aws-sdk-go-v2/service/bedrockruntime v1.66.5
 License: Apache-2.0
 ------------------------------------------------------------------------------
 
@@ -2128,7 +2128,7 @@ License: Apache-2.0
    limitations under the License.
 
 ==============================================================================
-github.com/aws/aws-sdk-go-v2/service/internal/accept-encoding v1.13.33
+github.com/aws/aws-sdk-go-v2/service/internal/accept-encoding v1.13.34
 License: Apache-2.0
 ------------------------------------------------------------------------------
 
@@ -2336,7 +2336,7 @@ License: Apache-2.0
    limitations under the License.
 
 ==============================================================================
-github.com/aws/aws-sdk-go-v2/service/internal/checksum v1.11.22
+github.com/aws/aws-sdk-go-v2/service/internal/checksum v1.11.23
 License: Apache-2.0
 ------------------------------------------------------------------------------
 
@@ -2544,7 +2544,7 @@ License: Apache-2.0
    limitations under the License.
 
 ==============================================================================
-github.com/aws/aws-sdk-go-v2/service/internal/presigned-url v1.14.21
+github.com/aws/aws-sdk-go-v2/service/internal/presigned-url v1.14.22
 License: Apache-2.0
 ------------------------------------------------------------------------------
 
@@ -2752,7 +2752,7 @@ License: Apache-2.0
    limitations under the License.
 
 ==============================================================================
-github.com/aws/aws-sdk-go-v2/service/internal/s3shared v1.21.3
+github.com/aws/aws-sdk-go-v2/service/internal/s3shared v1.21.4
 License: Apache-2.0
 ------------------------------------------------------------------------------
 
@@ -2960,7 +2960,7 @@ License: Apache-2.0
    limitations under the License.
 
 ==============================================================================
-github.com/aws/aws-sdk-go-v2/service/kms v1.66.1
+github.com/aws/aws-sdk-go-v2/service/kms v1.66.2
 License: Apache-2.0
 ------------------------------------------------------------------------------
 
@@ -3168,7 +3168,7 @@ License: Apache-2.0
    limitations under the License.
 
 ==============================================================================
-github.com/aws/aws-sdk-go-v2/service/s3 v1.119.4
+github.com/aws/aws-sdk-go-v2/service/s3 v1.119.5
 License: Apache-2.0
 ------------------------------------------------------------------------------
 
@@ -3376,7 +3376,7 @@ License: Apache-2.0
    limitations under the License.
 
 ==============================================================================
-github.com/aws/aws-sdk-go-v2/service/signin v1.16.4
+github.com/aws/aws-sdk-go-v2/service/signin v1.16.5
 License: Apache-2.0
 ------------------------------------------------------------------------------
 
@@ -3584,7 +3584,7 @@ License: Apache-2.0
    limitations under the License.
 
 ==============================================================================
-github.com/aws/aws-sdk-go-v2/service/sso v1.41.4
+github.com/aws/aws-sdk-go-v2/service/sso v1.41.5
 License: Apache-2.0
 ------------------------------------------------------------------------------
 
@@ -3792,7 +3792,7 @@ License: Apache-2.0
    limitations under the License.
 
 ==============================================================================
-github.com/aws/aws-sdk-go-v2/service/ssooidc v1.46.4
+github.com/aws/aws-sdk-go-v2/service/ssooidc v1.46.5
 License: Apache-2.0
 ------------------------------------------------------------------------------
 
@@ -4000,7 +4000,7 @@ License: Apache-2.0
    limitations under the License.
 
 ==============================================================================
-github.com/aws/aws-sdk-go-v2/service/sts v1.57.4
+github.com/aws/aws-sdk-go-v2/service/sts v1.57.5
 License: Apache-2.0
 ------------------------------------------------------------------------------
 
@@ -5478,7 +5478,7 @@ License: Apache-2.0
    limitations under the License.
 
 ==============================================================================
-github.com/go-openapi/jsonpointer v1.0.5
+github.com/go-openapi/jsonpointer v1.0.6
 License: Apache-2.0
 ------------------------------------------------------------------------------
 
@@ -9126,7 +9126,7 @@ THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ==============================================================================
-github.com/tidwall/gjson v1.22.2
+github.com/tidwall/gjson v1.22.3
 License: MIT
 ------------------------------------------------------------------------------
 
