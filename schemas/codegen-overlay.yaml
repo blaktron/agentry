@@ -8,7 +8,7 @@ info:
   title: One error response for the generated Go code
   version: 1.0.0
 actions:
-  - target: $.paths.*.*.responses[?search(@['$ref'], '^#/components/responses/Problem[0-9]+$')]
+  - target: $.paths.*.*.responses[?match(@['$ref'], '#/components/responses/Problem[0-9]+')]
     remove: true
   - target: $.components.responses.Problem400
     remove: true
