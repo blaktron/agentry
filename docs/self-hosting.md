@@ -509,6 +509,20 @@ Generate a sealing key:
 openssl rand -base64 32
 ```
 
+### Database connections
+
+Each process keeps its own pool of PostgreSQL connections. `database.maxConns`
+(`AGENTRY_DATABASE_MAX_CONNS`, the chart's `config.databaseMaxConns`) is the
+most one process opens. Unset or 0, the size is `pool_max_conns` in the
+database URL if it has one, else the number of CPUs and at least 4, which is
+small for an api that serves many people on a small machine.
+
+Count every process that connects before raising it: each replica of `api`,
+`git` and `worker` has its own pool, a rolling update runs the old and the new
+replicas side by side, and other applications may share the server. The sum
+must stay below the server's `max_connections` (`SHOW max_connections;`), with
+a few left over for you.
+
 ### Object storage and KMS signing
 
 `storage.kind: local` keeps release archives on disk under `storage.localDir`.

@@ -34,6 +34,12 @@ config:
   logLevel: info
   baseURL: https://agentry.example
   migrateOnStart: true
+  # The most database connections one pod opens. 0 leaves it to
+  # pool_max_conns in AGENTRY_DATABASE_URL, and without that to the driver:
+  # the number of CPUs, and at least 4. Every api, git, worker and hook pod
+  # has its own, a rolling update runs old and new side by side, and the sum
+  # must stay under the server's max_connections.
+  databaseMaxConns: 0
   http:
     addr: ":8080"
     # Reverse-proxy hops in front of agentryd, for per-IP rate limits and

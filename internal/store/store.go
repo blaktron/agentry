@@ -36,11 +36,22 @@ type Store struct {
 	pool *pgxpool.Pool
 }
 
-// Connect opens a pgx pool and verifies connectivity.
+// Connect opens a pgx pool, as large as the URL's pool_max_conns or the
+// driver's default, and verifies connectivity.
 func Connect(ctx context.Context, databaseURL string) (*Store, error) {
+	return ConnectMax(ctx, databaseURL, 0)
+}
+
+// ConnectMax is Connect with at most maxConns connections, over what the URL
+// says; 0 leaves the size to Connect's rule.
+func ConnectMax(ctx context.Context, databaseURL string, maxConns int32) (*Store, error) {
 	cfg, err := pgxpool.ParseConfig(databaseURL)
 	if err != nil {
 		return nil, fmt.Errorf("store: parse database url: %w", err)
+	}
+	if maxConns > 0 {
+		cfg.MaxConns = maxConns
+		cfg.MinConns = min(cfg.MinConns, maxConns)
 	}
 	cfg.MaxConnLifetime = time.Hour
 	pool, err := pgxpool.NewWithConfig(ctx, cfg)

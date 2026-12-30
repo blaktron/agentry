@@ -1502,6 +1502,20 @@
           ]
         },
         {
+          "path": "internal/api/one_connection_test.go",
+          "tests": [
+            "TestACapIsCheckedOnOneConnection"
+          ],
+          "fuzz": [],
+          "benchmarks": [],
+          "fixtureEntryPoint": false,
+          "dependencyHints": [
+            "database fixture",
+            "HTTP transport",
+            "real-time wait"
+          ]
+        },
+        {
           "path": "internal/api/problem_detail_internal_test.go",
           "tests": [
             "TestSentence",
@@ -4703,7 +4717,8 @@
             "TestMigrateAndConnect",
             "TestWithTxCommitsOnNilAndRollsBackOtherwise",
             "TestSiblingDatabaseURLKeepsTheOptions",
-            "TestMigrateConcurrentFreshDatabase"
+            "TestMigrateConcurrentFreshDatabase",
+            "TestConnectMaxSizesThePool"
           ],
           "fuzz": [],
           "benchmarks": [],

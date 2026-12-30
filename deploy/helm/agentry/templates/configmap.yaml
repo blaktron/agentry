@@ -29,6 +29,7 @@ data:
       proxyRequestID: {{ .Values.config.http.proxyRequestID }}
     database:
       migrateOnStart: {{ .Values.config.migrateOnStart }}
+      maxConns: {{ .Values.config.databaseMaxConns }}
     log:
       level: {{ .Values.config.logLevel }}
     auth:

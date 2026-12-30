@@ -180,7 +180,7 @@ func RunWith(ctx context.Context, cfgPath, role string, opts Options, exts ...Ex
 			}
 		}
 	}
-	st, err = store.Connect(ctx, cfg.Database.URL)
+	st, err = store.ConnectMax(ctx, cfg.Database.URL, int32(cfg.Database.MaxConns)) //nolint:gosec // bounded by config.Validate
 	if err != nil {
 		if cfg.Env == "dev" {
 			log.Warn("running without database (dev only)", "err", err)
