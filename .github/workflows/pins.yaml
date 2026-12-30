@@ -28,9 +28,10 @@ jobs:
         run: ./scripts/pins-check.sh
 
   # The headless compose stack's images and the ones the Dockerfiles build
-  # from, each pinned by tag and digest: the pinned digest must still be
-  # served and the tag must still be that digest. A tag that moved is a
-  # rebuild or a release; `make bump-pins` moves the pin.
+  # from, each pinned by tag and digest, and every image a workflow pins that
+  # way: the pinned digest must still be served and the tag must still be that
+  # digest. A tag that moved is a rebuild or a release; `make bump-pins` moves
+  # the pin.
   compose-images:
     runs-on: [self-hosted, linux, x64]
     steps:

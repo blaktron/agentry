@@ -96,8 +96,9 @@ deps-audit:
 check: generate-check sync-rules-check test-inventory-check compose-pins-check notices-check lint test build
 
 ## compose-pins-check: every image of the headless compose stack, and every
-## image a Dockerfile builds from, is pinned by tag and digest (offline; the
-## registry is read daily by the pins workflow)
+## image a Dockerfile builds from, is pinned by tag and digest, and the pins in
+## the workflows are read too (offline; the registry is read daily by the pins
+## workflow)
 compose-pins-check:
 	./scripts/compose-pins.sh --self-test
 	./scripts/compose-pins.sh check
@@ -110,8 +111,8 @@ notices:
 notices-check:
 	./scripts/notices/generate.sh --check
 
-## bump-pins: move each compose and Dockerfile image's digest to what its tag
-## serves now (to move to a new version, change the tag in the file first)
+## bump-pins: move the digest of each image the compose file, a Dockerfile or a
+## workflow pins to what its tag serves now (to move to a new version, change the tag in the file first)
 bump-pins:
 	./scripts/compose-pins.sh bump
 

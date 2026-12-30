@@ -47,7 +47,7 @@ Everyday commands:
 | `make generate` | regenerate the OpenAPI server and Go client, and sqlc |
 | `make notices` | regenerate `THIRD_PARTY_NOTICES` from the Go modules compiled into `agentryd`; run it after a dependency changes (`make notices-check` fails on a stale file) |
 | `make test` | Go tests (DB tests need `AGENTRY_TEST_DATABASE_URL`) |
-| `make bump-pins` | move each image digest in `deploy/compose/docker-compose.yaml` and the Dockerfiles to what its tag serves now (needs the network) |
+| `make bump-pins` | move each image digest in `deploy/compose/docker-compose.yaml`, the Dockerfiles and the workflows to what its tag serves now (needs the network) |
 | `make workflows-check` | no workflow job that a fork's pull request can start runs on a self-hosted runner without the fork guard (needs python3 with PyYAML) |
 | `./scripts/acceptance/smoke.sh` | the compiled binary boots and answers its health, readiness, metadata and login routes (the generated Go client's smoke is `TestSmoke`, in `make test`) |
 | `./scripts/acceptance/auth.sh` | the authorization matrix, the personal-access-token lifecycle and the audit rows, against a real Postgres |
