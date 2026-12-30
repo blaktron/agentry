@@ -139,7 +139,7 @@ func (s *Server) baselinePolicy(r *http.Request) scan.Policy {
 }
 
 // PlatformAgentAction implements POST /platform/agents/{ns}/{name}/{action}
-// (T&S actions: quarantine, block, reinstate). Platform staff only. Reinstate
+// (T&S actions: quarantine, block, reinstate). A staff session only. Reinstate
 // clears the agent's flag and asks for a fresh scan of each blocked or
 // quarantined version; a version is published again only when the gate's
 // verdict on that scan is publish.
@@ -147,13 +147,7 @@ func (s *Server) PlatformAgentAction(w http.ResponseWriter, r *http.Request, ns 
 	if !s.requireDB(w, r) {
 		return
 	}
-	p := principalFrom(r.Context())
-	if p.Anonymous {
-		problemUnauthorized(w, r, "This request carried no valid session or token. Sign in and retry.")
-		return
-	}
-	if !p.PlatformStaff {
-		problemForbidden(w, r, "Trust & safety actions are open to platform staff only.")
+	if !s.requireStaffAct(w, r) {
 		return
 	}
 	// A deleted agent's tombstone stays within trust & safety's reach:
