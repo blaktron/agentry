@@ -449,8 +449,16 @@ func TestSocialLoginRefusesUnverifiedLink(t *testing.T) {
 		if res.StatusCode != http.StatusConflict {
 			t.Fatalf("got %d want 409 (explicit link required)", res.StatusCode)
 		}
-		if got := problemType(t, res); got != "sso-link-required" {
-			t.Fatalf("problem type %q, want sso-link-required", got)
+		var p struct{ Type, Detail string }
+		_ = json.NewDecoder(res.Body).Decode(&p)
+		_ = res.Body.Close()
+		if !strings.HasSuffix(p.Type, "/sso-link-required") {
+			t.Fatalf("problem type %q, want sso-link-required", p.Type)
+		}
+		// Nothing links a sign-in by hand, so the message sends nobody to a
+		// page for it: it says what makes the next attempt link itself.
+		if !strings.Contains(p.Detail, "confirm the address") || strings.Contains(p.Detail, "settings") {
+			t.Fatalf("the refusal says %q", p.Detail)
 		}
 	})
 

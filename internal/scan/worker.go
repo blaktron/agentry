@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/Masterminds/semver/v3"
 	"github.com/google/uuid"
@@ -46,12 +47,6 @@ type PublishApprovedArgs struct {
 type ScanJobArgs struct {
 	VersionID uuid.UUID `json:"versionId"`
 	Trigger   string    `json:"trigger"`
-}
-
-// RescanSweepArgs records why a sweep was scheduled (the ruleset semver whose
-// arrival triggered it).
-type RescanSweepArgs struct {
-	RulesetSemver string `json:"rulesetSemver,omitempty"`
 }
 
 // ReattestSweepArgs records which key scheduled the sweep and how many
@@ -102,9 +97,7 @@ func rulesetJobActionFor(worker, job string) rulesetJobAction {
 
 // ownRulesetJob reports whether this worker should run a ruleset job, and
 // the error to hand back when it should not: non-nil retries the job.
-func (p *Pipeline) ownRulesetJob(ctx context.Context, job queue.Job) (bool, error) {
-	var args RescanSweepArgs
-	_ = json.Unmarshal(job.Args, &args) // a job with no ruleset runs
+func (p *Pipeline) ownRulesetJob(ctx context.Context, job queue.Job, args RescanSweepArgs) (bool, error) {
 	switch rulesetJobActionFor(p.rulesetVer, args.RulesetSemver) {
 	case rulesetJobDefer:
 		p.log.InfoContext(ctx, "scan: ruleset job is for a newer ruleset than this worker's; handed back for retry",
@@ -115,7 +108,7 @@ func (p *Pipeline) ownRulesetJob(ctx context.Context, job queue.Job) (bool, erro
 			"kind", job.Kind, "job_ruleset", args.RulesetSemver, "worker_ruleset", p.rulesetVer)
 		return false, nil
 	}
-	if args.RulesetSemver != "" {
+	if args.RulesetSemver != "" && args.After == nil {
 		p.log.InfoContext(ctx, "scan: ruleset job starting", "kind", job.Kind, "ruleset", args.RulesetSemver)
 	}
 	return true, nil
@@ -137,18 +130,8 @@ func (p *Pipeline) RegisterHandlers(q queue.Client) {
 		}
 		return p.Scan(ctx, args.VersionID, args.Trigger)
 	})
-	q.Register(JobRescanSweep, func(ctx context.Context, job queue.Job) error {
-		if run, err := p.ownRulesetJob(ctx, job); !run {
-			return err
-		}
-		return p.RescanSweep(ctx)
-	})
-	q.Register(JobRedoReviewQueue, func(ctx context.Context, job queue.Job) error {
-		if run, err := p.ownRulesetJob(ctx, job); !run {
-			return err
-		}
-		return p.RedoReviewQueue(ctx)
-	})
+	q.Register(JobRescanSweep, p.sweepJob(q, p.rescanSweep()))
+	q.Register(JobRedoReviewQueue, p.sweepJob(q, p.reviewQueueRedo()))
 	q.Register(JobAttestSweep, func(ctx context.Context, _ queue.Job) error {
 		sum, err := p.AttestSweep(ctx)
 		if err != nil {
@@ -248,37 +231,79 @@ func (qp QueuePipeline) VersionSubmitted(ctx context.Context, versionID uuid.UUI
 // integrity problem, and a sweep that logs it and returns nil looks
 // indistinguishable from a clean run.
 type RescanSummary struct {
-	Scanned     int
-	Quarantined int
-	Failed      int
+	Scanned     int `json:"scanned"`
+	Quarantined int `json:"quarantined"`
+	Failed      int `json:"failed"`
 	// CachedStages counts stage results that did not have to be re-run —
 	// results-cache hits, plus any stage an interrupted attempt had already
 	// completed. The measure of what the cache saved.
-	CachedStages int
+	CachedStages int `json:"cachedStages"`
 }
 
-// RescanSweep re-runs the scanners against published versions when a new
-// ruleset ships. New high/critical findings quarantine the version and
-// draft an advisory. One unreadable version never stops the sweep — the rest
-// of the catalogue still gets checked — but the count comes back to the caller
-// so the worker can log it at error level and alerting can see it.
+// rescanSweep is the sweep of the published catalogue: it re-runs the
+// scanners against published versions when a new ruleset ships. New
+// high/critical findings quarantine the version and draft an advisory. One
+// unreadable version never stops the sweep — the rest of the catalogue still
+// gets checked — but it is counted, so the log says so at error level and
+// alerting can see it.
+//
+// Paging is keyset, not LIMIT/OFFSET. The sweep quarantines rows out of the
+// very set it is paging over, so under OFFSET every version it acted on
+// would shift an unscanned one into the gap — the sweep would skip exactly the
+// neighbours of the versions it had just found problems with.
+func (p *Pipeline) rescanSweep() sweep {
+	return sweep{
+		kind: JobRescanSweep, name: "rescan sweep", failed: "unreadable versions",
+		page: func(ctx context.Context, after *uuid.UUID) (sweepPage, error) {
+			rows, err := p.st.Queries().ListPublishedVersionsForRescan(ctx, storegen.ListPublishedVersionsForRescanParams{
+				Limit: p.sweepBatch(), After: after,
+			})
+			if err != nil {
+				return sweepPage{}, fmt.Errorf("scan: rescan list: %w", err)
+			}
+			var page sweepPage
+			for _, r := range rows {
+				page.ids, page.remaining = append(page.ids, r.ID), rows[0].Remaining
+			}
+			return page, nil
+		},
+		visit: func(ctx context.Context, id uuid.UUID, at *RescanSweepArgs) {
+			at.Rescan.Scanned++
+			res, err := p.rescanOne(ctx, id)
+			if err != nil {
+				at.Rescan.Failed++
+				p.log.WarnContext(ctx, "rescan version", "version", id, "err", err)
+				return
+			}
+			at.Rescan.CachedStages += res.cachedStages
+			if res.quarantined {
+				at.Rescan.Quarantined++
+			}
+		},
+		counts: func(at RescanSweepArgs) ([]any, int) {
+			sum := at.Rescan
+			return []any{"scanned", sum.Scanned, "quarantined", sum.Quarantined,
+				"failed", sum.Failed, "cached_stages", sum.CachedStages}, sum.Failed
+		},
+	}
+}
+
+// RescanSweep runs the whole catalogue sweep here and now and logs what it
+// did. The worker's job runs it a slice at a time (sweepJob).
 func (p *Pipeline) RescanSweep(ctx context.Context) error {
 	sum, err := p.RescanSweepWithSummary(ctx)
 	if err != nil {
 		return err
 	}
-	if sum.Failed > 0 {
-		// Not a returned error: the sweep did its job for everything it could
-		// read. But this must be visible — see the restore runbook, where a
-		// version row without its archive is the signal that a database
-		// restore went back past a publish.
-		p.log.Error("rescan sweep completed with unreadable versions",
-			"scanned", sum.Scanned, "quarantined", sum.Quarantined, "failed", sum.Failed)
-	} else {
-		p.log.Info("rescan sweep complete",
-			"scanned", sum.Scanned, "quarantined", sum.Quarantined, "cached_stages", sum.CachedStages)
-	}
+	p.logSwept(ctx, p.rescanSweep(), RescanSweepArgs{Rescan: sum})
 	return nil
+}
+
+// RescanSweepWithSummary is RescanSweep with the counts returned.
+func (p *Pipeline) RescanSweepWithSummary(ctx context.Context) (RescanSummary, error) {
+	var at RescanSweepArgs
+	_, err := p.rescanSweep().run(ctx, &at, time.Time{})
+	return at.Rescan, err
 }
 
 // AttestSummary is what an attest sweep did.
@@ -350,50 +375,6 @@ func (p *Pipeline) attestOne(ctx context.Context, q *storegen.Queries, v storege
 		judge = *run.JudgeModel
 	}
 	return p.sign(ctx, q, agent, v, run.ID, *run.ReportDigest, judge, policyVer)
-}
-
-// RescanSweepWithSummary is RescanSweep with the counts returned.
-//
-// Paging is keyset, not LIMIT/OFFSET. The sweep quarantines rows out of the
-// very set it is paging over, so under OFFSET every version it acted on
-// would shift an unscanned one into the gap — the sweep would skip exactly the
-// neighbours of the versions it had just found problems with.
-func (p *Pipeline) RescanSweepWithSummary(ctx context.Context) (RescanSummary, error) {
-	batch := p.sweepBatch()
-	var sum RescanSummary
-	var after *uuid.UUID
-	seen := map[uuid.UUID]bool{}
-	for {
-		rows, err := p.st.Queries().ListPublishedVersionsForRescan(ctx, storegen.ListPublishedVersionsForRescanParams{
-			Limit: batch, After: after,
-		})
-		if err != nil {
-			return sum, fmt.Errorf("scan: rescan list: %w", err)
-		}
-		if len(rows) == 0 {
-			return sum, nil
-		}
-		for _, row := range rows {
-			id := row.ID
-			after = &id
-			if seen[id] {
-				continue // belt and braces: never scan one version twice
-			}
-			seen[id] = true
-
-			sum.Scanned++
-			res, err := p.rescanOne(ctx, id)
-			if err != nil {
-				sum.Failed++
-				p.log.Warn("rescan version", "version", id, "err", err)
-				continue
-			}
-			sum.CachedStages += res.cachedStages
-			if res.quarantined {
-				sum.Quarantined++
-			}
-		}
-	}
 }
 
 type rescanOutcome struct {

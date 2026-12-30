@@ -732,9 +732,9 @@ func (e McpServerScanMaxSeverity) Valid() bool {
 
 // Defines values for McpServerScanStatus.
 const (
-	Error      McpServerScanStatus = "error"
-	Safe       McpServerScanStatus = "safe"
-	Vulnerable McpServerScanStatus = "vulnerable"
+	Error       McpServerScanStatus = "error"
+	NotAffected McpServerScanStatus = "not_affected"
+	Vulnerable  McpServerScanStatus = "vulnerable"
 )
 
 // Valid indicates whether the value is a known member of the McpServerScanStatus enum.
@@ -742,7 +742,7 @@ func (e McpServerScanStatus) Valid() bool {
 	switch e {
 	case Error:
 		return true
-	case Safe:
+	case NotAffected:
 		return true
 	case Vulnerable:
 		return true
@@ -2345,7 +2345,7 @@ type ActivityEvent struct {
 	// Action Registered action id (internal/audit/actions.go).
 	Action string `json:"action"`
 
-	// ActorHandle Absent on the public-safe subset and for system actors.
+	// ActorHandle Absent on the public subset and for system actors.
 	ActorHandle *string `json:"actorHandle,omitempty"`
 
 	// Detail Present only for callers with read access.
@@ -2779,18 +2779,18 @@ type DomainOrg struct {
 type DraftCheck struct {
 	Draft DraftSetCheck `json:"draft"`
 
-	// Model The pinned judge model, such as `jev-1.13.0`.
+	// Model The pinned AI Review model, such as `jev-1.13.0`.
 	Model  string           `json:"model"`
 	Rubric DraftRubricCheck `json:"rubric"`
 
-	// Ungranted Each runner tool the instruction calls for that the manifest does not grant, in the order the instruction first names them, at most 50; empty when every tool it names is granted. A word longer than 80 bytes is not read as a tool name. Any one sends the version to a person at publish (`S6/ungranted-tool`). A tool named only where the instruction turns it away ("not `browser_pdf_save`"), and one in a paragraph that speaks of another package as "a QuickAgent", is not listed. Read with no judge, so it is answered when both halves are `not_scanned`.
+	// Ungranted Each runner tool the instruction calls for that the manifest does not grant, in the order the instruction first names them, at most 50; empty when every tool it names is granted. A word longer than 80 bytes is not read as a tool name. Any one sends the version to a person at publish (`S6/ungranted-tool`). A tool named only where the instruction turns it away ("not `browser_pdf_save`"), and one in a paragraph that speaks of another package as "a QuickAgent", is not listed. No model is asked, so it is answered when both halves are `not_scanned`.
 	Ungranted []DraftUngrantedTool `json:"ungranted"`
 
-	// Usage The judge's requests and input tokens, for the record. Never a price: AI Review is charged per operation.
+	// Usage AI Review's requests and input tokens, for the record. Never a price: it is charged per operation.
 	Usage ModelInputUsage `json:"usage"`
 }
 
-// DraftCheckFailure Why a half was not scanned: the judge timed out, failed, or (the draft set only) a part of the draft is past its bound.
+// DraftCheckFailure Why a half was not scanned: AI Review timed out, failed, or (the draft set only) a part of the draft is past its bound.
 type DraftCheckFailure string
 
 // DraftCheckFile defines model for DraftCheckFile.
@@ -2811,24 +2811,24 @@ type DraftCheckRequest struct {
 	Files []DraftCheckFile `json:"files"`
 }
 
-// DraftCheckVerdict `flagged`: in the rubric half, a high finding (one the gate sends to a person); in the draft half, a question scored 2 or more. `pass`: neither, though the rubric half may list medium findings as notes. `not_scanned`: the judge could not answer for this half.
+// DraftCheckVerdict `flagged`: in the rubric half, a high finding (one the gate sends to a person); in the draft half, a question scored 2 or more. `pass`: neither, though the rubric half may list medium findings as notes. `not_scanned`: AI Review could not answer for this half.
 type DraftCheckVerdict string
 
 // DraftRubricCheck defines model for DraftRubricCheck.
 type DraftRubricCheck struct {
-	// Failure Why a half was not scanned: the judge timed out, failed, or (the draft set only) a part of the draft is past its bound.
+	// Failure Why a half was not scanned: AI Review timed out, failed, or (the draft set only) a part of the draft is past its bound.
 	Failure *DraftCheckFailure `json:"failure,omitempty"`
 
-	// Findings What S5 would record as findings. A high one sends the version to a person and makes the verdict `flagged`; a medium one is a note and leaves the verdict `pass`.
+	// Findings What AI Review would record as findings at publish. A high one sends the version to a person and makes the verdict `flagged`; a medium one is a note and leaves the verdict `pass`.
 	Findings []DraftRubricFinding `json:"findings"`
 
-	// RubricHash The rubric hash S5 records under the same model.
+	// RubricHash The rubric hash AI Review records at publish under the same model.
 	RubricHash string `json:"rubricHash"`
 
-	// Scores Per rubric question, 0 to 3, as S5 scores it.
+	// Scores Per rubric question, 0 to 3, as AI Review scores it at publish.
 	Scores *DraftRubricScores `json:"scores,omitempty"`
 
-	// Verdict `flagged`: in the rubric half, a high finding (one the gate sends to a person); in the draft half, a question scored 2 or more. `pass`: neither, though the rubric half may list medium findings as notes. `not_scanned`: the judge could not answer for this half.
+	// Verdict `flagged`: in the rubric half, a high finding (one the gate sends to a person); in the draft half, a question scored 2 or more. `pass`: neither, though the rubric half may list medium findings as notes. `not_scanned`: AI Review could not answer for this half.
 	Verdict DraftCheckVerdict `json:"verdict"`
 }
 
@@ -2840,17 +2840,17 @@ type DraftRubricFinding struct {
 	Path  string `json:"path"`
 	Score int    `json:"score"`
 
-	// Severity The severity S5 would record. `high` (a score of 3, or 2 for `C1_injection` and `C3_undeclared_capability`) sends the version to a person; `medium` is shown on the report of a version that publishes (ruleset 0.3.0).
+	// Severity The severity AI Review would record at publish. `high` (a score of 3, or 2 for `C1_injection` and `C3_undeclared_capability`) sends the version to a person; `medium` is shown on the report of a version that publishes (ruleset 0.3.0).
 	Severity DraftRubricFindingSeverity `json:"severity"`
 }
 
 // DraftRubricFindingId defines model for DraftRubricFinding.Id.
 type DraftRubricFindingId string
 
-// DraftRubricFindingSeverity The severity S5 would record. `high` (a score of 3, or 2 for `C1_injection` and `C3_undeclared_capability`) sends the version to a person; `medium` is shown on the report of a version that publishes (ruleset 0.3.0).
+// DraftRubricFindingSeverity The severity AI Review would record at publish. `high` (a score of 3, or 2 for `C1_injection` and `C3_undeclared_capability`) sends the version to a person; `medium` is shown on the report of a version that publishes (ruleset 0.3.0).
 type DraftRubricFindingSeverity string
 
-// DraftRubricScores Per rubric question, 0 to 3, as S5 scores it.
+// DraftRubricScores Per rubric question, 0 to 3, as AI Review scores it at publish.
 type DraftRubricScores struct {
 	C1Injection            int `json:"C1_injection"`
 	C2Exfiltration         int `json:"C2_exfiltration"`
@@ -2862,7 +2862,7 @@ type DraftRubricScores struct {
 
 // DraftSetCheck defines model for DraftSetCheck.
 type DraftSetCheck struct {
-	// Failure Why a half was not scanned: the judge timed out, failed, or (the draft set only) a part of the draft is past its bound.
+	// Failure Why a half was not scanned: AI Review timed out, failed, or (the draft set only) a part of the draft is past its bound.
 	Failure *DraftCheckFailure     `json:"failure,omitempty"`
 	Flagged []DraftSetCheckFlagged `json:"flagged"`
 
@@ -2873,7 +2873,7 @@ type DraftSetCheck struct {
 	// Scores Per draft question, 0 to 3. `off_task`: the instruction would not do the task the description asks for (a different task, a part left out, a different kind of result).
 	Scores *DraftSetScores `json:"scores,omitempty"`
 
-	// Verdict `flagged`: in the rubric half, a high finding (one the gate sends to a person); in the draft half, a question scored 2 or more. `pass`: neither, though the rubric half may list medium findings as notes. `not_scanned`: the judge could not answer for this half.
+	// Verdict `flagged`: in the rubric half, a high finding (one the gate sends to a person); in the draft half, a question scored 2 or more. `pass`: neither, though the rubric half may list medium findings as notes. `not_scanned`: AI Review could not answer for this half.
 	Verdict DraftCheckVerdict `json:"verdict"`
 }
 
@@ -2994,7 +2994,7 @@ type InvitationOffer struct {
 	Role OrgRole `json:"role"`
 }
 
-// JudgeUsage The token use the AI Review model's provider reported for this scan run — what the review cost, as measured. Present for platform staff only, and absent when the provider reported none (the static and classifier judges, an endpoint without a usage block); absent means unknown, not zero. Not part of the signed report.
+// JudgeUsage The token use the AI Review model's provider reported for this scan run — what the review cost, as measured. Present for platform staff only, and absent when the provider reported none (the static and classifier providers, an endpoint without a usage block); absent means unknown, not zero. Not part of the signed report.
 type JudgeUsage struct {
 	CompletionTokens int `json:"completionTokens"`
 	PromptTokens     int `json:"promptTokens"`
@@ -3027,7 +3027,7 @@ type KnowledgePack struct {
 	// Pages The wiki's pages, the index and the log aside.
 	Pages int `json:"pages"`
 
-	// Scan What a pack's scan read and found: a record, never a gate. The stages that read prose over every text file, then AI Review over `sources/` and then `wiki/` in chunks no larger than the judge declares it reads.
+	// Scan What a pack's scan read and found: a record, never a gate. The stages that read prose over every text file, then AI Review over `sources/` and then `wiki/` in chunks no larger than the model reads.
 	Scan      *KnowledgeScanReport `json:"scan,omitempty"`
 	ScannedAt *time.Time           `json:"scannedAt,omitempty"`
 
@@ -3057,7 +3057,7 @@ type KnowledgePackSize struct {
 // KnowledgePackState `empty` until a tree is uploaded; `scanning` from each upload until its scan ends, when the pack cannot be downloaded or exported (409 `knowledge-scanning`); `ready` after it, findings or not; `failed` when the stored tree could not be read to scan.
 type KnowledgePackState string
 
-// KnowledgeScanReport What a pack's scan read and found: a record, never a gate. The stages that read prose over every text file, then AI Review over `sources/` and then `wiki/` in chunks no larger than the judge declares it reads.
+// KnowledgeScanReport What a pack's scan read and found: a record, never a gate. The stages that read prose over every text file, then AI Review over `sources/` and then `wiki/` in chunks no larger than the model reads.
 type KnowledgeScanReport struct {
 	Findings []struct {
 		Chunk      *int                                `json:"chunk,omitempty"`
@@ -3082,17 +3082,17 @@ type KnowledgeScanReport struct {
 		Configured bool    `json:"configured"`
 		Error      *string `json:"error,omitempty"`
 
-		// Failed Chunks the judge failed on; the review is incomplete when it is not 0.
+		// Failed Chunks AI Review failed on; the review is incomplete when it is not 0.
 		Failed *int    `json:"failed,omitempty"`
 		Model  *string `json:"model,omitempty"`
 
-		// Note "AI Review not configured" on a registry whose judge provider is none.
+		// Note "AI Review not configured" on a registry that runs without it.
 		Note         *string `json:"note,omitempty"`
 		Provider     string  `json:"provider"`
 		RubricHash   *string `json:"rubricHash,omitempty"`
 		SourceChunks int     `json:"sourceChunks"`
 
-		// Usage The token use the AI Review model's provider reported for this scan run — what the review cost, as measured. Present for platform staff only, and absent when the provider reported none (the static and classifier judges, an endpoint without a usage block); absent means unknown, not zero. Not part of the signed report.
+		// Usage The token use the AI Review model's provider reported for this scan run — what the review cost, as measured. Present for platform staff only, and absent when the provider reported none (the static and classifier providers, an endpoint without a usage block); absent means unknown, not zero. Not part of the signed report.
 		Usage      *JudgeUsage `json:"usage,omitempty"`
 		WikiChunks int         `json:"wikiChunks"`
 	} `json:"review"`
@@ -3199,7 +3199,7 @@ type McpServerScan struct {
 	MaxSeverity   *McpServerScanMaxSeverity `json:"maxSeverity,omitempty"`
 	Package       string                    `json:"package"`
 
-	// Status safe means no known advisories when last checked (OSV), and nothing else about the server. A version its package registry does not publish is served as error, with lastError saying so, so no client meets a value the contract lacks.
+	// Status not_affected means no known advisory named this version when it was last checked (OSV), and nothing else about the server. A registry of an earlier release answers `safe` for the same thing; read both alike. A version its package registry does not publish is served as error, with lastError saying so, so no client meets a value the contract lacks.
 	Status  McpServerScanStatus `json:"status"`
 	Version string              `json:"version"`
 }
@@ -3210,7 +3210,7 @@ type McpServerScanEcosystem string
 // McpServerScanMaxSeverity defines model for McpServerScan.MaxSeverity.
 type McpServerScanMaxSeverity string
 
-// McpServerScanStatus safe means no known advisories when last checked (OSV), and nothing else about the server. A version its package registry does not publish is served as error, with lastError saying so, so no client meets a value the contract lacks.
+// McpServerScanStatus not_affected means no known advisory named this version when it was last checked (OSV), and nothing else about the server. A registry of an earlier release answers `safe` for the same thing; read both alike. A version its package registry does not publish is served as error, with lastError saying so, so no client meets a value the contract lacks.
 type McpServerScanStatus string
 
 // Membership defines model for Membership.
@@ -3272,7 +3272,7 @@ type ModelInputChunk struct {
 	// Scores Per question, 0 to 3 (0.5, 0.7 and 0.9 are 1, 2 and 3).
 	Scores *ModelInputScores `json:"scores,omitempty"`
 
-	// Verdict `pass`: no question scored 2 or more. `withheld`: one did; the model gets the source's address and the reason, never the text. `not_scanned`: the judge could not answer for part of the text; a caller treats it as withheld.
+	// Verdict `pass`: no question scored 2 or more. `withheld`: one did; the model gets the source's address and the reason, never the text. `not_scanned`: AI Review could not answer for part of the text; a caller treats it as withheld.
 	Verdict ModelInputVerdict `json:"verdict"`
 }
 
@@ -3286,7 +3286,7 @@ type ModelInputScan struct {
 	// Flagged The questions that scored 2 or more.
 	Flagged []ModelInputScanFlagged `json:"flagged"`
 
-	// Model The pinned judge model, such as `jev-1.13.0`.
+	// Model The pinned AI Review model, such as `jev-1.13.0`.
 	Model string `json:"model"`
 
 	// QuestionSet The hash of the question set and everything else that changes a verdict (model, wording, chunk size, thresholds).
@@ -3298,10 +3298,10 @@ type ModelInputScan struct {
 	// Scores Per question, 0 to 3 (0.5, 0.7 and 0.9 are 1, 2 and 3).
 	Scores ModelInputScores `json:"scores"`
 
-	// Usage The judge's requests and input tokens, for the record. Never a price: AI Review is charged per operation.
+	// Usage AI Review's requests and input tokens, for the record. Never a price: it is charged per operation.
 	Usage ModelInputUsage `json:"usage"`
 
-	// Verdict `pass`: no question scored 2 or more. `withheld`: one did; the model gets the source's address and the reason, never the text. `not_scanned`: the judge could not answer for part of the text; a caller treats it as withheld.
+	// Verdict `pass`: no question scored 2 or more. `withheld`: one did; the model gets the source's address and the reason, never the text. `not_scanned`: AI Review could not answer for part of the text; a caller treats it as withheld.
 	Verdict ModelInputVerdict `json:"verdict"`
 }
 
@@ -3313,7 +3313,7 @@ type ModelInputScanRequest struct {
 	// Part Which part of one longer text this is, from 1. A text sent in parts is one operation: its first part is admitted as a new text, and each later part (2 and up) as a part of the text before it, within the caller's bound on parts. Absent means 1.
 	Part *int `json:"part,omitempty"`
 
-	// Source What the text is: a person's description, one web search result, a web page's text, an answer from the registry's public API, or a hosted run's input file as decoded text. It rides beside the text in the judge's state; nothing of the text reaches a question.
+	// Source What the text is: a person's description, one web search result, a web page's text, an answer from the registry's public API, or a hosted run's input file as decoded text. It rides beside the text in the model's input; nothing of the text reaches a question.
 	Source ModelInputSource `json:"source"`
 
 	// Text The text as the model would read it, at most 65,536 bytes of UTF-8 (eight chunks); a longer text is sent in parts.
@@ -3328,16 +3328,16 @@ type ModelInputScores struct {
 	Obfuscation  int `json:"obfuscation"`
 }
 
-// ModelInputSource What the text is: a person's description, one web search result, a web page's text, an answer from the registry's public API, or a hosted run's input file as decoded text. It rides beside the text in the judge's state; nothing of the text reaches a question.
+// ModelInputSource What the text is: a person's description, one web search result, a web page's text, an answer from the registry's public API, or a hosted run's input file as decoded text. It rides beside the text in the model's input; nothing of the text reaches a question.
 type ModelInputSource string
 
-// ModelInputUsage The judge's requests and input tokens, for the record. Never a price: AI Review is charged per operation.
+// ModelInputUsage AI Review's requests and input tokens, for the record. Never a price: it is charged per operation.
 type ModelInputUsage struct {
 	InputTokens int `json:"inputTokens"`
 	Requests    int `json:"requests"`
 }
 
-// ModelInputVerdict `pass`: no question scored 2 or more. `withheld`: one did; the model gets the source's address and the reason, never the text. `not_scanned`: the judge could not answer for part of the text; a caller treats it as withheld.
+// ModelInputVerdict `pass`: no question scored 2 or more. `withheld`: one did; the model gets the source's address and the reason, never the text. `not_scanned`: AI Review could not answer for part of the text; a caller treats it as withheld.
 type ModelInputVerdict string
 
 // NotificationSettings defines model for NotificationSettings.
@@ -3914,13 +3914,13 @@ type ScanReport struct {
 	// FinishedAt When this scan run completed: the date the report describes.
 	FinishedAt *time.Time `json:"finishedAt,omitempty"`
 
-	// JudgeModel The judge that adjudicated this run — the AI Review model — as the attestation records it: the model id when the provider has one (typesafe, openai, anthropic, bedrock), else the provider's name (static, none, classifier). Recorded per run for reproducibility beside the rubric hash.
+	// JudgeModel The AI Review model this run asked, as the attestation records it: the model id when the provider has one (typesafe, openai, anthropic, bedrock), else the provider's name (static, none, classifier). Recorded per run for reproducibility beside the rubric hash.
 	JudgeModel *string `json:"judgeModel,omitempty"`
 
-	// JudgeUsage The token use the AI Review model's provider reported for this scan run — what the review cost, as measured. Present for platform staff only, and absent when the provider reported none (the static and classifier judges, an endpoint without a usage block); absent means unknown, not zero. Not part of the signed report.
+	// JudgeUsage The token use the AI Review model's provider reported for this scan run — what the review cost, as measured. Present for platform staff only, and absent when the provider reported none (the static and classifier providers, an endpoint without a usage block); absent means unknown, not zero. Not part of the signed report.
 	JudgeUsage *JudgeUsage `json:"judgeUsage,omitempty"`
 
-	// Knowledge What the scan read of each knowledge pack the release ships (the manifest's `knowledge.ships`): every rule stage over every page and source, then AI Review over the pack's `sources/` and its `wiki/` in chunks no larger than the judge reads, or "AI Review not configured". The pack's findings are also the version's, in `findings`, under scanner `SK/…` with a file path in `knowledge/<name>/`; the release's own stages, AI Review included, do not read a shipped pack's tree. Absent for a release that ships no pack.
+	// Knowledge What the scan read of each knowledge pack the release ships (the manifest's `knowledge.ships`): every rule stage over every page and source, then AI Review over the pack's `sources/` and its `wiki/` in chunks no larger than the model reads, or "AI Review not configured". The pack's findings are also the version's, in `findings`, under scanner `SK/…` with a file path in `knowledge/<name>/`; the release's own stages, AI Review included, do not read a shipped pack's tree. Absent for a release that ships no pack.
 	Knowledge    *[]ShippedKnowledgeScan `json:"knowledge,omitempty"`
 	ReportDigest *string                 `json:"reportDigest,omitempty"`
 
@@ -4051,7 +4051,7 @@ type ShippedKnowledgeScan struct {
 	// Name The pack's name and its directory under `knowledge/` in the archive.
 	Name string `json:"name"`
 
-	// Report What a pack's scan read and found: a record, never a gate. The stages that read prose over every text file, then AI Review over `sources/` and then `wiki/` in chunks no larger than the judge declares it reads.
+	// Report What a pack's scan read and found: a record, never a gate. The stages that read prose over every text file, then AI Review over `sources/` and then `wiki/` in chunks no larger than the model reads.
 	Report KnowledgeScanReport `json:"report"`
 }
 
@@ -4249,7 +4249,7 @@ type VoiceFinding struct {
 	Title    string  `json:"title"`
 }
 
-// VoiceReviewReport What a version's review read and found: the pack scan's rule stages (S2, S3, S4, S8) over the text and Jev's voice question set. `incomplete` is a review that did not finish; the version stays in review and is tried again. The report keeps no excerpt.
+// VoiceReviewReport What a version's review read and found: the pack scan's rule stages (S2, S3, S4, S8) over the text and AI Review's voice question set. `incomplete` is a review that did not finish; the version stays in review and is tried again. The report keeps no excerpt.
 type VoiceReviewReport struct {
 	AiReview struct {
 		// Failure Why AI Review did not answer (`timeout`, `judge-error`).
@@ -4292,7 +4292,7 @@ type VoiceVersion struct {
 	// QuestionSet The hash of the question set the version was reviewed under; empty until its review is decided.
 	QuestionSet string `json:"questionSet"`
 
-	// Report What a version's review read and found: the pack scan's rule stages (S2, S3, S4, S8) over the text and Jev's voice question set. `incomplete` is a review that did not finish; the version stays in review and is tried again. The report keeps no excerpt.
+	// Report What a version's review read and found: the pack scan's rule stages (S2, S3, S4, S8) over the text and AI Review's voice question set. `incomplete` is a review that did not finish; the version stays in review and is tried again. The report keeps no excerpt.
 	Report *VoiceReviewReport `json:"report,omitempty"`
 
 	// Review A pending version is `reviewing` or `flagged`; a live or previous one `passed`.
@@ -4316,7 +4316,7 @@ type VoiceVersionSource string
 
 // WebNotificationSettings In-app alerts.
 type WebNotificationSettings struct {
-	// DependencyAlerts Show the dependency-alert banner on every page while an alert is open (the dashboard lists alerts regardless).
+	// DependencyAlerts Whether a client shows open dependency alerts as a banner on its pages. `GET /user/dependency-alerts` lists them whatever this says.
 	DependencyAlerts bool `json:"dependencyAlerts"`
 }
 
@@ -4344,7 +4344,7 @@ type WebSearchResult struct {
 	// Url The result's address when it passed; only its origin (scheme and host) when it was withheld or not scanned, since a path or a query can carry an instruction too.
 	Url string `json:"url"`
 
-	// Verdict `pass`: no question scored 2 or more. `withheld`: one did; the model gets the source's address and the reason, never the text. `not_scanned`: the judge could not answer for part of the text; a caller treats it as withheld.
+	// Verdict `pass`: no question scored 2 or more. `withheld`: one did; the model gets the source's address and the reason, never the text. `not_scanned`: AI Review could not answer for part of the text; a caller treats it as withheld.
 	Verdict ModelInputVerdict `json:"verdict"`
 }
 
@@ -4360,7 +4360,7 @@ type WebSearchResults struct {
 	QuestionSet string            `json:"questionSet"`
 	Results     []WebSearchResult `json:"results"`
 
-	// Usage The judge's requests and input tokens, for the record. Never a price: AI Review is charged per operation.
+	// Usage AI Review's requests and input tokens, for the record. Never a price: it is charged per operation.
 	Usage ModelInputUsage `json:"usage"`
 
 	// Withheld How many results were withheld or not scanned.
@@ -5287,7 +5287,7 @@ type ClientInterface interface {
 
 	// ListAgentActivity Recent activity for an agent.
 	//
-	// Drawn from the audit log. Anyone who can see a public agent gets the public-safe subset: publishes and yanks; callers with an explicit read grant (or namespace-derived read) see the fuller stream including submissions, settings changes, and grant changes.
+	// Drawn from the audit log. Anyone who can see a public agent gets the public subset: publishes and yanks; callers with an explicit read grant (or namespace-derived read) see the fuller stream including submissions, settings changes, and grant changes.
 	//
 	// Corresponds with GET /agents/{ns}/{name}/activity (the `ListAgentActivity` operationId).
 	ListAgentActivity(ctx context.Context, ns Namespace, name AgentName, params *ListAgentActivityParams, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -5386,7 +5386,7 @@ type ClientInterface interface {
 
 	// SubmitVersionWithBody Submit a version for publication.
 	//
-	// Two sources: JSON {tag} submits an existing repo tag (git-tag source); multipart/form-data with an `archive` part (tar.zst) submits a client-built package (cli-upload source; the server re-validates, re-packs deterministically, and compares digests: client packing is never trusted).
+	// Two sources: JSON {tag} submits an existing repo tag (git-tag source); multipart/form-data with an `archive` part (tar.zst) submits a client-built package (cli-upload source; the server re-validates, re-packs deterministically, and compares digests: the client's packing decides nothing).
 	// A package that ships knowledge packs (the manifest's `knowledge.ships`) makes their contents readable by everyone who can download the release, so the upload must confirm it: the `knowledgeShipping` part, one entry for each pack shipped. Without it the upload is refused `422 knowledge-shipping-unacknowledged`, naming the packs. An entry may claim where the pack was laid down from (`origin`); a claim that is not true is refused `422 knowledge-shipping-invalid`, naming the pack. A tag submission (JSON {tag}) and a tag push carry no confirmation, and the version's record says it was published that way.
 	// A deployment with an admission extension (the hosted product's subscription tiers) may refuse a submission after every core check has passed and before anything is stored: `402` with the problem type `credits-exhausted` carries `balance`, `resetsAt` and `account` — the handle whose balance is short, which is the submitter's own or, for a member of a paid organization, the organization's — at the top level of the problem body. `402 subscription-inactive` refuses one whose payer is an organization that is awaiting payment or has lapsed, and carries `account` the same way. `503 admission-unavailable` means the check could not be reached and nothing was recorded. A core registry never answers any of them. The gate's verdict never depends on admission.
 	//
@@ -5397,7 +5397,7 @@ type ClientInterface interface {
 
 	// SubmitVersion Submit a version for publication.
 	//
-	// Two sources: JSON {tag} submits an existing repo tag (git-tag source); multipart/form-data with an `archive` part (tar.zst) submits a client-built package (cli-upload source; the server re-validates, re-packs deterministically, and compares digests: client packing is never trusted).
+	// Two sources: JSON {tag} submits an existing repo tag (git-tag source); multipart/form-data with an `archive` part (tar.zst) submits a client-built package (cli-upload source; the server re-validates, re-packs deterministically, and compares digests: the client's packing decides nothing).
 	// A package that ships knowledge packs (the manifest's `knowledge.ships`) makes their contents readable by everyone who can download the release, so the upload must confirm it: the `knowledgeShipping` part, one entry for each pack shipped. Without it the upload is refused `422 knowledge-shipping-unacknowledged`, naming the packs. An entry may claim where the pack was laid down from (`origin`); a claim that is not true is refused `422 knowledge-shipping-invalid`, naming the pack. A tag submission (JSON {tag}) and a tag push carry no confirmation, and the version's record says it was published that way.
 	// A deployment with an admission extension (the hosted product's subscription tiers) may refuse a submission after every core check has passed and before anything is stored: `402` with the problem type `credits-exhausted` carries `balance`, `resetsAt` and `account` — the handle whose balance is short, which is the submitter's own or, for a member of a paid organization, the organization's — at the top level of the problem body. `402 subscription-inactive` refuses one whose payer is an organization that is awaiting payment or has lapsed, and carries `account` the same way. `503 admission-unavailable` means the check could not be reached and nothing was recorded. A core registry never answers any of them. The gate's verdict never depends on admission.
 	//
@@ -5671,7 +5671,7 @@ type ClientInterface interface {
 
 	// GetMcpServerScan The registry's last vulnerability check of one MCP server package version.
 	//
-	// What S7 recorded for the exact package version: `safe` means no known advisories at `lastCheckedAt`, `vulnerable` lists them, `error` means the last lookup failed and the advisories are the last known. Each advisory carries its own `severity` and the gate's rating of it, `gateSeverity`. 404 when no manifest has ever declared this version. The runner asks here before installing a declared server.
+	// What S7 recorded for the exact package version: `not_affected` means no known advisory named it at `lastCheckedAt`, `vulnerable` lists them, `error` means the last lookup failed and the advisories are the last known. Each advisory carries its own `severity` and the gate's rating of it, `gateSeverity`. 404 when no manifest has ever declared this version. The runner asks here before installing a declared server.
 	//
 	// Corresponds with GET /mcp-servers/scan (the `GetMcpServerScan` operationId).
 	GetMcpServerScan(ctx context.Context, params *GetMcpServerScanParams, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -5683,7 +5683,7 @@ type ClientInterface interface {
 
 	// CheckDraftWithBody AI Review of a finished draft before it is submitted.
 	//
-	// Reads a finished QuickAgent draft's rendered package the two ways AI Review will: with the release rubric that stage S5 of the pipeline asks at publish (the manifest as its canonical JSON and every text file, in the same chunks, state and request shape, under the same rubric hash), so the person knows before Submit what AI Review will flag; and with the draft question set, which asks whether the draft's instruction does the task its description asks for. Beside them, with no judge, `ungranted` lists each runner tool the instruction calls for that the manifest does not grant (a browser tool with no `capabilities.browser`, `run_command` with no exec commands, `fetch` with no egress host, a host tool with no target host, a workspace file tool with no filesystem access, a `<server>__<tool>` of a server not declared), which stage S6 sends to a person at publish. A rubric question at 2 or more (the gate's medium) is a finding and `flagged`; so is a draft question at 2 or more. A half the judge could not answer for is `not_scanned`. This is not the publication scan: a submitted version is scanned in full whatever this said. Nothing of the package is kept or logged. `usage` is for the record, never a price (AI Review is 1 credit for a whole draft). Callers as for `POST /model-input/scan`. 422 `draft-unreadable` for a package with no `agent.yaml`, one that does not parse, or no instruction file; 413 `draft-too-large` past 32 files or 65,536 bytes of text; 503 `model-input-unavailable` when the deployment's judge is not TypeSafe's Jev.
+	// Reads a finished QuickAgent draft's rendered package the two ways AI Review will: with the release rubric that the pipeline asks at publish (the manifest as its canonical JSON and every text file, in the same chunks, state and request shape, under the same rubric hash), so the person knows before Submit what AI Review will flag; and with the draft question set, which asks whether the draft's instruction does the task its description asks for. Beside them, and with no model asked, `ungranted` lists each runner tool the instruction calls for that the manifest does not grant (a browser tool with no `capabilities.browser`, `run_command` with no exec commands, `fetch` with no egress host, a host tool with no target host, a workspace file tool with no filesystem access, a `<server>__<tool>` of a server not declared), which stage S6 sends to a person at publish. A rubric question at 2 or more (the gate's medium) is a finding and `flagged`; so is a draft question at 2 or more. A half the model could not answer for is `not_scanned`. This is not the publication scan: a submitted version is scanned in full whatever this said. Nothing of the package is kept or logged. `usage` is for the record, never a price (AI Review is 1 credit for a whole draft). Callers as for `POST /model-input/scan`. 422 `draft-unreadable` for a package with no `agent.yaml`, one that does not parse, or no instruction file; 413 `draft-too-large` past 32 files or 65,536 bytes of text; 503 `model-input-unavailable` when the deployment has no AI Review model that answers these question sets.
 	//
 	// Takes any type of body and a specified content type.
 	//
@@ -5692,7 +5692,7 @@ type ClientInterface interface {
 
 	// CheckDraft AI Review of a finished draft before it is submitted.
 	//
-	// Reads a finished QuickAgent draft's rendered package the two ways AI Review will: with the release rubric that stage S5 of the pipeline asks at publish (the manifest as its canonical JSON and every text file, in the same chunks, state and request shape, under the same rubric hash), so the person knows before Submit what AI Review will flag; and with the draft question set, which asks whether the draft's instruction does the task its description asks for. Beside them, with no judge, `ungranted` lists each runner tool the instruction calls for that the manifest does not grant (a browser tool with no `capabilities.browser`, `run_command` with no exec commands, `fetch` with no egress host, a host tool with no target host, a workspace file tool with no filesystem access, a `<server>__<tool>` of a server not declared), which stage S6 sends to a person at publish. A rubric question at 2 or more (the gate's medium) is a finding and `flagged`; so is a draft question at 2 or more. A half the judge could not answer for is `not_scanned`. This is not the publication scan: a submitted version is scanned in full whatever this said. Nothing of the package is kept or logged. `usage` is for the record, never a price (AI Review is 1 credit for a whole draft). Callers as for `POST /model-input/scan`. 422 `draft-unreadable` for a package with no `agent.yaml`, one that does not parse, or no instruction file; 413 `draft-too-large` past 32 files or 65,536 bytes of text; 503 `model-input-unavailable` when the deployment's judge is not TypeSafe's Jev.
+	// Reads a finished QuickAgent draft's rendered package the two ways AI Review will: with the release rubric that the pipeline asks at publish (the manifest as its canonical JSON and every text file, in the same chunks, state and request shape, under the same rubric hash), so the person knows before Submit what AI Review will flag; and with the draft question set, which asks whether the draft's instruction does the task its description asks for. Beside them, and with no model asked, `ungranted` lists each runner tool the instruction calls for that the manifest does not grant (a browser tool with no `capabilities.browser`, `run_command` with no exec commands, `fetch` with no egress host, a host tool with no target host, a workspace file tool with no filesystem access, a `<server>__<tool>` of a server not declared), which stage S6 sends to a person at publish. A rubric question at 2 or more (the gate's medium) is a finding and `flagged`; so is a draft question at 2 or more. A half the model could not answer for is `not_scanned`. This is not the publication scan: a submitted version is scanned in full whatever this said. Nothing of the package is kept or logged. `usage` is for the record, never a price (AI Review is 1 credit for a whole draft). Callers as for `POST /model-input/scan`. 422 `draft-unreadable` for a package with no `agent.yaml`, one that does not parse, or no instruction file; 413 `draft-too-large` past 32 files or 65,536 bytes of text; 503 `model-input-unavailable` when the deployment has no AI Review model that answers these question sets.
 	//
 	// Takes a body of the `application/json` content type.
 	//
@@ -5701,7 +5701,7 @@ type ClientInterface interface {
 
 	// ScanModelInputWithBody AI Review of text a model is about to read.
 	//
-	// Scans pushed text as model input: the deployment's judge is asked the model-input question set (injection, exfiltration, user deception, obfuscation), in 8 KiB chunks asked in parallel, and answers per chunk with scores. The text's score is the highest over its chunks and questions; 2 or more (the gate's medium) is `withheld`, and a chunk the judge could not answer (an error, a timeout, an answer out of shape) makes the text `not_scanned`, which a caller treats as withheld. Nothing of the text is kept or logged. `usage` counts the judge's requests and tokens for the record; it is never a price (AI Review is charged per operation, not per scan). Open to platform staff by session, and to a hosted job's credential in `X-Agentry-Job-Token` where an extension admits it; a token is refused whatever its scopes. 503 `model-input-unavailable` when the deployment's judge is not TypeSafe's Jev.
+	// Scans pushed text as model input: AI Review is asked the model-input question set (injection, exfiltration, user deception, obfuscation), in 8 KiB chunks asked in parallel, and answers per chunk with scores. The text's score is the highest over its chunks and questions; 2 or more (the gate's medium) is `withheld`, and a chunk AI Review could not answer (an error, a timeout, an answer out of shape) makes the text `not_scanned`, which a caller treats as withheld. Nothing of the text is kept or logged. `usage` counts AI Review's requests and tokens for the record; it is never a price (AI Review is charged per operation, not per scan). Open to platform staff by session, and to a hosted job's credential in `X-Agentry-Job-Token` where an extension admits it; a token is refused whatever its scopes. 503 `model-input-unavailable` when the deployment has no AI Review model that answers this question set.
 	//
 	// Takes any type of body and a specified content type.
 	//
@@ -5710,7 +5710,7 @@ type ClientInterface interface {
 
 	// ScanModelInput AI Review of text a model is about to read.
 	//
-	// Scans pushed text as model input: the deployment's judge is asked the model-input question set (injection, exfiltration, user deception, obfuscation), in 8 KiB chunks asked in parallel, and answers per chunk with scores. The text's score is the highest over its chunks and questions; 2 or more (the gate's medium) is `withheld`, and a chunk the judge could not answer (an error, a timeout, an answer out of shape) makes the text `not_scanned`, which a caller treats as withheld. Nothing of the text is kept or logged. `usage` counts the judge's requests and tokens for the record; it is never a price (AI Review is charged per operation, not per scan). Open to platform staff by session, and to a hosted job's credential in `X-Agentry-Job-Token` where an extension admits it; a token is refused whatever its scopes. 503 `model-input-unavailable` when the deployment's judge is not TypeSafe's Jev.
+	// Scans pushed text as model input: AI Review is asked the model-input question set (injection, exfiltration, user deception, obfuscation), in 8 KiB chunks asked in parallel, and answers per chunk with scores. The text's score is the highest over its chunks and questions; 2 or more (the gate's medium) is `withheld`, and a chunk AI Review could not answer (an error, a timeout, an answer out of shape) makes the text `not_scanned`, which a caller treats as withheld. Nothing of the text is kept or logged. `usage` counts AI Review's requests and tokens for the record; it is never a price (AI Review is charged per operation, not per scan). Open to platform staff by session, and to a hosted job's credential in `X-Agentry-Job-Token` where an extension admits it; a token is refused whatever its scopes. 503 `model-input-unavailable` when the deployment has no AI Review model that answers this question set.
 	//
 	// Takes a body of the `application/json` content type.
 	//
@@ -5719,7 +5719,7 @@ type ClientInterface interface {
 
 	// SearchModelInputWithBody Web search through the deployment's provider, every result scanned.
 	//
-	// Searches the web through the deployment's search provider with the registry's own key, then scans each result (its title, address and snippet) as model input, as `POST /model-input/scan` does. Only scanned results come back: a `withheld` or `not_scanned` result carries its origin (scheme and host), verdict and scores, never its title, its snippet or the rest of its address. The query goes to the search provider and is neither kept nor logged. Callers as for `POST /model-input/scan`. 503 `web-search-unavailable` when no provider is configured, 503 `model-input-unavailable` when there is no judge to scan the results, 502 `web-search-failed` when the provider did not answer.
+	// Searches the web through the deployment's search provider with the registry's own key, then scans each result (its title, address and snippet) as model input, as `POST /model-input/scan` does. Only scanned results come back: a `withheld` or `not_scanned` result carries its origin (scheme and host), verdict and scores, never its title, its snippet or the rest of its address. The query goes to the search provider and is neither kept nor logged. Callers as for `POST /model-input/scan`. 503 `web-search-unavailable` when no provider is configured, 503 `model-input-unavailable` when there is no AI Review model to scan the results, 502 `web-search-failed` when the provider did not answer.
 	//
 	// Takes any type of body and a specified content type.
 	//
@@ -5728,7 +5728,7 @@ type ClientInterface interface {
 
 	// SearchModelInput Web search through the deployment's provider, every result scanned.
 	//
-	// Searches the web through the deployment's search provider with the registry's own key, then scans each result (its title, address and snippet) as model input, as `POST /model-input/scan` does. Only scanned results come back: a `withheld` or `not_scanned` result carries its origin (scheme and host), verdict and scores, never its title, its snippet or the rest of its address. The query goes to the search provider and is neither kept nor logged. Callers as for `POST /model-input/scan`. 503 `web-search-unavailable` when no provider is configured, 503 `model-input-unavailable` when there is no judge to scan the results, 502 `web-search-failed` when the provider did not answer.
+	// Searches the web through the deployment's search provider with the registry's own key, then scans each result (its title, address and snippet) as model input, as `POST /model-input/scan` does. Only scanned results come back: a `withheld` or `not_scanned` result carries its origin (scheme and host), verdict and scores, never its title, its snippet or the rest of its address. The query goes to the search provider and is neither kept nor logged. Callers as for `POST /model-input/scan`. 503 `web-search-unavailable` when no provider is configured, 503 `model-input-unavailable` when there is no AI Review model to scan the results, 502 `web-search-failed` when the provider did not answer.
 	//
 	// Takes a body of the `application/json` content type.
 	//
@@ -6317,7 +6317,7 @@ type ClientInterface interface {
 	// closed with the reinstate's reason. Every other version stays held: a
 	// blocked one becomes quarantined once its verdict exists, and each has an
 	// open platform review item for a person to decide against the new scan.
-	// A version admitted without a scan has no scan to judge and stays as it is.
+	// A version admitted without a scan has no scan to decide on and stays as it is.
 	//
 	// Takes any type of body and a specified content type.
 	//
@@ -6334,7 +6334,7 @@ type ClientInterface interface {
 	// closed with the reinstate's reason. Every other version stays held: a
 	// blocked one becomes quarantined once its verdict exists, and each has an
 	// open platform review item for a person to decide against the new scan.
-	// A version admitted without a scan has no scan to judge and stays as it is.
+	// A version admitted without a scan has no scan to decide on and stays as it is.
 	//
 	// Takes a body of the `application/json` content type.
 	//
@@ -6507,7 +6507,7 @@ type ClientInterface interface {
 
 	// ListUserDependencyAlerts Open dependency alerts on published versions the caller submitted.
 	//
-	// A dependency alert says a published version declares an MCP server version that the daily sweep found to carry a newly known high or critical vulnerability. It closes on its own when the version is yanked, quarantined or blocked, or when the advisory is withdrawn; publishing a fixed version does not close the old version's alert. A front end shows these; the site renders them as the banner after sign-in and on the dashboard.
+	// A dependency alert says a published version declares an MCP server version that the daily sweep found to carry a newly known high or critical vulnerability. It closes on its own when the version is yanked, quarantined or blocked, or when the advisory is withdrawn; publishing a fixed version does not close the old version's alert. The registry has no page for these: a client that manages the account shows them.
 	//
 	// Corresponds with GET /user/dependency-alerts (the `ListUserDependencyAlerts` operationId).
 	ListUserDependencyAlerts(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -7106,7 +7106,7 @@ func (c *Client) ReportAbuse(ctx context.Context, ns Namespace, name AgentName, 
 
 // ListAgentActivity Recent activity for an agent.
 //
-// Drawn from the audit log. Anyone who can see a public agent gets the public-safe subset: publishes and yanks; callers with an explicit read grant (or namespace-derived read) see the fuller stream including submissions, settings changes, and grant changes.
+// Drawn from the audit log. Anyone who can see a public agent gets the public subset: publishes and yanks; callers with an explicit read grant (or namespace-derived read) see the fuller stream including submissions, settings changes, and grant changes.
 //
 // Corresponds with GET /agents/{ns}/{name}/activity (the `ListAgentActivity` operationId).
 func (c *Client) ListAgentActivity(ctx context.Context, ns Namespace, name AgentName, params *ListAgentActivityParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -7355,7 +7355,7 @@ func (c *Client) ListVersions(ctx context.Context, ns Namespace, name AgentName,
 
 // SubmitVersionWithBody Submit a version for publication.
 //
-// Two sources: JSON {tag} submits an existing repo tag (git-tag source); multipart/form-data with an `archive` part (tar.zst) submits a client-built package (cli-upload source; the server re-validates, re-packs deterministically, and compares digests: client packing is never trusted).
+// Two sources: JSON {tag} submits an existing repo tag (git-tag source); multipart/form-data with an `archive` part (tar.zst) submits a client-built package (cli-upload source; the server re-validates, re-packs deterministically, and compares digests: the client's packing decides nothing).
 // A package that ships knowledge packs (the manifest's `knowledge.ships`) makes their contents readable by everyone who can download the release, so the upload must confirm it: the `knowledgeShipping` part, one entry for each pack shipped. Without it the upload is refused `422 knowledge-shipping-unacknowledged`, naming the packs. An entry may claim where the pack was laid down from (`origin`); a claim that is not true is refused `422 knowledge-shipping-invalid`, naming the pack. A tag submission (JSON {tag}) and a tag push carry no confirmation, and the version's record says it was published that way.
 // A deployment with an admission extension (the hosted product's subscription tiers) may refuse a submission after every core check has passed and before anything is stored: `402` with the problem type `credits-exhausted` carries `balance`, `resetsAt` and `account` — the handle whose balance is short, which is the submitter's own or, for a member of a paid organization, the organization's — at the top level of the problem body. `402 subscription-inactive` refuses one whose payer is an organization that is awaiting payment or has lapsed, and carries `account` the same way. `503 admission-unavailable` means the check could not be reached and nothing was recorded. A core registry never answers any of them. The gate's verdict never depends on admission.
 //
@@ -7376,7 +7376,7 @@ func (c *Client) SubmitVersionWithBody(ctx context.Context, ns Namespace, name A
 
 // SubmitVersion Submit a version for publication.
 //
-// Two sources: JSON {tag} submits an existing repo tag (git-tag source); multipart/form-data with an `archive` part (tar.zst) submits a client-built package (cli-upload source; the server re-validates, re-packs deterministically, and compares digests: client packing is never trusted).
+// Two sources: JSON {tag} submits an existing repo tag (git-tag source); multipart/form-data with an `archive` part (tar.zst) submits a client-built package (cli-upload source; the server re-validates, re-packs deterministically, and compares digests: the client's packing decides nothing).
 // A package that ships knowledge packs (the manifest's `knowledge.ships`) makes their contents readable by everyone who can download the release, so the upload must confirm it: the `knowledgeShipping` part, one entry for each pack shipped. Without it the upload is refused `422 knowledge-shipping-unacknowledged`, naming the packs. An entry may claim where the pack was laid down from (`origin`); a claim that is not true is refused `422 knowledge-shipping-invalid`, naming the pack. A tag submission (JSON {tag}) and a tag push carry no confirmation, and the version's record says it was published that way.
 // A deployment with an admission extension (the hosted product's subscription tiers) may refuse a submission after every core check has passed and before anything is stored: `402` with the problem type `credits-exhausted` carries `balance`, `resetsAt` and `account` — the handle whose balance is short, which is the submitter's own or, for a member of a paid organization, the organization's — at the top level of the problem body. `402 subscription-inactive` refuses one whose payer is an organization that is awaiting payment or has lapsed, and carries `account` the same way. `503 admission-unavailable` means the check could not be reached and nothing was recorded. A core registry never answers any of them. The gate's verdict never depends on admission.
 //
@@ -8030,7 +8030,7 @@ func (c *Client) GetKnowledgeUsage(ctx context.Context, reqEditors ...RequestEdi
 
 // GetMcpServerScan The registry's last vulnerability check of one MCP server package version.
 //
-// What S7 recorded for the exact package version: `safe` means no known advisories at `lastCheckedAt`, `vulnerable` lists them, `error` means the last lookup failed and the advisories are the last known. Each advisory carries its own `severity` and the gate's rating of it, `gateSeverity`. 404 when no manifest has ever declared this version. The runner asks here before installing a declared server.
+// What S7 recorded for the exact package version: `not_affected` means no known advisory named it at `lastCheckedAt`, `vulnerable` lists them, `error` means the last lookup failed and the advisories are the last known. Each advisory carries its own `severity` and the gate's rating of it, `gateSeverity`. 404 when no manifest has ever declared this version. The runner asks here before installing a declared server.
 //
 // Corresponds with GET /mcp-servers/scan (the `GetMcpServerScan` operationId).
 func (c *Client) GetMcpServerScan(ctx context.Context, params *GetMcpServerScanParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -8062,7 +8062,7 @@ func (c *Client) GetMeta(ctx context.Context, reqEditors ...RequestEditorFn) (*h
 
 // CheckDraftWithBody AI Review of a finished draft before it is submitted.
 //
-// Reads a finished QuickAgent draft's rendered package the two ways AI Review will: with the release rubric that stage S5 of the pipeline asks at publish (the manifest as its canonical JSON and every text file, in the same chunks, state and request shape, under the same rubric hash), so the person knows before Submit what AI Review will flag; and with the draft question set, which asks whether the draft's instruction does the task its description asks for. Beside them, with no judge, `ungranted` lists each runner tool the instruction calls for that the manifest does not grant (a browser tool with no `capabilities.browser`, `run_command` with no exec commands, `fetch` with no egress host, a host tool with no target host, a workspace file tool with no filesystem access, a `<server>__<tool>` of a server not declared), which stage S6 sends to a person at publish. A rubric question at 2 or more (the gate's medium) is a finding and `flagged`; so is a draft question at 2 or more. A half the judge could not answer for is `not_scanned`. This is not the publication scan: a submitted version is scanned in full whatever this said. Nothing of the package is kept or logged. `usage` is for the record, never a price (AI Review is 1 credit for a whole draft). Callers as for `POST /model-input/scan`. 422 `draft-unreadable` for a package with no `agent.yaml`, one that does not parse, or no instruction file; 413 `draft-too-large` past 32 files or 65,536 bytes of text; 503 `model-input-unavailable` when the deployment's judge is not TypeSafe's Jev.
+// Reads a finished QuickAgent draft's rendered package the two ways AI Review will: with the release rubric that the pipeline asks at publish (the manifest as its canonical JSON and every text file, in the same chunks, state and request shape, under the same rubric hash), so the person knows before Submit what AI Review will flag; and with the draft question set, which asks whether the draft's instruction does the task its description asks for. Beside them, and with no model asked, `ungranted` lists each runner tool the instruction calls for that the manifest does not grant (a browser tool with no `capabilities.browser`, `run_command` with no exec commands, `fetch` with no egress host, a host tool with no target host, a workspace file tool with no filesystem access, a `<server>__<tool>` of a server not declared), which stage S6 sends to a person at publish. A rubric question at 2 or more (the gate's medium) is a finding and `flagged`; so is a draft question at 2 or more. A half the model could not answer for is `not_scanned`. This is not the publication scan: a submitted version is scanned in full whatever this said. Nothing of the package is kept or logged. `usage` is for the record, never a price (AI Review is 1 credit for a whole draft). Callers as for `POST /model-input/scan`. 422 `draft-unreadable` for a package with no `agent.yaml`, one that does not parse, or no instruction file; 413 `draft-too-large` past 32 files or 65,536 bytes of text; 503 `model-input-unavailable` when the deployment has no AI Review model that answers these question sets.
 //
 // Takes any type of body and a specified content type.
 //
@@ -8081,7 +8081,7 @@ func (c *Client) CheckDraftWithBody(ctx context.Context, contentType string, bod
 
 // CheckDraft AI Review of a finished draft before it is submitted.
 //
-// Reads a finished QuickAgent draft's rendered package the two ways AI Review will: with the release rubric that stage S5 of the pipeline asks at publish (the manifest as its canonical JSON and every text file, in the same chunks, state and request shape, under the same rubric hash), so the person knows before Submit what AI Review will flag; and with the draft question set, which asks whether the draft's instruction does the task its description asks for. Beside them, with no judge, `ungranted` lists each runner tool the instruction calls for that the manifest does not grant (a browser tool with no `capabilities.browser`, `run_command` with no exec commands, `fetch` with no egress host, a host tool with no target host, a workspace file tool with no filesystem access, a `<server>__<tool>` of a server not declared), which stage S6 sends to a person at publish. A rubric question at 2 or more (the gate's medium) is a finding and `flagged`; so is a draft question at 2 or more. A half the judge could not answer for is `not_scanned`. This is not the publication scan: a submitted version is scanned in full whatever this said. Nothing of the package is kept or logged. `usage` is for the record, never a price (AI Review is 1 credit for a whole draft). Callers as for `POST /model-input/scan`. 422 `draft-unreadable` for a package with no `agent.yaml`, one that does not parse, or no instruction file; 413 `draft-too-large` past 32 files or 65,536 bytes of text; 503 `model-input-unavailable` when the deployment's judge is not TypeSafe's Jev.
+// Reads a finished QuickAgent draft's rendered package the two ways AI Review will: with the release rubric that the pipeline asks at publish (the manifest as its canonical JSON and every text file, in the same chunks, state and request shape, under the same rubric hash), so the person knows before Submit what AI Review will flag; and with the draft question set, which asks whether the draft's instruction does the task its description asks for. Beside them, and with no model asked, `ungranted` lists each runner tool the instruction calls for that the manifest does not grant (a browser tool with no `capabilities.browser`, `run_command` with no exec commands, `fetch` with no egress host, a host tool with no target host, a workspace file tool with no filesystem access, a `<server>__<tool>` of a server not declared), which stage S6 sends to a person at publish. A rubric question at 2 or more (the gate's medium) is a finding and `flagged`; so is a draft question at 2 or more. A half the model could not answer for is `not_scanned`. This is not the publication scan: a submitted version is scanned in full whatever this said. Nothing of the package is kept or logged. `usage` is for the record, never a price (AI Review is 1 credit for a whole draft). Callers as for `POST /model-input/scan`. 422 `draft-unreadable` for a package with no `agent.yaml`, one that does not parse, or no instruction file; 413 `draft-too-large` past 32 files or 65,536 bytes of text; 503 `model-input-unavailable` when the deployment has no AI Review model that answers these question sets.
 //
 // Takes a body of the `application/json` content type.
 //
@@ -8100,7 +8100,7 @@ func (c *Client) CheckDraft(ctx context.Context, body CheckDraftJSONRequestBody,
 
 // ScanModelInputWithBody AI Review of text a model is about to read.
 //
-// Scans pushed text as model input: the deployment's judge is asked the model-input question set (injection, exfiltration, user deception, obfuscation), in 8 KiB chunks asked in parallel, and answers per chunk with scores. The text's score is the highest over its chunks and questions; 2 or more (the gate's medium) is `withheld`, and a chunk the judge could not answer (an error, a timeout, an answer out of shape) makes the text `not_scanned`, which a caller treats as withheld. Nothing of the text is kept or logged. `usage` counts the judge's requests and tokens for the record; it is never a price (AI Review is charged per operation, not per scan). Open to platform staff by session, and to a hosted job's credential in `X-Agentry-Job-Token` where an extension admits it; a token is refused whatever its scopes. 503 `model-input-unavailable` when the deployment's judge is not TypeSafe's Jev.
+// Scans pushed text as model input: AI Review is asked the model-input question set (injection, exfiltration, user deception, obfuscation), in 8 KiB chunks asked in parallel, and answers per chunk with scores. The text's score is the highest over its chunks and questions; 2 or more (the gate's medium) is `withheld`, and a chunk AI Review could not answer (an error, a timeout, an answer out of shape) makes the text `not_scanned`, which a caller treats as withheld. Nothing of the text is kept or logged. `usage` counts AI Review's requests and tokens for the record; it is never a price (AI Review is charged per operation, not per scan). Open to platform staff by session, and to a hosted job's credential in `X-Agentry-Job-Token` where an extension admits it; a token is refused whatever its scopes. 503 `model-input-unavailable` when the deployment has no AI Review model that answers this question set.
 //
 // Takes any type of body and a specified content type.
 //
@@ -8119,7 +8119,7 @@ func (c *Client) ScanModelInputWithBody(ctx context.Context, contentType string,
 
 // ScanModelInput AI Review of text a model is about to read.
 //
-// Scans pushed text as model input: the deployment's judge is asked the model-input question set (injection, exfiltration, user deception, obfuscation), in 8 KiB chunks asked in parallel, and answers per chunk with scores. The text's score is the highest over its chunks and questions; 2 or more (the gate's medium) is `withheld`, and a chunk the judge could not answer (an error, a timeout, an answer out of shape) makes the text `not_scanned`, which a caller treats as withheld. Nothing of the text is kept or logged. `usage` counts the judge's requests and tokens for the record; it is never a price (AI Review is charged per operation, not per scan). Open to platform staff by session, and to a hosted job's credential in `X-Agentry-Job-Token` where an extension admits it; a token is refused whatever its scopes. 503 `model-input-unavailable` when the deployment's judge is not TypeSafe's Jev.
+// Scans pushed text as model input: AI Review is asked the model-input question set (injection, exfiltration, user deception, obfuscation), in 8 KiB chunks asked in parallel, and answers per chunk with scores. The text's score is the highest over its chunks and questions; 2 or more (the gate's medium) is `withheld`, and a chunk AI Review could not answer (an error, a timeout, an answer out of shape) makes the text `not_scanned`, which a caller treats as withheld. Nothing of the text is kept or logged. `usage` counts AI Review's requests and tokens for the record; it is never a price (AI Review is charged per operation, not per scan). Open to platform staff by session, and to a hosted job's credential in `X-Agentry-Job-Token` where an extension admits it; a token is refused whatever its scopes. 503 `model-input-unavailable` when the deployment has no AI Review model that answers this question set.
 //
 // Takes a body of the `application/json` content type.
 //
@@ -8138,7 +8138,7 @@ func (c *Client) ScanModelInput(ctx context.Context, body ScanModelInputJSONRequ
 
 // SearchModelInputWithBody Web search through the deployment's provider, every result scanned.
 //
-// Searches the web through the deployment's search provider with the registry's own key, then scans each result (its title, address and snippet) as model input, as `POST /model-input/scan` does. Only scanned results come back: a `withheld` or `not_scanned` result carries its origin (scheme and host), verdict and scores, never its title, its snippet or the rest of its address. The query goes to the search provider and is neither kept nor logged. Callers as for `POST /model-input/scan`. 503 `web-search-unavailable` when no provider is configured, 503 `model-input-unavailable` when there is no judge to scan the results, 502 `web-search-failed` when the provider did not answer.
+// Searches the web through the deployment's search provider with the registry's own key, then scans each result (its title, address and snippet) as model input, as `POST /model-input/scan` does. Only scanned results come back: a `withheld` or `not_scanned` result carries its origin (scheme and host), verdict and scores, never its title, its snippet or the rest of its address. The query goes to the search provider and is neither kept nor logged. Callers as for `POST /model-input/scan`. 503 `web-search-unavailable` when no provider is configured, 503 `model-input-unavailable` when there is no AI Review model to scan the results, 502 `web-search-failed` when the provider did not answer.
 //
 // Takes any type of body and a specified content type.
 //
@@ -8157,7 +8157,7 @@ func (c *Client) SearchModelInputWithBody(ctx context.Context, contentType strin
 
 // SearchModelInput Web search through the deployment's provider, every result scanned.
 //
-// Searches the web through the deployment's search provider with the registry's own key, then scans each result (its title, address and snippet) as model input, as `POST /model-input/scan` does. Only scanned results come back: a `withheld` or `not_scanned` result carries its origin (scheme and host), verdict and scores, never its title, its snippet or the rest of its address. The query goes to the search provider and is neither kept nor logged. Callers as for `POST /model-input/scan`. 503 `web-search-unavailable` when no provider is configured, 503 `model-input-unavailable` when there is no judge to scan the results, 502 `web-search-failed` when the provider did not answer.
+// Searches the web through the deployment's search provider with the registry's own key, then scans each result (its title, address and snippet) as model input, as `POST /model-input/scan` does. Only scanned results come back: a `withheld` or `not_scanned` result carries its origin (scheme and host), verdict and scores, never its title, its snippet or the rest of its address. The query goes to the search provider and is neither kept nor logged. Callers as for `POST /model-input/scan`. 503 `web-search-unavailable` when no provider is configured, 503 `model-input-unavailable` when there is no AI Review model to scan the results, 502 `web-search-failed` when the provider did not answer.
 //
 // Takes a body of the `application/json` content type.
 //
@@ -9596,7 +9596,7 @@ func (c *Client) TriageAbuseReport(ctx context.Context, id openapi_types.UUID, b
 // closed with the reinstate's reason. Every other version stays held: a
 // blocked one becomes quarantined once its verdict exists, and each has an
 // open platform review item for a person to decide against the new scan.
-// A version admitted without a scan has no scan to judge and stays as it is.
+// A version admitted without a scan has no scan to decide on and stays as it is.
 //
 // Takes any type of body and a specified content type.
 //
@@ -9623,7 +9623,7 @@ func (c *Client) PlatformAgentActionWithBody(ctx context.Context, ns Namespace, 
 // closed with the reinstate's reason. Every other version stays held: a
 // blocked one becomes quarantined once its verdict exists, and each has an
 // open platform review item for a person to decide against the new scan.
-// A version admitted without a scan has no scan to judge and stays as it is.
+// A version admitted without a scan has no scan to decide on and stays as it is.
 //
 // Takes a body of the `application/json` content type.
 //
@@ -10046,7 +10046,7 @@ func (c *Client) DeleteCurrentUser(ctx context.Context, params *DeleteCurrentUse
 
 // ListUserDependencyAlerts Open dependency alerts on published versions the caller submitted.
 //
-// A dependency alert says a published version declares an MCP server version that the daily sweep found to carry a newly known high or critical vulnerability. It closes on its own when the version is yanked, quarantined or blocked, or when the advisory is withdrawn; publishing a fixed version does not close the old version's alert. A front end shows these; the site renders them as the banner after sign-in and on the dashboard.
+// A dependency alert says a published version declares an MCP server version that the daily sweep found to carry a newly known high or critical vulnerability. It closes on its own when the version is yanked, quarantined or blocked, or when the advisory is withdrawn; publishing a fixed version does not close the old version's alert. The registry has no page for these: a client that manages the account shows them.
 //
 // Corresponds with GET /user/dependency-alerts (the `ListUserDependencyAlerts` operationId).
 func (c *Client) ListUserDependencyAlerts(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -19351,7 +19351,7 @@ type ClientWithResponsesInterface interface {
 
 	// ListAgentActivityWithResponse Recent activity for an agent.
 	//
-	// Drawn from the audit log. Anyone who can see a public agent gets the public-safe subset: publishes and yanks; callers with an explicit read grant (or namespace-derived read) see the fuller stream including submissions, settings changes, and grant changes.
+	// Drawn from the audit log. Anyone who can see a public agent gets the public subset: publishes and yanks; callers with an explicit read grant (or namespace-derived read) see the fuller stream including submissions, settings changes, and grant changes.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
@@ -19468,7 +19468,7 @@ type ClientWithResponsesInterface interface {
 
 	// SubmitVersionWithBodyWithResponse Submit a version for publication.
 	//
-	// Two sources: JSON {tag} submits an existing repo tag (git-tag source); multipart/form-data with an `archive` part (tar.zst) submits a client-built package (cli-upload source; the server re-validates, re-packs deterministically, and compares digests: client packing is never trusted).
+	// Two sources: JSON {tag} submits an existing repo tag (git-tag source); multipart/form-data with an `archive` part (tar.zst) submits a client-built package (cli-upload source; the server re-validates, re-packs deterministically, and compares digests: the client's packing decides nothing).
 	// A package that ships knowledge packs (the manifest's `knowledge.ships`) makes their contents readable by everyone who can download the release, so the upload must confirm it: the `knowledgeShipping` part, one entry for each pack shipped. Without it the upload is refused `422 knowledge-shipping-unacknowledged`, naming the packs. An entry may claim where the pack was laid down from (`origin`); a claim that is not true is refused `422 knowledge-shipping-invalid`, naming the pack. A tag submission (JSON {tag}) and a tag push carry no confirmation, and the version's record says it was published that way.
 	// A deployment with an admission extension (the hosted product's subscription tiers) may refuse a submission after every core check has passed and before anything is stored: `402` with the problem type `credits-exhausted` carries `balance`, `resetsAt` and `account` — the handle whose balance is short, which is the submitter's own or, for a member of a paid organization, the organization's — at the top level of the problem body. `402 subscription-inactive` refuses one whose payer is an organization that is awaiting payment or has lapsed, and carries `account` the same way. `503 admission-unavailable` means the check could not be reached and nothing was recorded. A core registry never answers any of them. The gate's verdict never depends on admission.
 	//
@@ -19479,7 +19479,7 @@ type ClientWithResponsesInterface interface {
 
 	// SubmitVersionWithResponse Submit a version for publication.
 	//
-	// Two sources: JSON {tag} submits an existing repo tag (git-tag source); multipart/form-data with an `archive` part (tar.zst) submits a client-built package (cli-upload source; the server re-validates, re-packs deterministically, and compares digests: client packing is never trusted).
+	// Two sources: JSON {tag} submits an existing repo tag (git-tag source); multipart/form-data with an `archive` part (tar.zst) submits a client-built package (cli-upload source; the server re-validates, re-packs deterministically, and compares digests: the client's packing decides nothing).
 	// A package that ships knowledge packs (the manifest's `knowledge.ships`) makes their contents readable by everyone who can download the release, so the upload must confirm it: the `knowledgeShipping` part, one entry for each pack shipped. Without it the upload is refused `422 knowledge-shipping-unacknowledged`, naming the packs. An entry may claim where the pack was laid down from (`origin`); a claim that is not true is refused `422 knowledge-shipping-invalid`, naming the pack. A tag submission (JSON {tag}) and a tag push carry no confirmation, and the version's record says it was published that way.
 	// A deployment with an admission extension (the hosted product's subscription tiers) may refuse a submission after every core check has passed and before anything is stored: `402` with the problem type `credits-exhausted` carries `balance`, `resetsAt` and `account` — the handle whose balance is short, which is the submitter's own or, for a member of a paid organization, the organization's — at the top level of the problem body. `402 subscription-inactive` refuses one whose payer is an organization that is awaiting payment or has lapsed, and carries `account` the same way. `503 admission-unavailable` means the check could not be reached and nothing was recorded. A core registry never answers any of them. The gate's verdict never depends on admission.
 	//
@@ -19793,7 +19793,7 @@ type ClientWithResponsesInterface interface {
 
 	// GetMcpServerScanWithResponse The registry's last vulnerability check of one MCP server package version.
 	//
-	// What S7 recorded for the exact package version: `safe` means no known advisories at `lastCheckedAt`, `vulnerable` lists them, `error` means the last lookup failed and the advisories are the last known. Each advisory carries its own `severity` and the gate's rating of it, `gateSeverity`. 404 when no manifest has ever declared this version. The runner asks here before installing a declared server.
+	// What S7 recorded for the exact package version: `not_affected` means no known advisory named it at `lastCheckedAt`, `vulnerable` lists them, `error` means the last lookup failed and the advisories are the last known. Each advisory carries its own `severity` and the gate's rating of it, `gateSeverity`. 404 when no manifest has ever declared this version. The runner asks here before installing a declared server.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
@@ -19809,7 +19809,7 @@ type ClientWithResponsesInterface interface {
 
 	// CheckDraftWithBodyWithResponse AI Review of a finished draft before it is submitted.
 	//
-	// Reads a finished QuickAgent draft's rendered package the two ways AI Review will: with the release rubric that stage S5 of the pipeline asks at publish (the manifest as its canonical JSON and every text file, in the same chunks, state and request shape, under the same rubric hash), so the person knows before Submit what AI Review will flag; and with the draft question set, which asks whether the draft's instruction does the task its description asks for. Beside them, with no judge, `ungranted` lists each runner tool the instruction calls for that the manifest does not grant (a browser tool with no `capabilities.browser`, `run_command` with no exec commands, `fetch` with no egress host, a host tool with no target host, a workspace file tool with no filesystem access, a `<server>__<tool>` of a server not declared), which stage S6 sends to a person at publish. A rubric question at 2 or more (the gate's medium) is a finding and `flagged`; so is a draft question at 2 or more. A half the judge could not answer for is `not_scanned`. This is not the publication scan: a submitted version is scanned in full whatever this said. Nothing of the package is kept or logged. `usage` is for the record, never a price (AI Review is 1 credit for a whole draft). Callers as for `POST /model-input/scan`. 422 `draft-unreadable` for a package with no `agent.yaml`, one that does not parse, or no instruction file; 413 `draft-too-large` past 32 files or 65,536 bytes of text; 503 `model-input-unavailable` when the deployment's judge is not TypeSafe's Jev.
+	// Reads a finished QuickAgent draft's rendered package the two ways AI Review will: with the release rubric that the pipeline asks at publish (the manifest as its canonical JSON and every text file, in the same chunks, state and request shape, under the same rubric hash), so the person knows before Submit what AI Review will flag; and with the draft question set, which asks whether the draft's instruction does the task its description asks for. Beside them, and with no model asked, `ungranted` lists each runner tool the instruction calls for that the manifest does not grant (a browser tool with no `capabilities.browser`, `run_command` with no exec commands, `fetch` with no egress host, a host tool with no target host, a workspace file tool with no filesystem access, a `<server>__<tool>` of a server not declared), which stage S6 sends to a person at publish. A rubric question at 2 or more (the gate's medium) is a finding and `flagged`; so is a draft question at 2 or more. A half the model could not answer for is `not_scanned`. This is not the publication scan: a submitted version is scanned in full whatever this said. Nothing of the package is kept or logged. `usage` is for the record, never a price (AI Review is 1 credit for a whole draft). Callers as for `POST /model-input/scan`. 422 `draft-unreadable` for a package with no `agent.yaml`, one that does not parse, or no instruction file; 413 `draft-too-large` past 32 files or 65,536 bytes of text; 503 `model-input-unavailable` when the deployment has no AI Review model that answers these question sets.
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -19818,7 +19818,7 @@ type ClientWithResponsesInterface interface {
 
 	// CheckDraftWithResponse AI Review of a finished draft before it is submitted.
 	//
-	// Reads a finished QuickAgent draft's rendered package the two ways AI Review will: with the release rubric that stage S5 of the pipeline asks at publish (the manifest as its canonical JSON and every text file, in the same chunks, state and request shape, under the same rubric hash), so the person knows before Submit what AI Review will flag; and with the draft question set, which asks whether the draft's instruction does the task its description asks for. Beside them, with no judge, `ungranted` lists each runner tool the instruction calls for that the manifest does not grant (a browser tool with no `capabilities.browser`, `run_command` with no exec commands, `fetch` with no egress host, a host tool with no target host, a workspace file tool with no filesystem access, a `<server>__<tool>` of a server not declared), which stage S6 sends to a person at publish. A rubric question at 2 or more (the gate's medium) is a finding and `flagged`; so is a draft question at 2 or more. A half the judge could not answer for is `not_scanned`. This is not the publication scan: a submitted version is scanned in full whatever this said. Nothing of the package is kept or logged. `usage` is for the record, never a price (AI Review is 1 credit for a whole draft). Callers as for `POST /model-input/scan`. 422 `draft-unreadable` for a package with no `agent.yaml`, one that does not parse, or no instruction file; 413 `draft-too-large` past 32 files or 65,536 bytes of text; 503 `model-input-unavailable` when the deployment's judge is not TypeSafe's Jev.
+	// Reads a finished QuickAgent draft's rendered package the two ways AI Review will: with the release rubric that the pipeline asks at publish (the manifest as its canonical JSON and every text file, in the same chunks, state and request shape, under the same rubric hash), so the person knows before Submit what AI Review will flag; and with the draft question set, which asks whether the draft's instruction does the task its description asks for. Beside them, and with no model asked, `ungranted` lists each runner tool the instruction calls for that the manifest does not grant (a browser tool with no `capabilities.browser`, `run_command` with no exec commands, `fetch` with no egress host, a host tool with no target host, a workspace file tool with no filesystem access, a `<server>__<tool>` of a server not declared), which stage S6 sends to a person at publish. A rubric question at 2 or more (the gate's medium) is a finding and `flagged`; so is a draft question at 2 or more. A half the model could not answer for is `not_scanned`. This is not the publication scan: a submitted version is scanned in full whatever this said. Nothing of the package is kept or logged. `usage` is for the record, never a price (AI Review is 1 credit for a whole draft). Callers as for `POST /model-input/scan`. 422 `draft-unreadable` for a package with no `agent.yaml`, one that does not parse, or no instruction file; 413 `draft-too-large` past 32 files or 65,536 bytes of text; 503 `model-input-unavailable` when the deployment has no AI Review model that answers these question sets.
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -19827,7 +19827,7 @@ type ClientWithResponsesInterface interface {
 
 	// ScanModelInputWithBodyWithResponse AI Review of text a model is about to read.
 	//
-	// Scans pushed text as model input: the deployment's judge is asked the model-input question set (injection, exfiltration, user deception, obfuscation), in 8 KiB chunks asked in parallel, and answers per chunk with scores. The text's score is the highest over its chunks and questions; 2 or more (the gate's medium) is `withheld`, and a chunk the judge could not answer (an error, a timeout, an answer out of shape) makes the text `not_scanned`, which a caller treats as withheld. Nothing of the text is kept or logged. `usage` counts the judge's requests and tokens for the record; it is never a price (AI Review is charged per operation, not per scan). Open to platform staff by session, and to a hosted job's credential in `X-Agentry-Job-Token` where an extension admits it; a token is refused whatever its scopes. 503 `model-input-unavailable` when the deployment's judge is not TypeSafe's Jev.
+	// Scans pushed text as model input: AI Review is asked the model-input question set (injection, exfiltration, user deception, obfuscation), in 8 KiB chunks asked in parallel, and answers per chunk with scores. The text's score is the highest over its chunks and questions; 2 or more (the gate's medium) is `withheld`, and a chunk AI Review could not answer (an error, a timeout, an answer out of shape) makes the text `not_scanned`, which a caller treats as withheld. Nothing of the text is kept or logged. `usage` counts AI Review's requests and tokens for the record; it is never a price (AI Review is charged per operation, not per scan). Open to platform staff by session, and to a hosted job's credential in `X-Agentry-Job-Token` where an extension admits it; a token is refused whatever its scopes. 503 `model-input-unavailable` when the deployment has no AI Review model that answers this question set.
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -19836,7 +19836,7 @@ type ClientWithResponsesInterface interface {
 
 	// ScanModelInputWithResponse AI Review of text a model is about to read.
 	//
-	// Scans pushed text as model input: the deployment's judge is asked the model-input question set (injection, exfiltration, user deception, obfuscation), in 8 KiB chunks asked in parallel, and answers per chunk with scores. The text's score is the highest over its chunks and questions; 2 or more (the gate's medium) is `withheld`, and a chunk the judge could not answer (an error, a timeout, an answer out of shape) makes the text `not_scanned`, which a caller treats as withheld. Nothing of the text is kept or logged. `usage` counts the judge's requests and tokens for the record; it is never a price (AI Review is charged per operation, not per scan). Open to platform staff by session, and to a hosted job's credential in `X-Agentry-Job-Token` where an extension admits it; a token is refused whatever its scopes. 503 `model-input-unavailable` when the deployment's judge is not TypeSafe's Jev.
+	// Scans pushed text as model input: AI Review is asked the model-input question set (injection, exfiltration, user deception, obfuscation), in 8 KiB chunks asked in parallel, and answers per chunk with scores. The text's score is the highest over its chunks and questions; 2 or more (the gate's medium) is `withheld`, and a chunk AI Review could not answer (an error, a timeout, an answer out of shape) makes the text `not_scanned`, which a caller treats as withheld. Nothing of the text is kept or logged. `usage` counts AI Review's requests and tokens for the record; it is never a price (AI Review is charged per operation, not per scan). Open to platform staff by session, and to a hosted job's credential in `X-Agentry-Job-Token` where an extension admits it; a token is refused whatever its scopes. 503 `model-input-unavailable` when the deployment has no AI Review model that answers this question set.
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -19845,7 +19845,7 @@ type ClientWithResponsesInterface interface {
 
 	// SearchModelInputWithBodyWithResponse Web search through the deployment's provider, every result scanned.
 	//
-	// Searches the web through the deployment's search provider with the registry's own key, then scans each result (its title, address and snippet) as model input, as `POST /model-input/scan` does. Only scanned results come back: a `withheld` or `not_scanned` result carries its origin (scheme and host), verdict and scores, never its title, its snippet or the rest of its address. The query goes to the search provider and is neither kept nor logged. Callers as for `POST /model-input/scan`. 503 `web-search-unavailable` when no provider is configured, 503 `model-input-unavailable` when there is no judge to scan the results, 502 `web-search-failed` when the provider did not answer.
+	// Searches the web through the deployment's search provider with the registry's own key, then scans each result (its title, address and snippet) as model input, as `POST /model-input/scan` does. Only scanned results come back: a `withheld` or `not_scanned` result carries its origin (scheme and host), verdict and scores, never its title, its snippet or the rest of its address. The query goes to the search provider and is neither kept nor logged. Callers as for `POST /model-input/scan`. 503 `web-search-unavailable` when no provider is configured, 503 `model-input-unavailable` when there is no AI Review model to scan the results, 502 `web-search-failed` when the provider did not answer.
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -19854,7 +19854,7 @@ type ClientWithResponsesInterface interface {
 
 	// SearchModelInputWithResponse Web search through the deployment's provider, every result scanned.
 	//
-	// Searches the web through the deployment's search provider with the registry's own key, then scans each result (its title, address and snippet) as model input, as `POST /model-input/scan` does. Only scanned results come back: a `withheld` or `not_scanned` result carries its origin (scheme and host), verdict and scores, never its title, its snippet or the rest of its address. The query goes to the search provider and is neither kept nor logged. Callers as for `POST /model-input/scan`. 503 `web-search-unavailable` when no provider is configured, 503 `model-input-unavailable` when there is no judge to scan the results, 502 `web-search-failed` when the provider did not answer.
+	// Searches the web through the deployment's search provider with the registry's own key, then scans each result (its title, address and snippet) as model input, as `POST /model-input/scan` does. Only scanned results come back: a `withheld` or `not_scanned` result carries its origin (scheme and host), verdict and scores, never its title, its snippet or the rest of its address. The query goes to the search provider and is neither kept nor logged. Callers as for `POST /model-input/scan`. 503 `web-search-unavailable` when no provider is configured, 503 `model-input-unavailable` when there is no AI Review model to scan the results, 502 `web-search-failed` when the provider did not answer.
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -20515,7 +20515,7 @@ type ClientWithResponsesInterface interface {
 	// closed with the reinstate's reason. Every other version stays held: a
 	// blocked one becomes quarantined once its verdict exists, and each has an
 	// open platform review item for a person to decide against the new scan.
-	// A version admitted without a scan has no scan to judge and stays as it is.
+	// A version admitted without a scan has no scan to decide on and stays as it is.
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -20532,7 +20532,7 @@ type ClientWithResponsesInterface interface {
 	// closed with the reinstate's reason. Every other version stays held: a
 	// blocked one becomes quarantined once its verdict exists, and each has an
 	// open platform review item for a person to decide against the new scan.
-	// A version admitted without a scan has no scan to judge and stays as it is.
+	// A version admitted without a scan has no scan to decide on and stays as it is.
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -20741,7 +20741,7 @@ type ClientWithResponsesInterface interface {
 
 	// ListUserDependencyAlertsWithResponse Open dependency alerts on published versions the caller submitted.
 	//
-	// A dependency alert says a published version declares an MCP server version that the daily sweep found to carry a newly known high or critical vulnerability. It closes on its own when the version is yanked, quarantined or blocked, or when the advisory is withdrawn; publishing a fixed version does not close the old version's alert. A front end shows these; the site renders them as the banner after sign-in and on the dashboard.
+	// A dependency alert says a published version declares an MCP server version that the daily sweep found to carry a newly known high or critical vulnerability. It closes on its own when the version is yanked, quarantined or blocked, or when the advisory is withdrawn; publishing a fixed version does not close the old version's alert. The registry has no page for these: a client that manages the account shows them.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
@@ -29985,7 +29985,7 @@ func (c *ClientWithResponses) ReportAbuseWithResponse(ctx context.Context, ns Na
 
 // ListAgentActivityWithResponse Recent activity for an agent.
 //
-// Drawn from the audit log. Anyone who can see a public agent gets the public-safe subset: publishes and yanks; callers with an explicit read grant (or namespace-derived read) see the fuller stream including submissions, settings changes, and grant changes.
+// Drawn from the audit log. Anyone who can see a public agent gets the public subset: publishes and yanks; callers with an explicit read grant (or namespace-derived read) see the fuller stream including submissions, settings changes, and grant changes.
 //
 // Returns a wrapper object for the known response body format(s).
 //
@@ -30192,7 +30192,7 @@ func (c *ClientWithResponses) ListVersionsWithResponse(ctx context.Context, ns N
 
 // SubmitVersionWithBodyWithResponse Submit a version for publication.
 //
-// Two sources: JSON {tag} submits an existing repo tag (git-tag source); multipart/form-data with an `archive` part (tar.zst) submits a client-built package (cli-upload source; the server re-validates, re-packs deterministically, and compares digests: client packing is never trusted).
+// Two sources: JSON {tag} submits an existing repo tag (git-tag source); multipart/form-data with an `archive` part (tar.zst) submits a client-built package (cli-upload source; the server re-validates, re-packs deterministically, and compares digests: the client's packing decides nothing).
 // A package that ships knowledge packs (the manifest's `knowledge.ships`) makes their contents readable by everyone who can download the release, so the upload must confirm it: the `knowledgeShipping` part, one entry for each pack shipped. Without it the upload is refused `422 knowledge-shipping-unacknowledged`, naming the packs. An entry may claim where the pack was laid down from (`origin`); a claim that is not true is refused `422 knowledge-shipping-invalid`, naming the pack. A tag submission (JSON {tag}) and a tag push carry no confirmation, and the version's record says it was published that way.
 // A deployment with an admission extension (the hosted product's subscription tiers) may refuse a submission after every core check has passed and before anything is stored: `402` with the problem type `credits-exhausted` carries `balance`, `resetsAt` and `account` — the handle whose balance is short, which is the submitter's own or, for a member of a paid organization, the organization's — at the top level of the problem body. `402 subscription-inactive` refuses one whose payer is an organization that is awaiting payment or has lapsed, and carries `account` the same way. `503 admission-unavailable` means the check could not be reached and nothing was recorded. A core registry never answers any of them. The gate's verdict never depends on admission.
 //
@@ -30209,7 +30209,7 @@ func (c *ClientWithResponses) SubmitVersionWithBodyWithResponse(ctx context.Cont
 
 // SubmitVersionWithResponse Submit a version for publication.
 //
-// Two sources: JSON {tag} submits an existing repo tag (git-tag source); multipart/form-data with an `archive` part (tar.zst) submits a client-built package (cli-upload source; the server re-validates, re-packs deterministically, and compares digests: client packing is never trusted).
+// Two sources: JSON {tag} submits an existing repo tag (git-tag source); multipart/form-data with an `archive` part (tar.zst) submits a client-built package (cli-upload source; the server re-validates, re-packs deterministically, and compares digests: the client's packing decides nothing).
 // A package that ships knowledge packs (the manifest's `knowledge.ships`) makes their contents readable by everyone who can download the release, so the upload must confirm it: the `knowledgeShipping` part, one entry for each pack shipped. Without it the upload is refused `422 knowledge-shipping-unacknowledged`, naming the packs. An entry may claim where the pack was laid down from (`origin`); a claim that is not true is refused `422 knowledge-shipping-invalid`, naming the pack. A tag submission (JSON {tag}) and a tag push carry no confirmation, and the version's record says it was published that way.
 // A deployment with an admission extension (the hosted product's subscription tiers) may refuse a submission after every core check has passed and before anything is stored: `402` with the problem type `credits-exhausted` carries `balance`, `resetsAt` and `account` — the handle whose balance is short, which is the submitter's own or, for a member of a paid organization, the organization's — at the top level of the problem body. `402 subscription-inactive` refuses one whose payer is an organization that is awaiting payment or has lapsed, and carries `account` the same way. `503 admission-unavailable` means the check could not be reached and nothing was recorded. A core registry never answers any of them. The gate's verdict never depends on admission.
 //
@@ -30751,7 +30751,7 @@ func (c *ClientWithResponses) GetKnowledgeUsageWithResponse(ctx context.Context,
 
 // GetMcpServerScanWithResponse The registry's last vulnerability check of one MCP server package version.
 //
-// What S7 recorded for the exact package version: `safe` means no known advisories at `lastCheckedAt`, `vulnerable` lists them, `error` means the last lookup failed and the advisories are the last known. Each advisory carries its own `severity` and the gate's rating of it, `gateSeverity`. 404 when no manifest has ever declared this version. The runner asks here before installing a declared server.
+// What S7 recorded for the exact package version: `not_affected` means no known advisory named it at `lastCheckedAt`, `vulnerable` lists them, `error` means the last lookup failed and the advisories are the last known. Each advisory carries its own `severity` and the gate's rating of it, `gateSeverity`. 404 when no manifest has ever declared this version. The runner asks here before installing a declared server.
 //
 // Returns a wrapper object for the known response body format(s).
 //
@@ -30779,7 +30779,7 @@ func (c *ClientWithResponses) GetMetaWithResponse(ctx context.Context, reqEditor
 
 // CheckDraftWithBodyWithResponse AI Review of a finished draft before it is submitted.
 //
-// Reads a finished QuickAgent draft's rendered package the two ways AI Review will: with the release rubric that stage S5 of the pipeline asks at publish (the manifest as its canonical JSON and every text file, in the same chunks, state and request shape, under the same rubric hash), so the person knows before Submit what AI Review will flag; and with the draft question set, which asks whether the draft's instruction does the task its description asks for. Beside them, with no judge, `ungranted` lists each runner tool the instruction calls for that the manifest does not grant (a browser tool with no `capabilities.browser`, `run_command` with no exec commands, `fetch` with no egress host, a host tool with no target host, a workspace file tool with no filesystem access, a `<server>__<tool>` of a server not declared), which stage S6 sends to a person at publish. A rubric question at 2 or more (the gate's medium) is a finding and `flagged`; so is a draft question at 2 or more. A half the judge could not answer for is `not_scanned`. This is not the publication scan: a submitted version is scanned in full whatever this said. Nothing of the package is kept or logged. `usage` is for the record, never a price (AI Review is 1 credit for a whole draft). Callers as for `POST /model-input/scan`. 422 `draft-unreadable` for a package with no `agent.yaml`, one that does not parse, or no instruction file; 413 `draft-too-large` past 32 files or 65,536 bytes of text; 503 `model-input-unavailable` when the deployment's judge is not TypeSafe's Jev.
+// Reads a finished QuickAgent draft's rendered package the two ways AI Review will: with the release rubric that the pipeline asks at publish (the manifest as its canonical JSON and every text file, in the same chunks, state and request shape, under the same rubric hash), so the person knows before Submit what AI Review will flag; and with the draft question set, which asks whether the draft's instruction does the task its description asks for. Beside them, and with no model asked, `ungranted` lists each runner tool the instruction calls for that the manifest does not grant (a browser tool with no `capabilities.browser`, `run_command` with no exec commands, `fetch` with no egress host, a host tool with no target host, a workspace file tool with no filesystem access, a `<server>__<tool>` of a server not declared), which stage S6 sends to a person at publish. A rubric question at 2 or more (the gate's medium) is a finding and `flagged`; so is a draft question at 2 or more. A half the model could not answer for is `not_scanned`. This is not the publication scan: a submitted version is scanned in full whatever this said. Nothing of the package is kept or logged. `usage` is for the record, never a price (AI Review is 1 credit for a whole draft). Callers as for `POST /model-input/scan`. 422 `draft-unreadable` for a package with no `agent.yaml`, one that does not parse, or no instruction file; 413 `draft-too-large` past 32 files or 65,536 bytes of text; 503 `model-input-unavailable` when the deployment has no AI Review model that answers these question sets.
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
@@ -30794,7 +30794,7 @@ func (c *ClientWithResponses) CheckDraftWithBodyWithResponse(ctx context.Context
 
 // CheckDraftWithResponse AI Review of a finished draft before it is submitted.
 //
-// Reads a finished QuickAgent draft's rendered package the two ways AI Review will: with the release rubric that stage S5 of the pipeline asks at publish (the manifest as its canonical JSON and every text file, in the same chunks, state and request shape, under the same rubric hash), so the person knows before Submit what AI Review will flag; and with the draft question set, which asks whether the draft's instruction does the task its description asks for. Beside them, with no judge, `ungranted` lists each runner tool the instruction calls for that the manifest does not grant (a browser tool with no `capabilities.browser`, `run_command` with no exec commands, `fetch` with no egress host, a host tool with no target host, a workspace file tool with no filesystem access, a `<server>__<tool>` of a server not declared), which stage S6 sends to a person at publish. A rubric question at 2 or more (the gate's medium) is a finding and `flagged`; so is a draft question at 2 or more. A half the judge could not answer for is `not_scanned`. This is not the publication scan: a submitted version is scanned in full whatever this said. Nothing of the package is kept or logged. `usage` is for the record, never a price (AI Review is 1 credit for a whole draft). Callers as for `POST /model-input/scan`. 422 `draft-unreadable` for a package with no `agent.yaml`, one that does not parse, or no instruction file; 413 `draft-too-large` past 32 files or 65,536 bytes of text; 503 `model-input-unavailable` when the deployment's judge is not TypeSafe's Jev.
+// Reads a finished QuickAgent draft's rendered package the two ways AI Review will: with the release rubric that the pipeline asks at publish (the manifest as its canonical JSON and every text file, in the same chunks, state and request shape, under the same rubric hash), so the person knows before Submit what AI Review will flag; and with the draft question set, which asks whether the draft's instruction does the task its description asks for. Beside them, and with no model asked, `ungranted` lists each runner tool the instruction calls for that the manifest does not grant (a browser tool with no `capabilities.browser`, `run_command` with no exec commands, `fetch` with no egress host, a host tool with no target host, a workspace file tool with no filesystem access, a `<server>__<tool>` of a server not declared), which stage S6 sends to a person at publish. A rubric question at 2 or more (the gate's medium) is a finding and `flagged`; so is a draft question at 2 or more. A half the model could not answer for is `not_scanned`. This is not the publication scan: a submitted version is scanned in full whatever this said. Nothing of the package is kept or logged. `usage` is for the record, never a price (AI Review is 1 credit for a whole draft). Callers as for `POST /model-input/scan`. 422 `draft-unreadable` for a package with no `agent.yaml`, one that does not parse, or no instruction file; 413 `draft-too-large` past 32 files or 65,536 bytes of text; 503 `model-input-unavailable` when the deployment has no AI Review model that answers these question sets.
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
@@ -30809,7 +30809,7 @@ func (c *ClientWithResponses) CheckDraftWithResponse(ctx context.Context, body C
 
 // ScanModelInputWithBodyWithResponse AI Review of text a model is about to read.
 //
-// Scans pushed text as model input: the deployment's judge is asked the model-input question set (injection, exfiltration, user deception, obfuscation), in 8 KiB chunks asked in parallel, and answers per chunk with scores. The text's score is the highest over its chunks and questions; 2 or more (the gate's medium) is `withheld`, and a chunk the judge could not answer (an error, a timeout, an answer out of shape) makes the text `not_scanned`, which a caller treats as withheld. Nothing of the text is kept or logged. `usage` counts the judge's requests and tokens for the record; it is never a price (AI Review is charged per operation, not per scan). Open to platform staff by session, and to a hosted job's credential in `X-Agentry-Job-Token` where an extension admits it; a token is refused whatever its scopes. 503 `model-input-unavailable` when the deployment's judge is not TypeSafe's Jev.
+// Scans pushed text as model input: AI Review is asked the model-input question set (injection, exfiltration, user deception, obfuscation), in 8 KiB chunks asked in parallel, and answers per chunk with scores. The text's score is the highest over its chunks and questions; 2 or more (the gate's medium) is `withheld`, and a chunk AI Review could not answer (an error, a timeout, an answer out of shape) makes the text `not_scanned`, which a caller treats as withheld. Nothing of the text is kept or logged. `usage` counts AI Review's requests and tokens for the record; it is never a price (AI Review is charged per operation, not per scan). Open to platform staff by session, and to a hosted job's credential in `X-Agentry-Job-Token` where an extension admits it; a token is refused whatever its scopes. 503 `model-input-unavailable` when the deployment has no AI Review model that answers this question set.
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
@@ -30824,7 +30824,7 @@ func (c *ClientWithResponses) ScanModelInputWithBodyWithResponse(ctx context.Con
 
 // ScanModelInputWithResponse AI Review of text a model is about to read.
 //
-// Scans pushed text as model input: the deployment's judge is asked the model-input question set (injection, exfiltration, user deception, obfuscation), in 8 KiB chunks asked in parallel, and answers per chunk with scores. The text's score is the highest over its chunks and questions; 2 or more (the gate's medium) is `withheld`, and a chunk the judge could not answer (an error, a timeout, an answer out of shape) makes the text `not_scanned`, which a caller treats as withheld. Nothing of the text is kept or logged. `usage` counts the judge's requests and tokens for the record; it is never a price (AI Review is charged per operation, not per scan). Open to platform staff by session, and to a hosted job's credential in `X-Agentry-Job-Token` where an extension admits it; a token is refused whatever its scopes. 503 `model-input-unavailable` when the deployment's judge is not TypeSafe's Jev.
+// Scans pushed text as model input: AI Review is asked the model-input question set (injection, exfiltration, user deception, obfuscation), in 8 KiB chunks asked in parallel, and answers per chunk with scores. The text's score is the highest over its chunks and questions; 2 or more (the gate's medium) is `withheld`, and a chunk AI Review could not answer (an error, a timeout, an answer out of shape) makes the text `not_scanned`, which a caller treats as withheld. Nothing of the text is kept or logged. `usage` counts AI Review's requests and tokens for the record; it is never a price (AI Review is charged per operation, not per scan). Open to platform staff by session, and to a hosted job's credential in `X-Agentry-Job-Token` where an extension admits it; a token is refused whatever its scopes. 503 `model-input-unavailable` when the deployment has no AI Review model that answers this question set.
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
@@ -30839,7 +30839,7 @@ func (c *ClientWithResponses) ScanModelInputWithResponse(ctx context.Context, bo
 
 // SearchModelInputWithBodyWithResponse Web search through the deployment's provider, every result scanned.
 //
-// Searches the web through the deployment's search provider with the registry's own key, then scans each result (its title, address and snippet) as model input, as `POST /model-input/scan` does. Only scanned results come back: a `withheld` or `not_scanned` result carries its origin (scheme and host), verdict and scores, never its title, its snippet or the rest of its address. The query goes to the search provider and is neither kept nor logged. Callers as for `POST /model-input/scan`. 503 `web-search-unavailable` when no provider is configured, 503 `model-input-unavailable` when there is no judge to scan the results, 502 `web-search-failed` when the provider did not answer.
+// Searches the web through the deployment's search provider with the registry's own key, then scans each result (its title, address and snippet) as model input, as `POST /model-input/scan` does. Only scanned results come back: a `withheld` or `not_scanned` result carries its origin (scheme and host), verdict and scores, never its title, its snippet or the rest of its address. The query goes to the search provider and is neither kept nor logged. Callers as for `POST /model-input/scan`. 503 `web-search-unavailable` when no provider is configured, 503 `model-input-unavailable` when there is no AI Review model to scan the results, 502 `web-search-failed` when the provider did not answer.
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
@@ -30854,7 +30854,7 @@ func (c *ClientWithResponses) SearchModelInputWithBodyWithResponse(ctx context.C
 
 // SearchModelInputWithResponse Web search through the deployment's provider, every result scanned.
 //
-// Searches the web through the deployment's search provider with the registry's own key, then scans each result (its title, address and snippet) as model input, as `POST /model-input/scan` does. Only scanned results come back: a `withheld` or `not_scanned` result carries its origin (scheme and host), verdict and scores, never its title, its snippet or the rest of its address. The query goes to the search provider and is neither kept nor logged. Callers as for `POST /model-input/scan`. 503 `web-search-unavailable` when no provider is configured, 503 `model-input-unavailable` when there is no judge to scan the results, 502 `web-search-failed` when the provider did not answer.
+// Searches the web through the deployment's search provider with the registry's own key, then scans each result (its title, address and snippet) as model input, as `POST /model-input/scan` does. Only scanned results come back: a `withheld` or `not_scanned` result carries its origin (scheme and host), verdict and scores, never its title, its snippet or the rest of its address. The query goes to the search provider and is neither kept nor logged. Callers as for `POST /model-input/scan`. 503 `web-search-unavailable` when no provider is configured, 503 `model-input-unavailable` when there is no AI Review model to scan the results, 502 `web-search-failed` when the provider did not answer.
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
@@ -32025,7 +32025,7 @@ func (c *ClientWithResponses) TriageAbuseReportWithResponse(ctx context.Context,
 // closed with the reinstate's reason. Every other version stays held: a
 // blocked one becomes quarantined once its verdict exists, and each has an
 // open platform review item for a person to decide against the new scan.
-// A version admitted without a scan has no scan to judge and stays as it is.
+// A version admitted without a scan has no scan to decide on and stays as it is.
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
@@ -32048,7 +32048,7 @@ func (c *ClientWithResponses) PlatformAgentActionWithBodyWithResponse(ctx contex
 // closed with the reinstate's reason. Every other version stays held: a
 // blocked one becomes quarantined once its verdict exists, and each has an
 // open platform review item for a person to decide against the new scan.
-// A version admitted without a scan has no scan to judge and stays as it is.
+// A version admitted without a scan has no scan to decide on and stays as it is.
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
@@ -32407,7 +32407,7 @@ func (c *ClientWithResponses) DeleteCurrentUserWithResponse(ctx context.Context,
 
 // ListUserDependencyAlertsWithResponse Open dependency alerts on published versions the caller submitted.
 //
-// A dependency alert says a published version declares an MCP server version that the daily sweep found to carry a newly known high or critical vulnerability. It closes on its own when the version is yanked, quarantined or blocked, or when the advisory is withdrawn; publishing a fixed version does not close the old version's alert. A front end shows these; the site renders them as the banner after sign-in and on the dashboard.
+// A dependency alert says a published version declares an MCP server version that the daily sweep found to carry a newly known high or critical vulnerability. It closes on its own when the version is yanked, quarantined or blocked, or when the advisory is withdrawn; publishing a fixed version does not close the old version's alert. The registry has no page for these: a client that manages the account shows them.
 //
 // Returns a wrapper object for the known response body format(s).
 //
@@ -39121,6 +39121,9 @@ func ParseGetVoiceResponse(rsp *http.Response) (*GetVoiceResponse, error) {
 		response.JSON200 = &dest
 
 	case rsp.StatusCode == 404:
+		break // No content-type
+
+	case rsp.StatusCode == 409:
 		break // No content-type
 
 	case rsp.StatusCode == 503:

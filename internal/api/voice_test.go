@@ -662,6 +662,40 @@ func TestAVoiceIsSealedAtRest(t *testing.T) {
 	}
 }
 
+// A voice whose data key no longer unwraps for its person never opens
+// again: every route that would read it, or keep a version beside it, says
+// so in words the person can act on, and deleting it, which needs no key,
+// lets them start again.
+func TestAVoiceNoKeyOpensIsRefusedInWordsAndCanBeDeleted(t *testing.T) {
+	env, _ := newVoiceEnv(t)
+	o := newVoiceOwner(env, "voice-lost-key")
+	putVoice(t, env, o, voiceText(1))
+	drainVoiceReviews(t, env)
+	tag, err := env.st.Pool().Exec(context.Background(), `UPDATE voices SET wrapped_key = set_byte(wrapped_key, length(wrapped_key) - 1, get_byte(wrapped_key, length(wrapped_key) - 1) # 1)
+		WHERE user_id = $1`, userID(t, env, o.handle))
+	if err != nil || tag.RowsAffected() != 1 {
+		t.Fatalf("spoil the wrapped key: %v (%v)", tag, err)
+	}
+	for _, c := range []struct {
+		name, method, path string
+		body               any
+	}{
+		{"a read", http.MethodGet, "/api/v1/voice", nil},
+		{"a new version", http.MethodPut, "/api/v1/voice", map[string]any{"text": voiceText(2), "source": "upload"}},
+		{"its settings", http.MethodPut, "/api/v1/voice/settings", map[string]any{"alwaysAttach": true}},
+	} {
+		if status, slug, detail := voiceProblemOf(t, env, o.pat, c.method, c.path, c.body); status != http.StatusConflict || slug != "voice-unopenable" || !strings.Contains(detail, "Delete the voice") {
+			t.Errorf("%s: %d %s %q", c.name, status, slug, detail)
+		}
+	}
+	env.doJSON(o.pat, http.MethodDelete, "/api/v1/voice", nil, nil, http.StatusNoContent)
+	putVoice(t, env, o, voiceText(2))
+	drainVoiceReviews(t, env)
+	if v := getVoice(t, env, o); v.Live == nil || v.Live.Text != voiceText(2) {
+		t.Fatalf("a new voice after the one no key opened: %+v", v)
+	}
+}
+
 // A voice is the caller's own, and the routes ask the voice scopes of a
 // token.
 func TestAVoiceIsTheCallersOwnAndTheScopesHold(t *testing.T) {
@@ -1120,9 +1154,10 @@ type eagerQueue struct {
 	ran      int
 }
 
-func (q *eagerQueue) Register(kind string, h queue.Handler)               { q.handlers[kind] = h }
-func (q *eagerQueue) CountWaiting(context.Context, string) (int64, error) { return 0, nil }
-func (q *eagerQueue) Work(context.Context, ...string) error               { return nil }
+func (q *eagerQueue) Register(kind string, h queue.Handler)                 { q.handlers[kind] = h }
+func (q *eagerQueue) CountWaiting(context.Context, string) (int64, error)   { return 0, nil }
+func (q *eagerQueue) Unfinished(context.Context, string, any) (bool, error) { return false, nil }
+func (q *eagerQueue) Work(context.Context, ...string) error                 { return nil }
 func (q *eagerQueue) Enqueue(ctx context.Context, kind, _ string, args any, _ ...queue.EnqueueOption) (uuid.UUID, error) {
 	raw, err := json.Marshal(args)
 	if err != nil {

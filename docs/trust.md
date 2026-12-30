@@ -176,11 +176,13 @@ rule about honesty, and these are the specific things behind it:
   may enforce nothing.
 - **Scanning happens at publication, not at push and not at run time.** A
   private repository's contents are not scanned until a version is submitted.
-  That is a release's scan. What a run is given is checked when it runs: a
-  run's files are checked by ClamAV and, for the risky types, looked up on
-  Hybrid Analysis by their SHA-256 (never uploaded) before the agent starts,
-  locally and on Agentry, and on Agentry AI Review also reads their text
-  ([running with files](runner.md#running-with-files)). Those checks find
+  That is a release's scan. What a run is given is checked when it runs. On
+  Agentry, a run's uploads are checked by ClamAV and, for the risky types,
+  looked up on Hybrid Analysis by their SHA-256 (never uploaded) before the
+  agent starts, and AI Review also reads their text. On your own computer
+  that malware check is off until you turn it on, and until then a run checks
+  only the executables, and only for a QuickAgent that declares commands
+  ([the malware check](runner.md#the-malware-check)). Those checks find
   known malware and instructions aimed at the model; they do not prove a
   file harmless, and a local run without a Hybrid Analysis key of your own
   makes no lookup. Text a model is about to read can also be scanned, by the registry's

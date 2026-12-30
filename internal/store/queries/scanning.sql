@@ -238,8 +238,9 @@ WHERE adv.id = $1 AND a.visibility = 'public' AND adv.published_at IS NOT NULL;
 -- A version published without a scan, and every version of an agent whose
 -- administrator has set pipeline_skip, is not rescanned: a rescan would put a
 -- report on a version whose verdict is "unscanned", and the flag says the
--- organization has taken the pipeline off this agent.
-SELECT av.id, av.agent_id, av.archive_digest, av.archive_key, av.archive_size, av.manifest, av.capabilities, a.modes, a.visibility
+-- organization has taken the pipeline off this agent. `remaining` is how many
+-- versions the sweep has left from this page on, the page included.
+SELECT av.id, count(*) OVER () AS remaining
 FROM agent_versions av JOIN agents a ON a.id = av.agent_id
 WHERE av.status = 'published'
   AND av.scan_status <> 'skipped' AND NOT a.pipeline_skip
@@ -253,8 +254,8 @@ LIMIT $1;
 -- ruleset has judged yet. The last condition makes the redo idempotent: a
 -- redelivered job, or a second start on the same ruleset, finds nothing.
 -- Unscanned versions and pipeline_skip agents are left out, as from the
--- catalogue sweep.
-SELECT av.id
+-- catalogue sweep. `remaining` is as in ListPublishedVersionsForRescan.
+SELECT av.id, count(*) OVER () AS remaining
 FROM agent_versions av JOIN agents a ON a.id = av.agent_id
 WHERE av.status = 'needs_review'
   AND av.scan_status <> 'skipped' AND NOT a.pipeline_skip
@@ -266,14 +267,23 @@ WHERE av.status = 'needs_review'
 ORDER BY av.id DESC
 LIMIT sqlc.arg(row_limit);
 
--- Versions stuck mid-scan past the 30-minute cap. The watchdog routes these
--- to review: a scan job that died terminally must never leave a version
--- parked in `scanning` forever.
+-- Versions in `scanning` for longer than the cap, but for those whose scan
+-- started within it: a submission can wait for a worker, and the cap is the
+-- scan's. `started` says whether a publish scan of the version is on record
+-- as running; without one its job is still waiting, or was lost. The
+-- watchdog routes the stuck ones to review: a scan job that died terminally
+-- must never leave a version parked in `scanning` forever.
 -- name: ListStuckScanningVersions :many
-SELECT * FROM agent_versions
-WHERE status = 'scanning' AND updated_at < $1
-ORDER BY updated_at
-LIMIT $2;
+SELECT sqlc.embed(av),
+       EXISTS (SELECT 1 FROM scan_runs r
+               WHERE r.version_id = av.id AND r.trigger = 'publish' AND r.status = 'running') AS started
+FROM agent_versions av
+WHERE av.status = 'scanning' AND av.updated_at < sqlc.arg(cutoff)
+  AND NOT EXISTS (SELECT 1 FROM scan_runs r
+                  WHERE r.version_id = av.id AND r.trigger = 'publish' AND r.status = 'running'
+                    AND r.started_at >= sqlc.arg(cutoff))
+ORDER BY av.updated_at
+LIMIT sqlc.arg(row_limit);
 
 -- name: ListStuckSubmittedVersions :many
 -- A git-tag submission recorded by a role that hands the archive write to a
