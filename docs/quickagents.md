@@ -1294,8 +1294,8 @@ manifest's: `capabilities.mcpServers` declares the servers of a run. A release
 that is only persistent declares none there. From CLI v0.7.78 `agentry
 validate` reports one that does (rule V16) and `agentry agent install` refuses
 it (exit 11). A release that also runs autonomously or interactively declares
-them for those runs. Its persistent agent starts without them, and the install
-says so.
+them for those runs. From the same version its persistent agent starts without
+them, and the install says so.
 
 In a persistent release, `memory/` is a memory seed only with `memory` and
 `skills/` is read only with `skills`; without its key, each folder is left
