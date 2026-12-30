@@ -191,12 +191,7 @@ func RunWith(ctx context.Context, cfgPath, role string, opts Options, exts ...Ex
 	}
 	if st != nil {
 		defer st.Close()
-		// Every role makes the audit log's partitions for this month and the
-		// next at start; the worker keeps doing it hourly. Without one,
-		// events go to the default partition, so a failure stops nothing.
-		if err := st.EnsureAuditPartitions(ctx, time.Now()); err != nil {
-			log.Error("audit partitions not created at start; the worker tries again hourly", "err", err)
-		}
+		auditPartitionsAtStart(ctx, st, log)
 	}
 
 	// Telemetry. OTLP export is opt-in (AGENTRY_OTEL_ENDPOINT); the
@@ -231,6 +226,21 @@ func RunWith(ctx context.Context, cfgPath, role string, opts Options, exts ...Ex
 		return runWorker(ctx, cfg, st, log, mx, exts, opts.Queues)
 	default:
 		return fmt.Errorf("unknown role %q", role)
+	}
+}
+
+// auditPartitionsAtStart makes the audit log's partitions for this month and the
+// next, which every role does as it starts and the worker repeats hourly, and
+// says what it made and found. Without its partition a month's events go to the
+// default one, so a failure stops nothing.
+func auditPartitionsAtStart(ctx context.Context, st *store.Store, log *slog.Logger) {
+	parts, err := st.EnsureAuditPartitions(ctx, time.Now())
+	if err != nil {
+		log.Error("audit partitions not all ready at start; the worker tries again hourly", "err", err)
+	}
+	log.Info("audit partitions at start", "made", strings.Join(parts.Made, ","), "found", strings.Join(parts.Found, ","))
+	if parts.DefaultRows > 0 {
+		log.Warn("audit events are in the default partition; the worker moves them into their months", "rows", parts.DefaultRows)
 	}
 }
 
@@ -330,13 +340,17 @@ func newWorkerQueue(ctx context.Context, cfg config.Config, srv *api.Server, st 
 	// Remembered browsers past their expiry: hourly, and once at start;
 	// the handler deletes only what has expired.
 	go periodicTicker(ctx, q, api.JobTrustedDeviceSweep, "core", time.Hour, log)
+	// Idempotency-Key records past their expiry: hourly, and once at start;
+	// the handler deletes only what has expired.
+	go periodicTicker(ctx, q, api.JobIdempotencySweep, "core", time.Hour, log)
 	// Writing Voice reviews left in review since their last try:
 	// hourly, and once at start; a judge that could not answer is asked
 	// again, never skipped.
 	go periodicTicker(ctx, q, voice.JobSweep, "core", time.Hour, log)
 	// Jobs River's rescuer discarded at their last attempt, without
 	// calling their handler: every ten minutes, and once at start, each is
-	// given that last attempt, so its handler's settling runs.
+	// given that last attempt, so its handler's settling runs. The same run
+	// gives back jobs an older worker cancelled for want of a handler.
 	if rc, ok := q.(*queue.RiverClient); ok {
 		rc.RegisterRescueSettling()
 		go periodicTicker(ctx, q, queue.JobSettleRescued, "core", 10*time.Minute, log)

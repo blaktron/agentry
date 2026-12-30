@@ -84,9 +84,9 @@ func (h *Handler) admitKeyOffer(remote net.Addr) bool {
 		source = host
 	}
 	n := h.sshKeyOffersPerMin()
-	res := h.keyOffers.Allow("ssh-key-offer", source, ratelimit.PerMinute(n), n)
+	res := h.keyOffers.Allow(ratelimit.SSHKeyOffer, source, ratelimit.PerMinute(n), n)
 	if !res.OK {
-		h.log.Info("rate limited", logevent.HTTPRateLimited.Attr(), "class", "ssh-key-offer", "source", source)
+		h.log.Info("rate limited", logevent.HTTPRateLimited.Attr(), ratelimit.SSHKeyOffer.Attr(), "source", source)
 	}
 	return res.OK
 }
@@ -120,7 +120,8 @@ func (h *Handler) NewSSHServer(addr, hostKeyFile string) (*SSHServer, error) {
 		ServerVersion: "SSH-2.0-agentry",
 		PublicKeyCallback: func(conn ssh.ConnMetadata, key ssh.PublicKey) (*ssh.Permissions, error) {
 			// An error here reaches the client only as the generic
-			// authentication failure; the log line is the record.
+			// authentication failure, a banner aside; the log line is the
+			// record.
 			n, _ := s.offers.LoadOrStore(conn.RemoteAddr().String(), new(atomic.Int32))
 			if n.(*atomic.Int32).Add(1) > sshMaxAuthTries {
 				return nil, errors.New("too many keys offered on one connection")
@@ -131,8 +132,13 @@ func (h *Handler) NewSSHServer(addr, hostKeyFile string) (*SSHServer, error) {
 			fp := ssh.FingerprintSHA256(key)
 			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 			defer cancel()
-			if _, err := s.resolveKey(ctx, fp); err != nil {
+			if _, err := s.resolveKey(ctx, fp); errors.Is(err, auth.ErrUnauthorized) {
 				return nil, errors.New("unknown key")
+			} else if err != nil {
+				// Refused like an unknown key, with a banner to tell the
+				// person that the key is not what is wrong.
+				h.log.Error("git ssh key lookup", "err", err)
+				return nil, &ssh.BannerError{Err: errors.New("key lookup failed"), Message: "agentry: " + credentialLookupFailed + "\n"}
 			}
 			return &ssh.Permissions{Extensions: map[string]string{sshPermFingerprint: fp}}, nil
 		},
@@ -351,6 +357,11 @@ func (s *SSHServer) runGit(ctx context.Context, ch ssh.Channel, fp, client, gitP
 	defer cancel()
 
 	principal, err := s.resolveKey(ctx, fp)
+	if err != nil && !errors.Is(err, auth.ErrUnauthorized) {
+		h.log.ErrorContext(ctx, "git ssh key lookup", "err", err)
+		_, _ = fmt.Fprintf(ch.Stderr(), "agentry: %s\n", credentialLookupFailed)
+		return 1
+	}
 	if err != nil {
 		_, _ = fmt.Fprintf(ch.Stderr(), "agentry: key no longer accepted\n")
 		return 1
@@ -439,7 +450,9 @@ func (s *SSHServer) execGit(ctx context.Context, ch ssh.Channel, client, service
 		return 1
 	}
 	if service == "receive-pack" {
-		h.afterReceive(context.WithoutCancel(ctx), agent, principal, cmdCapture)
+		for _, remark := range h.afterReceive(context.WithoutCancel(ctx), agent, principal, cmdCapture) {
+			_, _ = io.WriteString(ch.Stderr(), remarkLine(remark))
+		}
 	}
 	return 0
 }

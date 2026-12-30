@@ -63,7 +63,7 @@ func baselineMaxAuto() string { return ruleset.BaselineMaxAutoPublishSeverity() 
 func ParsePolicy(doc []byte) (Policy, error) {
 	var p Policy
 	if err := json.Unmarshal(doc, &p); err != nil {
-		return Policy{}, fmt.Errorf("scan: policy parse: %w", err)
+		return Policy{}, fmt.Errorf("scan: policy: the document does not parse: %w", err)
 	}
 	if p.MaxAutoPublishSeverity != "" {
 		if _, ok := severityByName(p.MaxAutoPublishSeverity); !ok {
@@ -84,13 +84,13 @@ func ParsePolicy(doc []byte) (Policy, error) {
 	for _, b := range p.BlockedMcpServers {
 		b = strings.TrimSpace(b)
 		if !strings.HasPrefix(b, "npm:") && !strings.HasPrefix(b, "pypi:") && !strings.HasPrefix(b, "url:") {
-			return Policy{}, fmt.Errorf("scan: policy: blockedMcpServers entry %q must be prefixed with npm, pypi or url", b)
+			return Policy{}, fmt.Errorf("scan: policy: the blockedMcpServers entry %q must be prefixed with npm, pypi or url", b)
 		}
 		if strings.HasPrefix(b, "url:") && strings.ContainsAny(strings.TrimPrefix(b, "url:"), "/:") {
-			return Policy{}, fmt.Errorf("scan: policy: blockedMcpServers entry %q must name a remote server's host (url:<host>), not its address", b)
+			return Policy{}, fmt.Errorf("scan: policy: the blockedMcpServers entry %q must name a remote server's host (url:<host>), not its address", b)
 		}
 		if _, err := path.Match(b, ""); err != nil {
-			return Policy{}, fmt.Errorf("scan: policy: blockedMcpServers entry %q: %w", b, err)
+			return Policy{}, fmt.Errorf("scan: policy: the blockedMcpServers entry %q does not parse: %w", b, err)
 		}
 	}
 	return p, nil

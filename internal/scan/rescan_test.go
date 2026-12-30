@@ -84,10 +84,10 @@ func TestRescanSweepQuarantinesAndAdvises(t *testing.T) {
 		t.Fatalf("advisory severity = %s, want high", advisories[0].Severity)
 	}
 	if adv := advisories[0]; adv.AffectedVersions != "1.0.0" || adv.Summary != "Rescan of sleeper@1.0.0 surfaced a new high-severity finding." ||
-		adv.Detail == nil || *adv.Detail != "rescan found new high finding" {
+		adv.Detail == nil || *adv.Detail != rescanHighReason {
 		t.Fatalf("advisory = affected %q, summary %q, detail %v; want exactly the quarantined version", adv.AffectedVersions, adv.Summary, adv.Detail)
 	}
-	if after.StatusReason == nil || *after.StatusReason != "rescan found new high finding" {
+	if after.StatusReason == nil || *after.StatusReason != rescanHighReason {
 		t.Fatalf("quarantine reason = %v", after.StatusReason)
 	}
 

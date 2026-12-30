@@ -178,9 +178,14 @@ func (p *Pipeline) RegisterHandlers(q queue.Client) {
 		if moved > 0 {
 			p.log.Warn("scan: watchdog routed stuck versions to review", "count", moved)
 		}
-		// Handed-off git-tag submissions whose archive was never stored.
+		// Versions held for a person whose review item was never filed.
+		if _, err := p.ReconcileMissingReviewItems(ctx); err != nil {
+			return err
+		}
+		// Uploads that never entered their scan, and handed-off git-tag
+		// submissions whose archive was never stored.
 		if p.reg != nil {
-			rejected, err := p.reg.ReconcileStuckSubmissions(ctx)
+			rejected, err := p.reg.ReconcileStuckSubmissions(ctx, QueuePipeline{Q: q})
 			if err != nil {
 				return err
 			}
@@ -437,21 +442,18 @@ func (p *Pipeline) rescanOne(ctx context.Context, versionID uuid.UUID) (rescanOu
 		return out, nil
 	}
 
-	reason := fmt.Sprintf("rescan found new %s finding", worst)
-	if err := p.reg.Transition(ctx, versionID, registry.StatusQuarantined, reason,
-		audit.Event{ActorKind: audit.ActorSystem}); err != nil {
+	// With the quarantine goes the way back out (a platform reviewer resolves
+	// it within the SLA). A quarantine with no review item is a dead end — the
+	// version can only leave quarantine through a decision, and nothing would
+	// be asking for one.
+	reason := fmt.Sprintf("A rescan found a %s finding that no reviewer has decided on, so the version was quarantined.", worst)
+	if err := p.reg.TransitionAlong(ctx, versionID, "", registry.StatusQuarantined, reason,
+		audit.Event{ActorKind: audit.ActorSystem}, registry.TransitionCause{}, func(tx *storegen.Queries) error {
+			return createReviewItem(ctx, tx, versionID, agent, "platform")
+		}); err != nil {
 		return out, err
 	}
 	out.quarantined = true
-
-	// The way back out (a platform reviewer resolves it within the SLA). A
-	// quarantine with no review item is a dead end — the version can only
-	// leave quarantine through a decision, and nothing was asking for one.
-	if err := p.st.WithTx(ctx, func(tx *storegen.Queries) error {
-		return createReviewItem(ctx, tx, versionID, agent, "platform")
-	}); err != nil {
-		p.log.Error("rescan review item", "version", versionID, "err", err)
-	}
 
 	if err := p.PublishAdvisory(ctx, before.AgentID, before.Version, string(worst),
 		fmt.Sprintf("Rescan of %s@%s surfaced a new %s-severity finding.", agent.Name, before.Version, worst),

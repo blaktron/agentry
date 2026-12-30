@@ -14,7 +14,9 @@ package api
 //     racing it;
 //   - a retry with a DIFFERENT body is a 409: the key is a promise about one
 //     request, and silently returning some other request's answer would be
-//     worse than an error.
+//     worse than an error;
+//   - past idempotencyTTL the row means nothing: a request under the key
+//     claims it afresh, and the hourly sweep deletes it.
 //
 // Keys are per user because the table is keyed on the caller: one tenant's
 // key can never collide with, or read, another's.
@@ -36,6 +38,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/blaktron/agentry/internal/queue"
 	storegen "github.com/blaktron/agentry/internal/store/gen"
 )
 
@@ -46,7 +49,34 @@ const (
 	// cover any realistic client retry schedule, short enough that the table
 	// stays small.
 	idempotencyTTL = 24 * time.Hour
+	// idempotencyFinishTimeout bounds saving an answer or releasing a claim,
+	// neither of which ends with the request.
+	idempotencyFinishTimeout = 5 * time.Second
 )
+
+// JobIdempotencySweep deletes idempotency records past their expiry. The
+// worker role enqueues it hourly and once at start (pkg/extension/agentryd.go).
+const JobIdempotencySweep = "idempotency.sweep"
+
+// registerIdempotencySweep wires the sweep onto a queue worker.
+func (s *Server) registerIdempotencySweep(q queue.Client) {
+	if q == nil {
+		return
+	}
+	q.Register(JobIdempotencySweep, func(ctx context.Context, _ queue.Job) error {
+		if s.st == nil {
+			return nil
+		}
+		n, err := s.q().PurgeExpiredIdempotencyKeys(ctx)
+		if err != nil {
+			return err
+		}
+		if n > 0 {
+			s.log.InfoContext(ctx, "idempotency: expired records deleted", "count", n)
+		}
+		return nil
+	})
+}
 
 // idempotency carries the state one guarded request needs to finish.
 type idempotency struct {
@@ -97,6 +127,25 @@ func (s *Server) beginIdempotent(w http.ResponseWriter, r *http.Request, endpoin
 		problemInternal(w, r)
 		return nil, true
 	}
+	if !row.Claimed && row.Expired {
+		// A row past its expiry is no request's any more, whether that one
+		// was answered or never finished.
+		n, err := s.q().TakeOverExpiredIdempotencyKey(r.Context(), storegen.TakeOverExpiredIdempotencyKeyParams{
+			UserID: p.UserID, Endpoint: endpoint, Key: key, RequestHash: hash,
+			ExpiresAt: time.Now().Add(idempotencyTTL),
+		})
+		if err != nil {
+			s.log.ErrorContext(r.Context(), "idempotency claim", "err", err, "endpoint", endpoint)
+			problemInternal(w, r)
+			return nil, true
+		}
+		if n == 0 {
+			// Another request took it over first and is running.
+			problemConflict(w, r, "A request with this Idempotency-Key is still in flight. Retry when it finishes.")
+			return nil, true
+		}
+		row.Claimed = true
+	}
 	if row.Claimed {
 		return &idempotency{active: true, key: key, endpoint: endpoint, userID: p.UserID, srv: s}, false
 	}
@@ -124,7 +173,9 @@ func (s *Server) beginIdempotent(w http.ResponseWriter, r *http.Request, endpoin
 }
 
 // complete records the response so a retry replays it verbatim. body may be
-// nil for status-only responses.
+// nil for status-only responses. The change is made by now, so the claim is
+// never released after this, and the record is written even when the client has
+// gone: its retry is what the record is for.
 func (ik *idempotency) complete(r *http.Request, status int, body any) {
 	if ik == nil || !ik.active || ik.done {
 		return
@@ -138,13 +189,15 @@ func (ik *idempotency) complete(r *http.Request, status int, body any) {
 		}
 	}
 	st := int32(status)
-	if err := ik.srv.q().CompleteIdempotencyKey(r.Context(), storegen.CompleteIdempotencyKeyParams{
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), idempotencyFinishTimeout)
+	defer cancel()
+	if err := ik.srv.q().CompleteIdempotencyKey(ctx, storegen.CompleteIdempotencyKeyParams{
 		UserID: ik.userID, Endpoint: ik.endpoint, Key: ik.key,
 		ResponseStatus: &st, ResponseBody: raw,
 	}); err != nil {
 		// A lost record only costs a client its replay; it never affects the
 		// mutation, which already committed.
-		ik.srv.log.WarnContext(r.Context(), "idempotency record", "err", err, "endpoint", ik.endpoint)
+		ik.srv.log.WarnContext(ctx, "idempotency record", "err", err, "endpoint", ik.endpoint)
 	}
 }
 
@@ -157,7 +210,7 @@ func (ik *idempotency) abandon(r *http.Request) {
 	ik.done = true
 	// The request's own context may already be cancelled by the time a
 	// handler unwinds, so this cleanup detaches from it.
-	ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), 5*time.Second)
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), idempotencyFinishTimeout)
 	defer cancel()
 	if err := ik.srv.q().ReleaseIdempotencyKey(ctx, storegen.ReleaseIdempotencyKeyParams{
 		UserID: ik.userID, Endpoint: ik.endpoint, Key: ik.key,

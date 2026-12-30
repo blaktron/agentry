@@ -9,6 +9,21 @@ VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11);
 -- Store.EnsureAuditPartitions calls it, in a transaction of its own.
 SELECT audit_ensure_partition($1::date);
 
+-- name: AuditPartitionExists :one
+SELECT (to_regclass(sqlc.arg(name)::text) IS NOT NULL)::boolean AS found;
+
+-- name: CountAuditDefaultRows :one
+SELECT count(*) FROM audit_events_default;
+
+-- name: ListAuditDefaultMonths :many
+-- The months whose rows are in the default partition, oldest first.
+SELECT DISTINCT date_trunc('month', occurred_at)::date AS month FROM audit_events_default ORDER BY 1;
+
+-- name: MoveAuditDefaultRows :one
+-- Moves one month's rows from the default partition into the month's own.
+-- Only Store.MoveAuditDefaultRows calls it, in a transaction of its own.
+SELECT audit_move_default_rows($1::date)::bigint AS moved;
+
 -- name: LimitLockWait :exec
 -- For the rest of the transaction, a statement that waits longer than this
 -- for a lock fails instead.

@@ -13,7 +13,7 @@ func TestTheEmbeddedTableLoads(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(table.Cases) == 0 || table.Baseline.MaxAutoPublishSeverity == "" {
+	if len(table.Cases) == 0 || len(table.Ratings) == 0 || table.Baseline.MaxAutoPublishSeverity == "" {
 		t.Fatalf("loaded an empty table: %+v", table)
 	}
 	var withPolicy, onBaseline Case
@@ -52,6 +52,11 @@ func TestATableThatCannotBeReadIsRefused(t *testing.T) {
 		"unnamed derivation":        `{` + base + `,"cases":[{"name":"a","branch":"b","want":{"outcome":"published"}}],"derivations":[{"manifest":{},"want":{"declaredCapabilities":[],"unrestrictedNetwork":false}}]}`,
 		"derivation, no manifest":   `{` + base + `,"cases":[{"name":"a","branch":"b","want":{"outcome":"published"}}],"derivations":[{"name":"d","want":{"declaredCapabilities":[],"unrestrictedNetwork":false}}]}`,
 		"derivation, null manifest": `{` + base + `,"cases":[{"name":"a","branch":"b","want":{"outcome":"published"}}],"derivations":[{"name":"d","manifest":null,"want":{"declaredCapabilities":[],"unrestrictedNetwork":false}}]}`,
+		"repeated rating":           `{` + base + `,"cases":[{"name":"a","branch":"b","want":{"outcome":"published"}}],"ratings":[{"question":"q","score":2},{"question":"q","score":2}]}`,
+		"unnamed rating":            `{` + base + `,"cases":[{"name":"a","branch":"b","want":{"outcome":"published"}}],"ratings":[{"score":2}]}`,
+		"rating off the scale":      `{` + base + `,"cases":[{"name":"a","branch":"b","want":{"outcome":"published"}}],"ratings":[{"question":"q","score":4}]}`,
+		"rating, bad severity":      `{` + base + `,"cases":[{"name":"a","branch":"b","want":{"outcome":"published"}}],"ratings":[{"question":"q","score":2,"finding":{"scanner":"S5/q","severity":"severe","confidence":"medium"}}]}`,
+		"rating, no scanner":        `{` + base + `,"cases":[{"name":"a","branch":"b","want":{"outcome":"published"}}],"ratings":[{"question":"q","score":2,"finding":{"severity":"high","confidence":"medium"}}]}`,
 	} {
 		t.Run(name, func(t *testing.T) {
 			if _, err := parse([]byte(doc)); err == nil || !strings.HasPrefix(err.Error(), "gatecases: ") {

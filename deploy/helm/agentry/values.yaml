@@ -371,9 +371,9 @@ worker:
     targetCPUUtilizationPercentage: 70
   # Workers touch untrusted content. Keep the root FS read-only. The git
   # RWX volume is mounted when mountGitData=true: the worker scans a tag's git
-  # history (S2) and stores the archive of a tag pushed to the git role, which
-  # holds no object-store credential. Without it a tag push is
-  # rejected after two hours, its archive never stored.
+  # history (S2) and submits the release tags pushed to the git role, which
+  # holds no object-store credential. Without it a pushed tag never becomes a
+  # version, and the worker logs git.push_refused for it.
   mountGitData: true
   nodeSelector: {}
   tolerations: []

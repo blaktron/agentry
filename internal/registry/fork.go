@@ -393,7 +393,7 @@ func (s *Service) CopyFork(ctx context.Context, args CopyForkArgs, p *auth.Princ
 		// scan watchdog's. Ready even if the fork watchdog gave up on
 		// the copy meanwhile: the version is there.
 		return q.MarkForkReady(ctx, fork.ID)
-	case isForkSubmitRefusal(err):
+	case IsSubmitRefusal(err):
 		s.failFork(ctx, fork.ID, from, "submission", "The fork's first version was refused: "+refusalWords(err))
 		return nil
 	default:
@@ -516,9 +516,9 @@ func (s *Service) extractVersionArchive(ctx context.Context, v Version, dir stri
 	return archive.Extract(r, dir, size, archive.DefaultLimits())
 }
 
-// isForkSubmitRefusal says whether a submission error is a refusal that
+// IsSubmitRefusal says whether a submission error is a refusal that
 // trying again will not change: the gates, the quotas, admission.
-func isForkSubmitRefusal(err error) bool {
+func IsSubmitRefusal(err error) bool {
 	var v *ErrValidation
 	var r *ErrAdmissionRefused
 	return errors.As(err, &v) || errors.As(err, &r) || errors.Is(err, ErrDenied) || errors.Is(err, ErrRetired) ||

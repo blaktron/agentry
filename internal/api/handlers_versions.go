@@ -541,7 +541,7 @@ func (s *Server) ResolveRef(w http.ResponseWriter, r *http.Request, params Resol
 	}
 	ref, err := registry.ParseRef(params.Ref)
 	if err != nil {
-		problemValidation(w, r, sentence(err.Error()))
+		problemValidation(w, r, refusalSentence(err, "manifest: "))
 		return
 	}
 	a, _, ok := s.resolveAgentForAction(w, r, ref.Namespace, ref.Name, auth.ActAgentRead)
@@ -563,7 +563,12 @@ func (s *Server) ResolveRef(w http.ResponseWriter, r *http.Request, params Resol
 			problemNotFound(w, r)
 			return
 		}
-		problemValidation(w, r, sentence(err.Error()))
+		if errors.Is(err, registry.ErrInvalidRange) {
+			problemValidation(w, r, refusalSentence(err, "registry: "))
+			return
+		}
+		s.log.ErrorContext(r.Context(), "resolve version", "agent", a.ID, "err", err)
+		problemInternal(w, r)
 		return
 	}
 	v := res.Version

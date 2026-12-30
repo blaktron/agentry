@@ -56,10 +56,15 @@ func (s *Server) knowledgeProblem(w http.ResponseWriter, r *http.Request, err er
 			"This registry keeps no knowledge packs: it has no knowledge sealing key and no extension that wraps keys.")
 	case errors.Is(err, knowledge.ErrNotFound):
 		problemNotFound(w, r)
+	case errors.As(err, &alloc) && alloc.Off:
+		// No `max`: it is no limit to be under, and 0 would read as no cap.
+		writeProblemWith(w, r, http.StatusRequestEntityTooLarge, "knowledge-allocation", "Knowledge allocation off",
+			"The allocation this pack draws on is not in force, so it takes no new knowledge and no pack may grow. What is kept here stays readable. Keep this pack on this machine.",
+			map[string]any{"bytes": alloc.Bytes, "enabled": false})
 	case errors.As(err, &alloc):
 		writeProblemWith(w, r, http.StatusRequestEntityTooLarge, "knowledge-allocation", "Knowledge allocation reached",
 			"This pack would take the knowledge kept here past the allocation it draws on. Delete a pack, or keep this one on this machine.",
-			map[string]any{"bytes": alloc.Bytes, "max": alloc.Max})
+			map[string]any{"bytes": alloc.Bytes, "max": alloc.Max, "enabled": true})
 	case errors.Is(err, knowledge.ErrTooLarge):
 		writeProblem(w, r, http.StatusRequestEntityTooLarge, "knowledge-too-large", "Knowledge pack too large",
 			fmt.Sprintf("A knowledge pack is at most %d MB and %d files.", knowledge.MaxBytes>>20, knowledge.MaxFiles))
@@ -392,7 +397,7 @@ func (s *Server) knowledgeUsage(w http.ResponseWriter, r *http.Request, owner kn
 		s.knowledgeProblem(w, r, err, "knowledge usage")
 		return
 	}
-	writeJSON(w, http.StatusOK, KnowledgeUsage{Bytes: u.Bytes, Packs: u.Packs, Used: u.Used, Max: u.Max, Pooled: u.Pooled})
+	writeJSON(w, http.StatusOK, KnowledgeUsage{Bytes: u.Bytes, Packs: u.Packs, Used: u.Used, Max: u.Max, Enabled: !u.Off, Pooled: u.Pooled})
 }
 
 // ListKnowledgePacks implements GET /knowledge/packs.

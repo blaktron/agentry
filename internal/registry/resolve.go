@@ -27,6 +27,9 @@ var ParseRef = manifest.ParseRef
 // ErrNoMatch means no published version satisfies the request.
 var ErrNoMatch = errors.New("registry: no version matches")
 
+// ErrInvalidRange means the requested version range does not parse.
+var ErrInvalidRange = errors.New("registry: invalid version range")
+
 // Resolved is the outcome of a resolution.
 type Resolved struct {
 	Version Version
@@ -71,7 +74,7 @@ func (s *Service) ResolveVersion(ctx context.Context, a Agent, rangeStr, channel
 	if rangeStr != "" {
 		c, err := semver.NewConstraint(rangeStr)
 		if err != nil {
-			return Resolved{}, fmt.Errorf("registry: invalid version range %q: %w", rangeStr, err)
+			return Resolved{}, fmt.Errorf("%w %q: %w", ErrInvalidRange, rangeStr, err)
 		}
 		constraint = c
 	}

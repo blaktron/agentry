@@ -295,3 +295,60 @@ func TestTruncateKeepsAtMostN(t *testing.T) {
 		t.Errorf("a value past n bytes: %q", got)
 	}
 }
+
+// A key that cannot be looked up is refused, and the person is told that the
+// key is not what is wrong; an unknown key is told nothing.
+func TestSSHSaysWhenAKeyCannotBeLookedUp(t *testing.T) {
+	srv := sessionServer(t)
+	var lookupErr error
+	srv.resolveKey = func(context.Context, string) (*auth.Principal, error) {
+		if lookupErr != nil {
+			return nil, lookupErr
+		}
+		return &auth.Principal{}, nil
+	}
+	dial := func() (*ssh.Client, string, error) {
+		var banner strings.Builder
+		c, err := ssh.Dial("tcp", srv.Addr().String(), &ssh.ClientConfig{
+			User:            "git",
+			Auth:            []ssh.AuthMethod{ssh.PublicKeys(freshSigner(t))},
+			HostKeyCallback: ssh.InsecureIgnoreHostKey(), //nolint:gosec // test against an in-process server
+			BannerCallback:  func(m string) error { banner.WriteString(m); return nil },
+			Timeout:         5 * time.Second,
+		})
+		return c, banner.String(), err
+	}
+
+	lookupErr = errors.New("connection reset by the database")
+	if _, banner, err := dial(); err == nil || !strings.Contains(banner, "could not check this credential") || strings.Contains(banner, "database") {
+		t.Errorf("a failed lookup: err %v, banner %q, want a refusal that says to try again and not why", err, banner)
+	}
+	lookupErr = auth.ErrUnauthorized
+	if _, banner, err := dial(); err == nil || banner != "" {
+		t.Errorf("an unknown key: err %v, banner %q, want a plain refusal", err, banner)
+	}
+
+	// The lookup before each command says the same.
+	lookupErr = nil
+	c, _, err := dial()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = c.Close() }()
+	for _, tc := range []struct {
+		err  error
+		want string
+	}{{errors.New("connection reset by the database"), "could not check this credential"}, {auth.ErrUnauthorized, "key no longer accepted"}} {
+		lookupErr = tc.err
+		sess, err := c.NewSession()
+		if err != nil {
+			t.Fatal(err)
+		}
+		var stderr bytes.Buffer
+		sess.Stderr = &stderr
+		if err := sess.Run("git-upload-pack '/ns/name.git'"); err == nil || !strings.Contains(stderr.String(), tc.want) || strings.Contains(stderr.String(), "database") {
+			t.Errorf("a command after %v: %v, stderr %q, want it refused with %q", tc.err, err, stderr.String(), tc.want)
+		}
+		_ = sess.Close()
+	}
+}

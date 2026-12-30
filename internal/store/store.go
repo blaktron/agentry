@@ -7,7 +7,6 @@ import (
 	"context"
 	"database/sql"
 	"embed"
-	"errors"
 	"fmt"
 	"hash/fnv"
 	"io/fs"
@@ -17,7 +16,6 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/jackc/pgx/v5/stdlib"
 	"github.com/pressly/goose/v3"
@@ -82,36 +80,6 @@ func (s *Store) WithPgxTx(ctx context.Context, fn func(tx pgx.Tx, q *storegen.Qu
 		return fmt.Errorf("store: commit: %w", err)
 	}
 	return nil
-}
-
-// auditPartitionLockWait bounds how long creating a partition waits for its
-// locks: every audit write that arrives meanwhile queues behind it.
-const auditPartitionLockWait = 2 * time.Second
-
-// EnsureAuditPartitions creates the audit log's partitions for now's month and
-// the one after it, where they are missing. Each is made in a transaction of
-// its own under one advisory lock, so any number of processes may call it at
-// once, and a month that cannot be made does not hold back the other. The
-// audit writer never does this itself (audit.Writer.Write).
-func (s *Store) EnsureAuditPartitions(ctx context.Context, now time.Time) error {
-	now = now.UTC()
-	first := time.Date(now.Year(), now.Month(), 1, 0, 0, 0, 0, time.UTC)
-	var errs []error
-	for _, month := range []time.Time{first, first.AddDate(0, 1, 0)} {
-		err := s.WithTx(ctx, func(q *storegen.Queries) error {
-			if err := q.LimitLockWait(ctx, auditPartitionLockWait.String()); err != nil {
-				return err
-			}
-			if err := q.LockKey(ctx, "audit_events partitions"); err != nil {
-				return err
-			}
-			return q.EnsureAuditPartition(ctx, pgtype.Date{Time: month, Valid: true})
-		})
-		if err != nil {
-			errs = append(errs, fmt.Errorf("store: audit partition for %s: %w", month.Format("2006-01"), err))
-		}
-	}
-	return errors.Join(errs...)
 }
 
 // Ping verifies database connectivity (readyz).

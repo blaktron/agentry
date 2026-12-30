@@ -11,6 +11,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"slices"
 	"strings"
 	"testing"
 
@@ -22,17 +23,18 @@ import (
 	"github.com/blaktron/agentry/internal/auth"
 	"github.com/blaktron/agentry/internal/config"
 	"github.com/blaktron/agentry/internal/gitsrv"
+	"github.com/blaktron/agentry/internal/ratelimit"
 	"github.com/blaktron/agentry/pkg/reportdesign"
 )
 
-// rateClasses is the set of rate-limit bucket names the code emits, catalogued in
-// docs/logging.md's http.rate_limited row, plus the two sentinels a
-// declaration uses when no single bucket applies. A declaration naming
-// anything else is a typo that reads as a claim about enforcement.
-var rateClasses = map[string]bool{
-	"login": true, "anon": true, "authed": true, "abuse_reports": true,
-	"push": true, "ssh-key-offer": true, "git-concurrent": true,
-	api.RateNone: true, api.RatePerPrincipal: true,
+// isRateClass reports whether a mount may declare the name: a bucket's class
+// or a ceiling, or one of the two sentinels a declaration uses when no single
+// limit applies. Anything else is a typo that reads as a claim about
+// enforcement.
+func isRateClass(name string) bool {
+	return slices.Contains(ratelimit.Classes, ratelimit.Class(name)) ||
+		slices.Contains(ratelimit.Ceilings, ratelimit.Ceiling(name)) ||
+		name == api.RateNone || name == api.RatePerPrincipal
 }
 
 // TestRouteDeclarationsComplete is the completeness gate: every
@@ -111,8 +113,8 @@ func TestRouteDeclarationsComplete(t *testing.T) {
 		if decl.Gate == "" {
 			t.Errorf("%s: declares no gate", pattern)
 		}
-		if !rateClasses[decl.Class] {
-			t.Errorf("%s: declares rate class %q, which no bucket uses (docs/logging.md catalogues the set)", pattern, decl.Class)
+		if !isRateClass(decl.Class) {
+			t.Errorf("%s: declares rate class %q, which is no limit of internal/ratelimit's", pattern, decl.Class)
 		}
 		// Naming no gate and naming no fixed bucket are the two claims that
 		// go stale silently, so each carries its reason.

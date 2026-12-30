@@ -79,13 +79,18 @@ var (
 )
 
 // AllocationError is an upload past the owner's allocation: what they
-// would keep and the cap.
+// would keep and the cap. Off is an allocation that is not in force, which
+// takes no more knowledge whatever its cap; Max is then no limit to name.
 type AllocationError struct {
 	Bytes int64
 	Max   int64
+	Off   bool
 }
 
 func (e *AllocationError) Error() string {
+	if e.Off {
+		return fmt.Sprintf("knowledge: the allocation is off, and %d bytes of knowledge would grow what it keeps", e.Bytes)
+	}
 	return fmt.Sprintf("knowledge: %d bytes of knowledge would pass the allocation of %d", e.Bytes, e.Max)
 }
 
@@ -303,7 +308,10 @@ type Usage struct {
 	// total when Pooled.
 	Used int64
 	// Max is the allocation; 0 is no cap.
-	Max    int64
+	Max int64
+	// Off is an allocation that is not in force: it takes no more
+	// knowledge, whatever Max is.
+	Off    bool
 	Pooled bool
 }
 
@@ -321,7 +329,7 @@ func (s *Service) Usage(ctx context.Context, owner Owner) (Usage, error) {
 	if err != nil {
 		return Usage{}, fmt.Errorf("knowledge: count the allocation: %w", err)
 	}
-	u := Usage{Packs: len(rows), Used: used, Max: pool.Cap.Max, Pooled: pool.pooled(owner)}
+	u := Usage{Packs: len(rows), Used: used, Max: pool.Cap.Max, Off: !pool.Cap.Enabled, Pooled: pool.pooled(owner)}
 	for _, p := range rows {
 		u.Bytes += p.Bytes
 	}

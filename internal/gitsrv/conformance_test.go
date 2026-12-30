@@ -1236,3 +1236,33 @@ func TestACreditsTokenReachesNoRepository(t *testing.T) {
 		}
 	}
 }
+
+// A token that cannot be looked up is a 503: git erases a stored credential
+// that is answered 401.
+func TestATokenThatCannotBeLookedUpIsNotA401(t *testing.T) {
+	e := newGitEnv(t)
+	get := func(token string) *http.Response {
+		t.Helper()
+		req, err := http.NewRequest(http.MethodGet, e.srv.URL+"/"+e.owner.handle+"/nothing.git/info/refs?service=git-upload-pack", nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		req.SetBasicAuth("git", token)
+		res, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_ = res.Body.Close()
+		return res
+	}
+	if res := get(e.owner.patRW); res.StatusCode != http.StatusNotFound {
+		t.Fatalf("a valid token on an unknown path: %d, want 404", res.StatusCode)
+	}
+	if res := get(auth.PATPrefix + "nobody"); res.StatusCode != http.StatusUnauthorized {
+		t.Errorf("an unknown token: %d, want 401", res.StatusCode)
+	}
+	e.st.Close()
+	if res := get(e.owner.patRW); res.StatusCode != http.StatusServiceUnavailable || res.Header.Get("WWW-Authenticate") != "" || res.Header.Get("Retry-After") == "" {
+		t.Errorf("with the database down: %d %v, want a 503 to try again and no credential prompt", res.StatusCode, res.Header)
+	}
+}

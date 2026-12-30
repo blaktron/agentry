@@ -9,6 +9,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/blaktron/agentry/internal/logevent"
+	"github.com/blaktron/agentry/internal/ratelimit"
 )
 
 // Git operations take a concurrency semaphore per repo and a global one.
@@ -142,7 +143,7 @@ func (h *Handler) acquireGit(ctx context.Context, repoID uuid.UUID, client strin
 		rel, ok := h.perClient.tryAcquire(client)
 		if !ok {
 			if h.log != nil {
-				h.log.InfoContext(ctx, "rate limited", logevent.HTTPRateLimited.Attr(), "class", rateClassGitConcurrent, "source", client)
+				h.log.InfoContext(ctx, "rate limited", logevent.HTTPRateLimited.Attr(), ratelimit.GitConcurrent.Attr(), "source", client)
 			}
 			return nil, errClientBusy
 		}
@@ -166,11 +167,6 @@ func (h *Handler) acquireGit(ctx context.Context, repoID uuid.UUID, client strin
 		return nil, ctx.Err()
 	}
 }
-
-// rateClassGitConcurrent names the per-address budget in the
-// http.rate_limited line (docs/logging.md) and in the git routes' rate-class
-// declarations.
-const rateClassGitConcurrent = "git-concurrent"
 
 // clientHost is the address part of a net.Addr's string ("host:port" or a
 // bare host), the key the per-address budget and ssh-key-offer use.

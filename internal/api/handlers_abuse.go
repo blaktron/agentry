@@ -8,6 +8,7 @@ import (
 
 	"github.com/blaktron/agentry/internal/audit"
 	"github.com/blaktron/agentry/internal/auth"
+	"github.com/blaktron/agentry/internal/ratelimit"
 	storegen "github.com/blaktron/agentry/internal/store/gen"
 )
 
@@ -51,7 +52,7 @@ func (s *Server) ReportAbuse(w http.ResponseWriter, r *http.Request, ns Namespac
 		return
 	}
 	if recent >= maxReportsPerHour {
-		s.rateLimited(r, "abuse_reports")
+		s.rateLimited(r, ratelimit.AbuseReports.Attr())
 		problemTooMany(w, r, "This account filed too many reports in the last hour.")
 		return
 	}

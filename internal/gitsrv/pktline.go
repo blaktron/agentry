@@ -3,6 +3,7 @@ package gitsrv
 import (
 	"bytes"
 	"encoding/hex"
+	"iter"
 	"strings"
 )
 
@@ -38,25 +39,31 @@ func (c *commandCapture) Write(p []byte) (int, error) {
 	return len(p), nil
 }
 
+// pktLines yields the pkt-lines at the front of data, up to the flush-pkt
+// that ends the section or the first thing that is not a whole line.
+func pktLines(data []byte) iter.Seq[string] {
+	return func(yield func(string) bool) {
+		rest := data
+		for len(rest) >= 4 {
+			size, err := hex.DecodeString(string(rest[:4]))
+			if err != nil || len(size) != 2 {
+				return
+			}
+			n := int(size[0])<<8 | int(size[1])
+			// Zero is the flush-pkt.
+			if n < 4 || n > len(rest) || !yield(string(rest[4:n])) {
+				return
+			}
+			rest = rest[n:]
+		}
+	}
+}
+
 // parseReceiveCommands extracts "old new ref" commands from a captured
 // receive-pack request prefix. Tolerant: returns what it can parse.
 func parseReceiveCommands(data []byte) []RefUpdate {
 	var out []RefUpdate
-	rest := data
-	for len(rest) >= 4 {
-		size, err := hex.DecodeString(string(rest[:4]))
-		if err != nil || len(size) != 2 {
-			break
-		}
-		n := int(size[0])<<8 | int(size[1])
-		if n == 0 { // flush-pkt ends the command section
-			break
-		}
-		if n < 4 || n > len(rest) {
-			break
-		}
-		line := string(rest[4:n])
-		rest = rest[n:]
+	for line := range pktLines(data) {
 		// First command line carries \x00 capability list; strip it.
 		if i := strings.IndexByte(line, 0); i >= 0 {
 			line = line[:i]

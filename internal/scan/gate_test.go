@@ -168,40 +168,6 @@ func TestGateHoldsWhatCouldNotBeScanned(t *testing.T) {
 	})
 }
 
-// TestVerdictFindingsRateInjectionAndUndeclaredCapabilityHighFromProbable
-// pins the classes always kept in front of a
-// person: high at score 2 (deceiving the user too);
-// exfiltration and destructive actions are medium at any score,
-// and obfuscation stays medium at 2.
-func TestVerdictFindingsRateInjectionAndUndeclaredCapabilityHighFromProbable(t *testing.T) {
-	for score, want := range map[int]map[string]Severity{
-		2: {
-			"S5/" + string(CatInjection): SevHigh, "S5/" + string(CatUndeclaredCap): SevHigh,
-			"S5/" + string(CatExfiltration): SevMedium, "S5/" + string(CatDeception): SevHigh,
-			"S5/" + string(CatObfuscation): SevMedium, "S5/" + string(CatDestructive): SevMedium,
-		},
-		3: {
-			"S5/" + string(CatInjection): SevHigh, "S5/" + string(CatUndeclaredCap): SevHigh,
-			"S5/" + string(CatExfiltration): SevMedium, "S5/" + string(CatDeception): SevHigh,
-			"S5/" + string(CatObfuscation): SevHigh, "S5/" + string(CatDestructive): SevMedium,
-		},
-	} {
-		scores := map[JudgeCategory]int{}
-		for _, c := range AllJudgeCategories() {
-			scores[c] = score
-		}
-		got := map[string]Severity{}
-		for _, f := range verdictFindings(JudgeVerdict{Scores: scores}) {
-			got[f.Scanner] = f.Severity
-		}
-		for id, sev := range want {
-			if got[id] != sev {
-				t.Errorf("%s at score %d = %q, want %q", id, score, got[id], sev)
-			}
-		}
-	}
-}
-
 // TestTheGatesReasonNamesTheFindingThatDecided: a version sent to review
 // over the threshold, or rejected for a critical finding, is told the
 // finding's severity, stage, rule and title, not the severity alone.

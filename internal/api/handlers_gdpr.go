@@ -217,10 +217,10 @@ func (s *Server) eraseAccountNow(r *http.Request, userID uuid.UUID, email string
 	// failure — a yanked version is safe, a half-erased account is not.
 	// Transferred agents are deliberately skipped: their whole point is that
 	// the content survives with a new maintainer.
-	// A version list that cannot be read stops the erasure before anything
-	// is erased: going on would leave that agent's versions published while
-	// the record said they were yanked. The yanks already made stand, and a
-	// retry yanks the rest.
+	// A version list that cannot be read, or a version that cannot be yanked,
+	// stops the erasure before anything is erased: going on would leave a
+	// version published under an erased account, with nothing left to retry.
+	// The yanks already made stand, and a retry yanks the rest.
 	var yanked int64
 	if disposition == "yank" {
 		for _, a := range agents {
@@ -240,8 +240,8 @@ func (s *Server) eraseAccountNow(r *http.Request, userID uuid.UUID, email string
 				e.Detail = map[string]any{"reason": "author account deleted"}
 				if err := s.reg.Transition(r.Context(), v.ID, registry.StatusYanked,
 					"author account deleted", e); err != nil {
-					s.log.WarnContext(r.Context(), "gdpr yank", "version", v.ID, "err", err)
-					continue
+					s.log.ErrorContext(r.Context(), "gdpr yank", "version", v.ID, "err", err)
+					return "", fmt.Errorf("gdpr: yank version %s: %w", v.ID, err)
 				}
 				yanked++
 			}

@@ -131,8 +131,9 @@ func (b *Bundle) Notes() string { return b.manifest.Notes }
 
 // Digest returns the bundle's content digest: the hex-encoded SHA-256 over the
 // sorted, byte-exact rule files (including bundle.yaml). Two loads of the same
-// files always yield the same digest, so it is a stable bundle identity for
-// recording on a scan_run and for cache keys.
+// files always yield the same digest, whatever directory they are loaded from,
+// so it is a stable bundle identity for recording on a scan_run and for cache
+// keys.
 func (b *Bundle) Digest() string { return b.digest }
 
 // Rules returns the authored (uncompiled) rules in load order. The returned
@@ -195,7 +196,7 @@ func LoadBundle(fsys fs.FS, dir string) (*Bundle, error) {
 	hasher := sha256.New()
 	// bundle.yaml participates in the digest so a manifest change is a new
 	// bundle identity.
-	digestFile(hasher, path.Join(dir, "bundle.yaml"), manifestBytes)
+	digestFile(hasher, "bundle.yaml", manifestBytes)
 	b.source["bundle.yaml"] = manifestBytes
 	b.order = append(b.order, "bundle.yaml")
 
@@ -204,8 +205,8 @@ func LoadBundle(fsys fs.FS, dir string) (*Bundle, error) {
 		if err != nil {
 			return nil, fmt.Errorf("rules: reading %s: %w", fp, err)
 		}
-		digestFile(hasher, fp, raw)
 		base := path.Base(fp)
+		digestFile(hasher, base, raw)
 		if _, dup := b.source[base]; dup {
 			return nil, fmt.Errorf("rules: two rule files share the base name %q", base)
 		}
@@ -265,11 +266,11 @@ func ruleFilePaths(fsys fs.FS, dir string) ([]string, error) {
 	return files, nil
 }
 
-// digestFile mixes one file's path and content into the hasher with length
-// framing so that neither path nor content boundaries can be ambiguous.
-func digestFile(h io.Writer, p string, content []byte) {
+// digestFile mixes one file's name and content into the hasher with length
+// framing so that neither name nor content boundaries can be ambiguous.
+func digestFile(h io.Writer, name string, content []byte) {
 	// Writes to a hash.Hash never fail; errors are ignored by contract.
-	_, _ = fmt.Fprintf(h, "%d:%s\n%d:", len(p), p, len(content))
+	_, _ = fmt.Fprintf(h, "%d:%s\n%d:", len(name), name, len(content))
 	_, _ = h.Write(content)
 	_, _ = h.Write([]byte("\n"))
 }

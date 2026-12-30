@@ -14,6 +14,17 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const auditPartitionExists = `-- name: AuditPartitionExists :one
+SELECT (to_regclass($1::text) IS NOT NULL)::boolean AS found
+`
+
+func (q *Queries) AuditPartitionExists(ctx context.Context, name string) (bool, error) {
+	row := q.db.QueryRow(ctx, auditPartitionExists, name)
+	var found bool
+	err := row.Scan(&found)
+	return found, err
+}
+
 const countAuditActionsByActorSince = `-- name: CountAuditActionsByActorSince :one
 SELECT count(*)::bigint FROM audit_events
 WHERE actor_id = $1 AND action = $2 AND occurred_at >= $3
@@ -33,6 +44,17 @@ func (q *Queries) CountAuditActionsByActorSince(ctx context.Context, arg CountAu
 	var column_1 int64
 	err := row.Scan(&column_1)
 	return column_1, err
+}
+
+const countAuditDefaultRows = `-- name: CountAuditDefaultRows :one
+SELECT count(*) FROM audit_events_default
+`
+
+func (q *Queries) CountAuditDefaultRows(ctx context.Context) (int64, error) {
+	row := q.db.QueryRow(ctx, countAuditDefaultRows)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
 }
 
 const countAuditEvents = `-- name: CountAuditEvents :one
@@ -181,6 +203,31 @@ func (q *Queries) ListAgentActivity(ctx context.Context, arg ListAgentActivityPa
 			return nil, err
 		}
 		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listAuditDefaultMonths = `-- name: ListAuditDefaultMonths :many
+SELECT DISTINCT date_trunc('month', occurred_at)::date AS month FROM audit_events_default ORDER BY 1
+`
+
+// The months whose rows are in the default partition, oldest first.
+func (q *Queries) ListAuditDefaultMonths(ctx context.Context) ([]pgtype.Date, error) {
+	rows, err := q.db.Query(ctx, listAuditDefaultMonths)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []pgtype.Date
+	for rows.Next() {
+		var month pgtype.Date
+		if err := rows.Scan(&month); err != nil {
+			return nil, err
+		}
+		items = append(items, month)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
@@ -412,6 +459,19 @@ func (q *Queries) ListUserActivity(ctx context.Context, arg ListUserActivityPara
 		return nil, err
 	}
 	return items, nil
+}
+
+const moveAuditDefaultRows = `-- name: MoveAuditDefaultRows :one
+SELECT audit_move_default_rows($1::date)::bigint AS moved
+`
+
+// Moves one month's rows from the default partition into the month's own.
+// Only Store.MoveAuditDefaultRows calls it, in a transaction of its own.
+func (q *Queries) MoveAuditDefaultRows(ctx context.Context, dollar_1 pgtype.Date) (int64, error) {
+	row := q.db.QueryRow(ctx, moveAuditDefaultRows, dollar_1)
+	var moved int64
+	err := row.Scan(&moved)
+	return moved, err
 }
 
 const pruneAuditPartitions = `-- name: PruneAuditPartitions :one

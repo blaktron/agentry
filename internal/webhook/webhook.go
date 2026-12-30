@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 
 	"github.com/blaktron/agentry/internal/auth"
 	"github.com/blaktron/agentry/internal/logevent"
@@ -240,8 +241,11 @@ func (d *Dispatcher) deliver(ctx context.Context, job queue.Job) error {
 	}
 	q := d.deps.Store.Queries()
 	row, err := q.GetWebhookDeliveryWithEndpoint(ctx, args.DeliveryID)
-	if err != nil {
+	if errors.Is(err, pgx.ErrNoRows) {
 		return nil // delivery/endpoint gone: stop
+	}
+	if err != nil {
+		return fmt.Errorf("webhook: load delivery %s: %w", args.DeliveryID, err)
 	}
 	attempt := int32(job.Attempt)
 
@@ -286,7 +290,7 @@ func (d *Dispatcher) deliver(ctx context.Context, job queue.Job) error {
 	// attempts allowed, so the retry budget is shared between throttling
 	// and real failures; at 5/s against a 5-attempt budget an org would have
 	// to be sustaining a large burst for that to exhaust anything.
-	if res := d.rate.Allow("webhook", row.OrgID.String(),
+	if res := d.rate.Allow(ratelimit.WebhookDelivery, row.OrgID.String(),
 		ratelimit.PerSecond(d.deps.DeliveriesPerSecond), deliveryRateBurst); !res.OK {
 		d.mx.RecordWebhookDelivery(ctx, "throttled")
 		d.deps.Log.Debug("webhook: org delivery rate exceeded; deferring",

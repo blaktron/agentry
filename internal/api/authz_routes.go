@@ -4,6 +4,7 @@ import (
 	"strings"
 
 	"github.com/blaktron/agentry/internal/auth"
+	"github.com/blaktron/agentry/internal/ratelimit"
 )
 
 // RouteDecl declares the authorization contract of one API operation:
@@ -343,13 +344,15 @@ const (
 
 // RateNone says a mount draws from no rate-limit bucket. It is a claim rather than
 // an omission: Why has to say what stands in for one, and the completeness
-// gate fails without it.
+// gate fails without it. It and RatePerPrincipal are words of a declaration,
+// not classes: no bucket is ever keyed by either and no refusal logs one, so
+// they stay here rather than among ratelimit's.
 const RateNone = "none"
 
 // RateAnon is the anonymous bucket, per client address: the class the
 // principal middleware gives a caller with no credential, and the one an
 // extension's callback mount may declare.
-const RateAnon = "anon"
+const RateAnon = string(ratelimit.Anon)
 
 // RatePerPrincipal says the bucket is the principal middleware's choice per
 // request rather than a class the mount fixes: `anon` for a caller with no
@@ -364,11 +367,12 @@ const RatePerPrincipal = "per-principal"
 // reason, and both are choices that go stale silently.
 type MountDecl struct {
 	Gate MountGate
-	// Class is the rate-limit bucket the mount's own code applies, or one of the
-	// two sentinels. The gate checks the name against the catalogued set, so
-	// a typo fails; it cannot check the wiring. That the handler really
-	// draws from the bucket named here is the handler's own tests' job, and
-	// a declaration that lies about it passes.
+	// Class is the limit the mount's own code applies: the name of a
+	// ratelimit.Class or ratelimit.Ceiling, or one of the two sentinels. The
+	// gate checks the name against those lists, so a typo fails; it cannot
+	// check the wiring. That the handler really draws from the limit named
+	// here is the handler's own tests' job, and a declaration that lies about
+	// it passes.
 	Class string
 	Why   string
 }
@@ -413,14 +417,14 @@ var mountAuthz = map[string]MountDecl{
 	// Git smart HTTP, registered by internal/gitsrv's own Mount. The gate is
 	// git's: a PAT over Basic auth, then the effective agent role. Pushes
 	// draw from the `push` bucket inside admitPush, which is the code that
-	// says so. The read side draws from `git-concurrent`, acquireGit's
-	// budget of concurrent operations per trusted client address (20),
+	// says so. The read side is held by `git-concurrent`, acquireGit's
+	// ceiling on concurrent operations per trusted client address (20),
 	// beside its caps of 4 per repository and 32
 	// instance-wide. A push draws from it too, before `push` — one class
 	// per declaration, so the push route names the bucket that is its own.
-	"GET /{ns}/{repo}/info/refs":         {Gate: GateGit, Class: "git-concurrent"},
-	"POST /{ns}/{repo}/git-upload-pack":  {Gate: GateGit, Class: "git-concurrent"},
-	"POST /{ns}/{repo}/git-receive-pack": {Gate: GateGit, Class: "push"},
+	"GET /{ns}/{repo}/info/refs":         {Gate: GateGit, Class: string(ratelimit.GitConcurrent)},
+	"POST /{ns}/{repo}/git-upload-pack":  {Gate: GateGit, Class: string(ratelimit.GitConcurrent)},
+	"POST /{ns}/{repo}/git-receive-pack": {Gate: GateGit, Class: string(ratelimit.Push)},
 
 	// The image proxy: the signature is the route's only gate.
 	"GET /api/v1/img/{sig}/{ref}": {

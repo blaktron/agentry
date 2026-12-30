@@ -1154,6 +1154,19 @@
           ]
         },
         {
+          "path": "internal/api/credential_lookup_test.go",
+          "tests": [
+            "TestCredentialsThatCannotBeLookedUpAre503"
+          ],
+          "fuzz": [],
+          "benchmarks": [],
+          "fixtureEntryPoint": false,
+          "dependencyHints": [
+            "database fixture",
+            "HTTP transport"
+          ]
+        },
+        {
           "path": "internal/api/db_hardening_test.go",
           "tests": [
             "TestVersionImmutabilityBlocksStatusRollback",
@@ -1297,6 +1310,7 @@
             "TestErasureRequiresAnExplicitDisposition",
             "TestErasureWithNothingPublishedNeedsNoChoice",
             "TestErasureYankPath",
+            "TestErasureStopsWhenAYankFails",
             "TestErasureTransferPath",
             "TestErasureTransferTargetIsValidated"
           ],
@@ -1317,6 +1331,20 @@
           "benchmarks": [],
           "fixtureEntryPoint": false,
           "dependencyHints": []
+        },
+        {
+          "path": "internal/api/idempotency_recovery_test.go",
+          "tests": [
+            "TestIdempotencyKeysAreNeverLockedForGood"
+          ],
+          "fuzz": [],
+          "benchmarks": [],
+          "fixtureEntryPoint": false,
+          "dependencyHints": [
+            "database fixture",
+            "HTTP transport",
+            "real-time wait"
+          ]
         },
         {
           "path": "internal/api/image_proxy_key_test.go",
@@ -1505,7 +1533,8 @@
           "path": "internal/api/problem_detail_internal_test.go",
           "tests": [
             "TestSentence",
-            "TestSentenceStripsWhateverErrDeniedSays"
+            "TestSentenceStripsWhateverErrDeniedSays",
+            "TestRefusalSentenceDropsThePackageLabel"
           ],
           "fuzz": [],
           "benchmarks": [],
@@ -1536,6 +1565,20 @@
           "fixtureEntryPoint": false,
           "dependencyHints": [
             "database fixture"
+          ]
+        },
+        {
+          "path": "internal/api/quota_refusals_test.go",
+          "tests": [
+            "TestQuotaRefusalsSayWhatToDo",
+            "TestResolveRefusalsAreSentences"
+          ],
+          "fuzz": [],
+          "benchmarks": [],
+          "fixtureEntryPoint": false,
+          "dependencyHints": [
+            "database fixture",
+            "HTTP transport"
           ]
         },
         {
@@ -2465,7 +2508,8 @@
             "TestPreReceiveHookWarnTier",
             "TestOrgStateGatesGit",
             "TestArchiveTagRefusesAnOptionShapedName",
-            "TestACreditsTokenReachesNoRepository"
+            "TestACreditsTokenReachesNoRepository",
+            "TestATokenThatCannotBeLookedUpIsNotA401"
           ],
           "fuzz": [],
           "benchmarks": [],
@@ -2672,6 +2716,43 @@
           "dependencyHints": []
         },
         {
+          "path": "internal/gitsrv/push_tags_test.go",
+          "tests": [
+            "TestEveryReleaseTagOfAPushIsSubmitted",
+            "TestAPushedTagIsSubmittedAsThingsStandThen"
+          ],
+          "fuzz": [],
+          "benchmarks": [],
+          "fixtureEntryPoint": false,
+          "dependencyHints": [
+            "source/file contract"
+          ]
+        },
+        {
+          "path": "internal/gitsrv/refused_tag_test.go",
+          "tests": [
+            "TestARefusedTagSubmissionIsToldToThePusher"
+          ],
+          "fuzz": [],
+          "benchmarks": [],
+          "fixtureEntryPoint": false,
+          "dependencyHints": [
+            "source/file contract"
+          ]
+        },
+        {
+          "path": "internal/gitsrv/remarks_test.go",
+          "tests": [
+            "TestSubmissionRemarksSayWhy",
+            "TestARemarkIsOneCleanLine",
+            "TestRemarksGoBeforeTheAnswersFlush"
+          ],
+          "fuzz": [],
+          "benchmarks": [],
+          "fixtureEntryPoint": false,
+          "dependencyHints": []
+        },
+        {
           "path": "internal/gitsrv/reviewed_view_test.go",
           "tests": [
             "TestOnlyReviewedVersionsAreCloneable",
@@ -2734,7 +2815,8 @@
             "TestSSHServesNothingButGitSessions",
             "TestSSHStopsAfterTheAuthTries",
             "TestHostKeyIsCreatedOnceAndKept",
-            "TestTruncateKeepsAtMostN"
+            "TestTruncateKeepsAtMostN",
+            "TestSSHSaysWhenAKeyCannotBeLookedUp"
           ],
           "fuzz": [],
           "benchmarks": [],
@@ -3259,6 +3341,16 @@
             "real-time wait",
             "explicit skip"
           ]
+        },
+        {
+          "path": "internal/queue/unhandled_test.go",
+          "tests": [
+            "TestRetryUnhandledGivesBackWhatAnOlderWorkerCancelled"
+          ],
+          "fuzz": [],
+          "benchmarks": [],
+          "fixtureEntryPoint": false,
+          "dependencyHints": []
         }
       ]
     },
@@ -3267,6 +3359,20 @@
       "behavior": "Rate accounting, refill, expiry and eviction",
       "disposition": "retain",
       "files": [
+        {
+          "path": "internal/ratelimit/classes_test.go",
+          "tests": [
+            "TestAllowKnowsOnlyTheClasses",
+            "TestTheLogContractNamesEveryClassThatRefuses",
+            "TestAClassAndACeilingLogUnderOneAttribute"
+          ],
+          "fuzz": [],
+          "benchmarks": [],
+          "fixtureEntryPoint": false,
+          "dependencyHints": [
+            "source/file contract"
+          ]
+        },
         {
           "path": "internal/ratelimit/ratelimit_test.go",
           "tests": [
@@ -3534,7 +3640,6 @@
             "TestAnOrgAtLowStillHoldsMedium",
             "TestPolicyTightenOnly",
             "TestGateHoldsWhatCouldNotBeScanned",
-            "TestVerdictFindingsRateInjectionAndUndeclaredCapabilityHighFromProbable",
             "TestTheGatesReasonNamesTheFindingThatDecided"
           ],
           "fuzz": [],
@@ -3549,6 +3654,7 @@
             "TestGateCasesBaselineIsTheRegistrysBaseline",
             "TestGateCasesCoverEveryBranch",
             "TestGateCasesCoverTheGrid",
+            "TestVerdictFindingsMatchThePublishedRatings",
             "TestTheGatesManifestInputsAreThePublishedDerivations"
           ],
           "fuzz": [],
@@ -3656,6 +3762,19 @@
           "path": "internal/scan/handover_test.go",
           "tests": [
             "TestRotateSigningKeyHandsOverOrRefuses"
+          ],
+          "fuzz": [],
+          "benchmarks": [],
+          "fixtureEntryPoint": false,
+          "dependencyHints": [
+            "database fixture"
+          ]
+        },
+        {
+          "path": "internal/scan/held_review_test.go",
+          "tests": [
+            "TestAHeldVersionAlwaysHasItsReviewItem",
+            "TestTheWatchdogFilesAMissingReviewItem"
           ],
           "fuzz": [],
           "benchmarks": [],
@@ -3944,6 +4063,19 @@
           "fixtureEntryPoint": false,
           "dependencyHints": [
             "source/file contract"
+          ]
+        },
+        {
+          "path": "internal/scan/stuck_upload_test.go",
+          "tests": [
+            "TestAnUploadIsRecordedOnlyWithItsScan",
+            "TestTheWatchdogScansAnUploadLeftInSubmitted"
+          ],
+          "fuzz": [],
+          "benchmarks": [],
+          "fixtureEntryPoint": false,
+          "dependencyHints": [
+            "database fixture"
           ]
         },
         {
@@ -4629,7 +4761,8 @@
           "path": "internal/store/audit_partitions_test.go",
           "tests": [
             "TestAuditWritesOutliveARolledBackFirstWriteOfTheMonth",
-            "TestEnsureAuditPartitionsMakesThisMonthAndTheNext"
+            "TestEnsureAuditPartitionsMakesThisMonthAndTheNext",
+            "TestMoveAuditDefaultRowsGivesEachMonthItsPartition"
           ],
           "fuzz": [],
           "benchmarks": [],
@@ -4839,6 +4972,19 @@
           "fixtureEntryPoint": false,
           "dependencyHints": [
             "HTTP transport"
+          ]
+        },
+        {
+          "path": "internal/webhook/lookup_test.go",
+          "tests": [
+            "TestDeliver_RetriesADeliveryItCannotRead"
+          ],
+          "fuzz": [],
+          "benchmarks": [],
+          "fixtureEntryPoint": false,
+          "dependencyHints": [
+            "database fixture",
+            "explicit skip"
           ]
         },
         {

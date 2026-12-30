@@ -364,12 +364,12 @@ func TestForkRefusalsAreRecognisedAndPutInWords(t *testing.T) {
 		fmt.Errorf("submit: %w", auth.ErrUnauthorized),
 	}
 	for _, err := range refusals {
-		if !isForkSubmitRefusal(err) {
+		if !IsSubmitRefusal(err) {
 			t.Errorf("%v is a refusal and was not recognised", err)
 		}
 	}
 	for _, err := range []error{nil, ErrAdmissionUnavailable, errors.New("disk full"), context.DeadlineExceeded, ErrNotRetired} {
-		if isForkSubmitRefusal(err) {
+		if IsSubmitRefusal(err) {
 			t.Errorf("%v is not a refusal and was recognised as one", err)
 		}
 	}
