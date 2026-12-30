@@ -26,16 +26,19 @@ info:
 
     A token does only what its scopes allow, and no scope implies another. A
     session acts with the account's full authority. Each operation says who
-    may call it in `x-access`:
+    may call it in `x-access`. There, `scopes` lists the scopes that admit a
+    token, and one of them is enough. `caller` is one of:
 
-    | `caller` | Who may call it |
-    |---|---|
-    | `public` | anyone. A scope beside it lets a token of someone who may read a private QuickAgent or organization read that too |
-    | `person` | a signed-in person, or a token of theirs with one of `scopes`; with no scope listed, any token of theirs |
-    | `session` | a signed-in person in a browser session, never a token |
-    | `reviewer` | platform staff, or an organization's security reviewer for its own queue; a token needs one of `scopes` |
-    | `staff` | platform staff only |
-    | `job` | platform staff in a session, or a hosted job's own credential |
+    - `public`: anyone. A scope beside it lets a token of someone who may
+      read a private QuickAgent or organization read that too.
+    - `person`: a signed-in person, or a token of theirs with one of
+      `scopes`; with no scope listed, any token of theirs.
+    - `session`: a signed-in person in a browser session, never a token.
+    - `reviewer`: platform staff, or an organization's security reviewer
+      for its own queue; a token needs one of `scopes`.
+    - `staff`: platform staff only.
+    - `job`: platform staff in a session, or a hosted job's own
+      credential.
 
     A role can be needed as well: an organization's settings take one of its
     administrators, whatever the token's scopes.
