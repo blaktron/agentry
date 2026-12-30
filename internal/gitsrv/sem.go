@@ -18,7 +18,8 @@ import (
 // hammering one agent, or a clone storm on a popular one — from occupying
 // every global slot and starving the rest of the instance. The per-address
 // budget (limits.gitConcurrentPerIP, default 20) keeps one client spread
-// across many repositories from doing the same.
+// across many repositories from doing the same, and an address's share of
+// one repository's slots, half of them, keeps it from holding them all.
 const (
 	globalGitConcurrency  = 32
 	perRepoGitConcurrency = 4
@@ -52,6 +53,18 @@ type clientSemaphores = keyedSemaphores[string]
 
 func newClientSemaphores(capacity int) *clientSemaphores {
 	return &clientSemaphores{capacity: capacity, live: make(map[string]*keyedSlots)}
+}
+
+// shareSemaphores is one address's share of one repository's slots.
+type shareSemaphores = keyedSemaphores[repoShare]
+
+type repoShare struct {
+	repo   uuid.UUID
+	client string
+}
+
+func newShareSemaphores(perRepo int) *shareSemaphores {
+	return &shareSemaphores{capacity: max(1, perRepo/2), live: make(map[repoShare]*keyedSlots)}
 }
 
 func (s *keyedSemaphores[K]) enter(key K) *keyedSlots {
@@ -127,31 +140,62 @@ var errClientBusy = errors.New("too many concurrent git operations from this add
 // acquireGit admits one git operation for client (the trusted client
 // address; "" for work the server starts itself) on repoID.
 //
-// The client's budget is checked first and never waited on: an address at
-// its budget is refused at once, so it holds no repository's slot and no
-// global slot while it would have waited, and nothing it does can make an
-// unrelated caller wait longer. Then a per-repo slot and then a global one —
-// always in that order, so a saturated repo queues on its own semaphore
-// instead of sitting on global slots while it waits.
+// The client's budget is checked first and never waited on (admitClient);
+// then come the slots of the repository and the instance (acquireSlots).
+func (h *Handler) acquireGit(ctx context.Context, repoID uuid.UUID, client string) (func(), error) {
+	releaseClient, err := h.admitClient(ctx, client)
+	if err != nil {
+		return nil, err
+	}
+	releaseSlots, err := h.acquireSlots(ctx, repoID, client)
+	if err != nil {
+		releaseClient()
+		return nil, err
+	}
+	return func() {
+		releaseSlots()
+		releaseClient()
+	}, nil
+}
+
+// admitClient takes one of client's budget of operations at once, or refuses
+// with errClientBusy: an address at its budget is refused at once, so it
+// holds no repository's slot and no global slot while it would have waited,
+// and nothing it does can make an unrelated caller wait longer.
 //
 // Without the per-address budget, one address spread over eight
 // repositories at four operations each held all 32 global slots, and every
 // other clone, fetch and push on the instance waited behind it.
-func (h *Handler) acquireGit(ctx context.Context, repoID uuid.UUID, client string) (func(), error) {
-	releaseClient := func() {}
-	if client != "" && h.perClient != nil {
-		rel, ok := h.perClient.tryAcquire(client)
-		if !ok {
-			if h.log != nil {
-				h.log.InfoContext(ctx, "rate limited", logevent.HTTPRateLimited.Attr(), ratelimit.GitConcurrent.Attr(), "source", client)
-			}
-			return nil, errClientBusy
+func (h *Handler) admitClient(ctx context.Context, client string) (func(), error) {
+	if client == "" || h.perClient == nil {
+		return func() {}, nil
+	}
+	release, ok := h.perClient.tryAcquire(client)
+	if !ok {
+		if h.log != nil {
+			h.log.InfoContext(ctx, "rate limited", logevent.HTTPRateLimited.Attr(), ratelimit.GitConcurrent.Attr(), "source", client)
 		}
-		releaseClient = rel
+		return nil, errClientBusy
+	}
+	return release, nil
+}
+
+// acquireSlots waits for client's share of the repository's slots, then for
+// one of those slots, then for a global one: always in that order, so an
+// address at its share queues behind itself, and a saturated repository on
+// its own semaphore, instead of sitting on slots others could use.
+func (h *Handler) acquireSlots(ctx context.Context, repoID uuid.UUID, client string) (func(), error) {
+	releaseShare := func() {}
+	if client != "" && h.perShare != nil {
+		rel, err := h.perShare.acquire(ctx, repoShare{repo: repoID, client: client})
+		if err != nil {
+			return nil, err
+		}
+		releaseShare = rel
 	}
 	releaseRepo, err := h.perRepo.acquire(ctx, repoID)
 	if err != nil {
-		releaseClient()
+		releaseShare()
 		return nil, err
 	}
 	select {
@@ -159,11 +203,11 @@ func (h *Handler) acquireGit(ctx context.Context, repoID uuid.UUID, client strin
 		return func() {
 			<-h.sem
 			releaseRepo()
-			releaseClient()
+			releaseShare()
 		}, nil
 	case <-ctx.Done():
 		releaseRepo()
-		releaseClient()
+		releaseShare()
 		return nil, ctx.Err()
 	}
 }

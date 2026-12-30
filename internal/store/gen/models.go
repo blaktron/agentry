@@ -263,6 +263,7 @@ type IdempotencyKey struct {
 	ResourceID     *uuid.UUID `json:"resource_id"`
 	CreatedAt      time.Time  `json:"created_at"`
 	ExpiresAt      time.Time  `json:"expires_at"`
+	ResponseSealed []byte     `json:"response_sealed"`
 }
 
 type Identity struct {

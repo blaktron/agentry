@@ -150,7 +150,7 @@ func TestIdempotencyKeysAreNeverLockedForGood(t *testing.T) {
 		}
 	})
 
-	t.Run("the sweep removes what has expired and nothing else", func(t *testing.T) {
+	t.Run("the sweep removes what has expired, and seals the answers left", func(t *testing.T) {
 		stale, fresh := "stale-"+env.sfx, "fresh-"+env.sfx
 		for _, key := range []string{stale, fresh} {
 			if code, body, _, err := post(live, key, "https://hooks.example.com/"+key); err != nil || code != http.StatusCreated {
@@ -158,6 +158,7 @@ func TestIdempotencyKeysAreNeverLockedForGood(t *testing.T) {
 			}
 		}
 		exec(`UPDATE idempotency_keys SET expires_at = now() - interval '1 second' WHERE key = $1`, stale)
+		exec(`UPDATE idempotency_keys SET response_body = '{"id": "unsealed"}', response_sealed = NULL WHERE key = $1`, fresh)
 		q := queue.NewRiverClient(env.st, nil)
 		q.SetTestOnly(true)
 		env.srvObj.RegisterQueueHandlers(q)
@@ -171,6 +172,13 @@ func TestIdempotencyKeysAreNeverLockedForGood(t *testing.T) {
 		}
 		if left != fresh {
 			t.Errorf("left %q, want only %q", left, fresh)
+		}
+		var sealed bool
+		if err := env.st.Pool().QueryRow(ctx, `SELECT response_sealed IS NOT NULL AND response_body IS NULL FROM idempotency_keys WHERE key = $1`, fresh).Scan(&sealed); err != nil {
+			t.Fatal(err)
+		}
+		if !sealed {
+			t.Error("the sweep left an answer unsealed")
 		}
 	})
 }

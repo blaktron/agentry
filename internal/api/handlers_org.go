@@ -1160,7 +1160,7 @@ func (s *Server) RemoveTeamMember(w http.ResponseWriter, r *http.Request, org Or
 
 // orgFeatures answers what the organization's subscription includes. Every
 // caller decides what an error means for its own act. Enforced SSO does not
-// ask (enforceSSO says why): billing state does not loosen identity.
+// ask (OrgSSOAllows says why): billing state does not loosen identity.
 func (s *Server) orgFeatures(ctx context.Context, orgID uuid.UUID) (entitlements.Features, error) {
 	return s.entitlements().Features(ctx, entitlements.ForOrg(orgID))
 }

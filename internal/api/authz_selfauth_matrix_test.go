@@ -22,6 +22,8 @@ package api_test
 //   patScoped     — the staff user's PAT WITH review:act
 //   patUnscoped   — the staff user's PAT WITHOUT review:act (the
 //                   scope gate of authz_scope_routes.go)
+//   patAudit      — the staff user's PAT with audit:read, which the staff
+//                   reads take and the staff acts do not
 
 import (
 	"fmt"
@@ -81,6 +83,8 @@ func TestSelfAuthorizedMatrix(t *testing.T) {
 	patKnowledge := caller{name: "staff-pat-knowledge", pat: patKnowledgeTok}
 	_, patCreditsTok := env.mintPAT(staffSess, "sam-credits", "credits:session")
 	patCredits := caller{name: "staff-pat-credits", pat: patCreditsTok}
+	_, patAuditTok := env.mintPAT(staffSess, "sam-audit", "audit:read")
+	patAudit := caller{name: "staff-pat-audit", pat: patAuditTok}
 	patScoped := caller{name: "patScoped", pat: patScopedTok}
 	patUnscoped := caller{name: "patUnscoped", pat: patUnscopedTok}
 
@@ -258,6 +262,27 @@ func TestSelfAuthorizedMatrix(t *testing.T) {
 		{"triageAbuseReport", "POST", "/api/v1/platform/abuse-reports/" + uuid.NewString(),
 			map[string]any{"state": "resolved"}, staffSess, pass},
 	}
+
+	// The staff routes that are not the review's: a read takes a session or
+	// a token given audit:read (listKnowledgePackSizes has knowledge:read),
+	// an act a session only, so a staff member's token does no more than what
+	// it was made for.
+	staffReads := map[string]bool{"listPlatformAudit": true, "listRulesetReleases": true, "listRedTeamReports": true, "listAbuseReports": true}
+	staffActs := map[string]bool{"platformAgentAction": true, "suspendOrg": true, "reinstateOrg": true, "createRulesetRelease": true, "triageAbuseReport": true}
+	for _, c := range cases {
+		if c.caller != staffSess || !staffReads[c.op] && !staffActs[c.op] {
+			continue
+		}
+		withAudit := pass
+		if staffActs[c.op] {
+			withAudit = deny3
+		}
+		cases = append(cases,
+			sCase{c.op, c.method, c.path, c.body, patAudit, withAudit},
+			sCase{c.op, c.method, c.path, c.body, patScoped, deny3},
+			sCase{c.op, c.method, c.path, c.body, patUnscoped, deny3})
+	}
+	cases = append(cases, sCase{"listKnowledgePackSizes", "GET", "/api/v1/platform/knowledge?owner=" + plainH, nil, patAudit, deny3})
 
 	// A staff token carrying only credits:session opens a credits session
 	// and nothing else: every route a staff session passes refuses it.

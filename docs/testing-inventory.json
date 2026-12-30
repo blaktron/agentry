@@ -1347,6 +1347,18 @@
           ]
         },
         {
+          "path": "internal/api/idempotency_sealed_test.go",
+          "tests": [
+            "TestASavedAnswerRestsSealed"
+          ],
+          "fuzz": [],
+          "benchmarks": [],
+          "fixtureEntryPoint": false,
+          "dependencyHints": [
+            "database fixture"
+          ]
+        },
+        {
           "path": "internal/api/image_proxy_key_test.go",
           "tests": [
             "TestImageProxyKeyIsNeverAConstant",
@@ -1530,6 +1542,20 @@
           ]
         },
         {
+          "path": "internal/api/one_connection_test.go",
+          "tests": [
+            "TestACapIsCheckedOnOneConnection"
+          ],
+          "fuzz": [],
+          "benchmarks": [],
+          "fixtureEntryPoint": false,
+          "dependencyHints": [
+            "database fixture",
+            "HTTP transport",
+            "real-time wait"
+          ]
+        },
+        {
           "path": "internal/api/problem_detail_internal_test.go",
           "tests": [
             "TestSentence",
@@ -1593,6 +1619,22 @@
           "dependencyHints": [
             "database fixture",
             "HTTP transport"
+          ]
+        },
+        {
+          "path": "internal/api/raster_test.go",
+          "tests": [
+            "TestAnimationPastTheBoundsIsItsFirstFrame",
+            "TestGIFFramesCountsWhatTheDecoderReads",
+            "TestADecodeWaitsForItsShare"
+          ],
+          "fuzz": [
+            "FuzzGIFFrames"
+          ],
+          "benchmarks": [],
+          "fixtureEntryPoint": false,
+          "dependencyHints": [
+            "explicit skip"
           ]
         },
         {
@@ -1748,6 +1790,20 @@
           "dependencyHints": [
             "database fixture",
             "HTTP transport"
+          ]
+        },
+        {
+          "path": "internal/api/sso_policy_internal_test.go",
+          "tests": [
+            "TestAnUnreadSignInPolicyRefuses"
+          ],
+          "fuzz": [],
+          "benchmarks": [],
+          "fixtureEntryPoint": false,
+          "dependencyHints": [
+            "database fixture",
+            "HTTP transport",
+            "explicit skip"
           ]
         },
         {
@@ -2797,6 +2853,24 @@
           "fixtureEntryPoint": false,
           "dependencyHints": [
             "source/file contract"
+          ]
+        },
+        {
+          "path": "internal/gitsrv/slots_test.go",
+          "tests": [
+            "TestAnAddressHoldsHalfARepositorysSlots",
+            "TestAFetchTakesItsSlotOnceItHasAsked",
+            "TestAPacedConnectionIsKept",
+            "TestAnAnswerNobodyTakesEnds",
+            "TestAQuietSSHFetchEnds",
+            "TestWaitingForASlotIsNotQuiet"
+          ],
+          "fuzz": [],
+          "benchmarks": [],
+          "fixtureEntryPoint": false,
+          "dependencyHints": [
+            "HTTP transport",
+            "real-time wait"
           ]
         },
         {
@@ -4226,6 +4300,18 @@
           "benchmarks": [],
           "fixtureEntryPoint": false,
           "dependencyHints": []
+        },
+        {
+          "path": "internal/scan/withheld_test.go",
+          "tests": [
+            "TestAPersonDecidesTheVersionsOfAWithheldAgent"
+          ],
+          "fuzz": [],
+          "benchmarks": [],
+          "fixtureEntryPoint": false,
+          "dependencyHints": [
+            "database fixture"
+          ]
         }
       ]
     },
@@ -4899,7 +4985,8 @@
             "TestMigrateAndConnect",
             "TestWithTxCommitsOnNilAndRollsBackOtherwise",
             "TestSiblingDatabaseURLKeepsTheOptions",
-            "TestMigrateConcurrentFreshDatabase"
+            "TestMigrateConcurrentFreshDatabase",
+            "TestConnectMaxSizesThePool"
           ],
           "fuzz": [],
           "benchmarks": [],

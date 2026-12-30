@@ -14,6 +14,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/blaktron/agentry/internal/audit"
+	"github.com/blaktron/agentry/internal/auth"
 	"github.com/blaktron/agentry/internal/scan"
 	storegen "github.com/blaktron/agentry/internal/store/gen"
 	"github.com/blaktron/agentry/pkg/ruleset"
@@ -26,7 +27,7 @@ func (s *Server) CreateRulesetRelease(w http.ResponseWriter, r *http.Request) {
 	if !s.requireDB(w, r) {
 		return
 	}
-	if !s.requireStaff(w, r) {
+	if !s.requireStaffAct(w, r) {
 		return
 	}
 	ik, handled := s.beginIdempotent(w, r, "POST /platform/ruleset-releases")
@@ -159,7 +160,7 @@ func (s *Server) ListRulesetReleases(w http.ResponseWriter, r *http.Request) {
 	if !s.requireDB(w, r) {
 		return
 	}
-	if !s.requireStaff(w, r) {
+	if !s.requireStaffRead(w, r, auth.ScopeAuditRead) {
 		return
 	}
 	rows, err := s.q().ListRulesetReleases(r.Context())

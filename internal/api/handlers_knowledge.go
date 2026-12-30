@@ -61,6 +61,9 @@ func (s *Server) knowledgeProblem(w http.ResponseWriter, r *http.Request, err er
 		writeProblemWith(w, r, http.StatusRequestEntityTooLarge, "knowledge-allocation", "Knowledge allocation off",
 			"The allocation this pack draws on is not in force, so it takes no new knowledge and no pack may grow. What is kept here stays readable. Keep this pack on this machine.",
 			map[string]any{"bytes": alloc.Bytes, "enabled": false})
+	case errors.Is(err, knowledge.ErrBusy):
+		w.Header().Set("Retry-After", "10")
+		problemUnavailable(w, r, "Other uploads are using this knowledge allocation. Nothing was stored; send the pack again in a moment.")
 	case errors.As(err, &alloc):
 		writeProblemWith(w, r, http.StatusRequestEntityTooLarge, "knowledge-allocation", "Knowledge allocation reached",
 			"This pack would take the knowledge kept here past the allocation it draws on. Delete a pack, or keep this one on this machine.",
@@ -480,11 +483,7 @@ func (s *Server) ListKnowledgePackSizes(w http.ResponseWriter, r *http.Request, 
 	if !s.requireDB(w, r) {
 		return
 	}
-	if !s.requireStaff(w, r) {
-		return
-	}
-	if p := principalFrom(r.Context()); p.ScopeBound() && !auth.HasScope(p.Scopes, auth.ScopeKnowledgeRead) {
-		problemForbidden(w, r, "This token does not carry the knowledge:read scope.")
+	if !s.requireStaffRead(w, r, auth.ScopeKnowledgeRead) {
 		return
 	}
 	owner, err := s.knowledgeOwnerByHandle(r.Context(), params.Owner)

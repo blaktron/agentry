@@ -48,6 +48,12 @@ type Handler struct {
 	sem       chan struct{}
 	perRepo   *repoSemaphores
 	perClient *clientSemaphores
+	// perShare bounds what one address holds of one repository's slots; nil
+	// (tests) leaves it out.
+	perShare *shareSemaphores
+	// stallTimeout is how long a client may send or take nothing before its
+	// git operation ends.
+	stallTimeout time.Duration
 	// opTimeout bounds one git operation; postReceiveTimeout bounds the
 	// bookkeeping that outlives the request (afterReceive).
 	opTimeout          time.Duration
@@ -105,6 +111,8 @@ func NewHandler(cfg config.Config, st *store.Store, repos *RepoStore, reg *regis
 		sem:                make(chan struct{}, globalGitConcurrency),
 		perRepo:            newRepoSemaphores(perRepoGitConcurrency),
 		perClient:          newClientSemaphores(gitConcurrentPerIP(cfg)),
+		perShare:           newShareSemaphores(perRepoGitConcurrency),
+		stallTimeout:       time.Minute,
 		opTimeout:          5 * time.Minute,
 		postReceiveTimeout: 2 * time.Minute,
 		tagCheckBudget:     tagCheckBudget,
@@ -207,7 +215,15 @@ func (h *Handler) resolve(w http.ResponseWriter, r *http.Request, act auth.Actio
 		principal = p
 	}
 
+	// Deciding runs git too: the tags of a public repository, and the
+	// reviewed copy when it is not built yet.
+	release, err := h.admitClient(r.Context(), gitClient(r))
+	if err != nil {
+		refuseClientBusy(w)
+		return registry.Agent{}, nil, auth.AgentRoleNone, refView{}, false
+	}
 	agent, role, view, denial := h.authorizeGit(r.Context(), ns, name, principal, act)
+	release()
 	if denial != nil {
 		switch denial.status {
 		case http.StatusUnauthorized:
@@ -597,10 +613,22 @@ func (h *Handler) rpc(w http.ResponseWriter, r *http.Request, agent registry.Age
 		h.mx.RecordGitOp(ctx, service, outcome, time.Since(start))
 	}()
 
-	body := r.Body
+	client := gitClient(r)
+	releaseClient, err := h.admitClient(ctx, client)
+	if err != nil {
+		outcome = "throttled"
+		refuseClientBusy(w)
+		return
+	}
+	defer releaseClient()
+
+	conn := &paced{ctx: ctx, rc: http.NewResponseController(w), stall: h.stallTimeout}
+	defer conn.done()
+	body := conn.reader(r.Body)
 	if r.Header.Get("Content-Encoding") == "gzip" {
 		gz, err := gzip.NewReader(body)
 		if err != nil {
+			outcome = "error"
 			http.Error(w, "bad gzip body", http.StatusBadRequest)
 			return
 		}
@@ -608,9 +636,33 @@ func (h *Handler) rpc(w http.ResponseWriter, r *http.Request, agent registry.Age
 		body = gz
 	}
 
-	var stdin io.Reader = body
+	var stdin io.Reader
 	if cmdCapture != nil {
 		stdin = io.TeeReader(body, newCommandCapture(cmdCapture))
+	} else {
+		// A fetch's request is what the client wants and has, and is small:
+		// it is read before a slot is asked for, so a client that is slow to
+		// send it keeps nobody else waiting. A push's is its pack, which
+		// streams to git.
+		var asked bytes.Buffer
+		if _, err := io.Copy(&asked, io.LimitReader(body, fetchRequestBuffer)); err != nil {
+			if errors.Is(err, os.ErrDeadlineExceeded) {
+				outcome = "error"
+				w.Header().Set("Connection", "close")
+				http.Error(w, "the request did not arrive in time", http.StatusRequestTimeout)
+				return
+			}
+			if ctx.Err() != nil {
+				outcome = "busy"
+				http.Error(w, "git busy", http.StatusServiceUnavailable)
+				return
+			}
+			outcome = "error"
+			w.Header().Set("Connection", "close")
+			http.Error(w, "the request did not arrive in full", http.StatusBadRequest)
+			return
+		}
+		stdin = io.MultiReader(&asked, body)
 	}
 
 	cmd, done, err := h.repos.Command(ctx, service, "--stateless-rpc", view.repoPath(h.repos, agent))
@@ -635,12 +687,7 @@ func (h *Handler) rpc(w http.ResponseWriter, r *http.Request, agent registry.Age
 		http.Error(w, "git error", http.StatusInternalServerError)
 		return
 	}
-	release, err := h.acquireGit(ctx, agent.RepoID, gitClient(r))
-	if errors.Is(err, errClientBusy) {
-		outcome = "throttled"
-		refuseClientBusy(w)
-		return
-	}
+	release, err := h.acquireSlots(ctx, agent.RepoID, client)
 	if err != nil {
 		outcome = "busy"
 		http.Error(w, "git busy", http.StatusServiceUnavailable)
@@ -666,12 +713,20 @@ func (h *Handler) rpc(w http.ResponseWriter, r *http.Request, agent registry.Age
 	// A push's answer is held open at its last packet, for what the registry
 	// has to say once it knows which refs landed.
 	var answer *tailHold
-	var out io.Writer = w
+	out := conn.writer(w)
 	if service == "receive-pack" {
-		answer = &tailHold{w: w}
+		answer = &tailHold{w: out}
 		out = answer
 	}
-	_, _ = io.Copy(out, packOut)
+	if _, err := io.Copy(out, packOut); err != nil {
+		// Nobody takes the rest. A fetch ends here; a push is let finish, so
+		// that what it changed is recorded.
+		if answer == nil {
+			cancel()
+		} else {
+			_, _ = io.Copy(io.Discard, packOut)
+		}
+	}
 	err = cmd.Wait()
 	if err != nil {
 		if answer != nil {
@@ -695,6 +750,10 @@ func (h *Handler) rpc(w http.ResponseWriter, r *http.Request, agent registry.Age
 		answer.finish(cmdCapture.Bytes(), remarks)
 	}
 }
+
+// fetchRequestBuffer is how much of a fetch's request is read before its git
+// starts. A request longer than this is served too, the rest of it streamed.
+const fetchRequestBuffer = 1 << 20
 
 // firstByteTimer records how long the first byte of pack data took to arrive.
 // It wraps the git subprocess's stdout rather than the ResponseWriter because

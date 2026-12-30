@@ -516,6 +516,20 @@ Generate a sealing key:
 openssl rand -base64 32
 ```
 
+### Database connections
+
+Each process keeps its own pool of PostgreSQL connections. `database.maxConns`
+(`AGENTRY_DATABASE_MAX_CONNS`, the chart's `config.databaseMaxConns`) is the
+most one process opens. Unset or 0, the size is `pool_max_conns` in the
+database URL if it has one, else the number of CPUs and at least 4, which is
+small for an api that serves many people on a small machine.
+
+Count every process that connects before raising it: each replica of `api`,
+`git` and `worker` has its own pool, a rolling update runs the old and the new
+replicas side by side, and other applications may share the server. The sum
+must stay below the server's `max_connections` (`SHOW max_connections;`), with
+a few left over for you.
+
 ### Object storage and KMS signing
 
 `storage.kind: local` keeps release archives on disk under `storage.localDir`.
@@ -778,7 +792,7 @@ through the entitlements resolver. The defaults:
 | `limits.archiveMaxFileBytes` / `archiveMaxImageFileBytes` | 2 MiB / 5 MiB | any one file, images by extension |
 | `limits.archiveMaxTextBytes` | 1 MiB | the text files in total — the prose the scanners read in full; a package cannot spread an oversized instruction set across many files (V8) |
 | `limits.gitPushesPerHour` | 60 | per repository, spent at one admission point whichever transport the push arrives on — smart HTTP or SSH |
-| `limits.gitConcurrentPerIP` | 20 | concurrent git operations (clone, fetch, push, over smart HTTP or SSH) from one client address; past it the operation is refused at once (HTTP 429, or a message over SSH) rather than queued. The address is the one resolved through the declared proxies: behind a proxy set `http.trustedProxyCIDRs` and, for SSH, `git.sshProxyProtocolCIDRs`, or every client shares the proxy's budget. Beside it stand fixed caps of 4 per repository and 32 per process |
+| `limits.gitConcurrentPerIP` | 20 | concurrent git operations (clone, fetch, push, over smart HTTP or SSH) from one client address; past it the operation is refused at once (HTTP 429, or a message over SSH) rather than queued. The address is the one resolved through the declared proxies: behind a proxy set `http.trustedProxyCIDRs` and, for SSH, `git.sshProxyProtocolCIDRs`, or every client shares the proxy's budget. Beside it stand fixed caps of 4 per repository and 32 per process. Of the 4 of one repository an address has at most 2, and its next operation waits; the time the registry takes to decide what a caller may read counts too. An operation whose client sends or takes nothing for a minute is ended |
 | `limits.sshKeyOffersPerMin` | 60 | public keys one source address may offer the git SSH listener per minute, spent before the key is looked up; past it the offer is refused without a database lookup |
 | `limits.agentsPerUserNamespace` / `agentsPerOrgNamespace` | 200 / 500 | |
 | `limits.versionsPerDay` | 20 | per agent |

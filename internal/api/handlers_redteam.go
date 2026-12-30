@@ -17,6 +17,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/blaktron/agentry/internal/auth"
 	"github.com/blaktron/agentry/internal/queue"
 	"github.com/blaktron/agentry/internal/redteam"
 	storegen "github.com/blaktron/agentry/internal/store/gen"
@@ -178,7 +179,7 @@ func (s *Server) ListRedTeamReports(w http.ResponseWriter, r *http.Request, para
 	if !s.requireDB(w, r) {
 		return
 	}
-	if !s.requireStaff(w, r) {
+	if !s.requireStaffRead(w, r, auth.ScopeAuditRead) {
 		return
 	}
 	limit := clampLimit(params.Limit, 10, 50)

@@ -214,13 +214,17 @@ func (s *Server) PutOrgLogo(w http.ResponseWriter, r *http.Request, org OrgHandl
 	}
 	// Decoded and encoded again from the pixels: PNG or JPEG, never the
 	// upload's bytes, never SVG.
-	out, ctype, err := reencodeRaster(upload, rasterPNG|rasterJPEG)
+	out, ctype, err := reencodeRaster(r.Context(), upload, rasterPNG|rasterJPEG)
 	switch {
 	case errors.Is(err, errRasterUnsupported):
 		problemUnsupportedImage(w, r, "A logo is a PNG or a JPEG. SVG is not accepted: the registry has no way to make one safe to serve, so it does not serve any.")
 		return
 	case errors.Is(err, errRasterTooLarge):
 		problemUploadTooLarge(w, r, "A logo has at most 16 million pixels.")
+		return
+	case errors.Is(err, errRasterBusy):
+		w.Header().Set("Retry-After", "10")
+		problemUnavailable(w, r, "The registry is busy with other images. Send the logo again in a moment.")
 		return
 	case err != nil:
 		s.log.ErrorContext(r.Context(), "org logo: encode", "org", row.ID, "err", err)
