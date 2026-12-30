@@ -1567,6 +1567,22 @@
           ]
         },
         {
+          "path": "internal/api/raster_test.go",
+          "tests": [
+            "TestAnimationPastTheBoundsIsItsFirstFrame",
+            "TestGIFFramesCountsWhatTheDecoderReads",
+            "TestADecodeWaitsForItsShare"
+          ],
+          "fuzz": [
+            "FuzzGIFFrames"
+          ],
+          "benchmarks": [],
+          "fixtureEntryPoint": false,
+          "dependencyHints": [
+            "explicit skip"
+          ]
+        },
+        {
           "path": "internal/api/ratelimit_internal_test.go",
           "tests": [
             "TestRateLimitHeadersCountDownAndRefuse",
