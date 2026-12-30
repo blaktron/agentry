@@ -271,10 +271,19 @@ func (s *Server) authorize(w http.ResponseWriter, r *http.Request, act auth.Acti
 		problemForbidden(w, r, forbiddenDetail(err))
 		return false
 	}
-	if orgID != uuid.Nil && !p.Anonymous && !s.enforceSSO(r.Context(), p, orgID) {
-		writeProblem(w, r, http.StatusForbidden, "sso-required",
-			"SSO required", "This organization requires a fresh SSO session or an org-bound token. Sign in through SSO again.")
-		return false
+	// Without a database (dev only) there is no policy to read.
+	if orgID != uuid.Nil && !p.Anonymous && s.st != nil {
+		allowed, err := s.OrgSSOAllows(r.Context(), p, orgID)
+		if err != nil {
+			s.log.ErrorContext(r.Context(), "sso gate", "org", orgID, "err", err)
+			problemInternal(w, r)
+			return false
+		}
+		if !allowed {
+			writeProblem(w, r, http.StatusForbidden, "sso-required",
+				"SSO required", "This organization requires a fresh SSO session or an org-bound token. Sign in through SSO again.")
+			return false
+		}
 	}
 	// The organization's state: a suspended organization
 	// answers as absent, one in its decommission hold takes reads only.
@@ -301,32 +310,6 @@ func (s *Server) orgHandleOf(ctx context.Context, orgID uuid.UUID) string {
 		return ""
 	}
 	return row.Handle
-}
-
-// enforceSSO returns true when the caller may act on orgID's resources under
-// the org's enforced-SSO policy. Non-enforcing orgs always pass. The
-// gate is skipped without a database (dev-only) since it cannot be evaluated.
-//
-// The organization's subscription is not read: the flag is the
-// organization's own policy, which only its administrators clear, and a
-// billing change or an entitlement outage must never be what switches it
-// off. A session satisfies it through a sign-in the organization's single
-// sign-on asserted (the core's own SSO, or SignIn.AssertSSO from an
-// extension's sign-in); a token, by being bound to the organization. The
-// git transport reads the flag the same way, tier-blind, for the pushes and
-// publishes it covers (gitsrv's ssoAllows).
-func (s *Server) enforceSSO(ctx context.Context, p *auth.Principal, orgID uuid.UUID) bool {
-	if s.st == nil {
-		return true
-	}
-	org, err := s.q().GetOrgByID(ctx, orgID)
-	if err != nil {
-		return true // org lookup failure surfaces as a 404 in the handler
-	}
-	if !org.SsoRequired {
-		return true
-	}
-	return p.SSOSatisfied(orgID, s.cfg.Auth.SSOMaxAge)
 }
 
 // revokeOwnTokenPath reports whether r revokes the very token p presented.

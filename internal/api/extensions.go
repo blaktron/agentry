@@ -474,14 +474,20 @@ func (s *Server) OrgReadable(ctx context.Context, orgID uuid.UUID) (bool, error)
 	return s.orgPermits(ctx, orgID, auth.ActOrgMembersRead)
 }
 
-// OrgSSOAllows is the core's single sign-on check for
-// pkg/extension.Deps.OrgSSO: whether p meets the organization's SSO
-// requirement, as the core's own organization routes decide it
-// (enforceSSO). An organization that does not require SSO allows every
-// caller; one that does admits a session within auth.ssoMaxAge of a
-// sign-in its SSO asserted, and a token bound to it. An organization that
+// OrgSSOAllows is the single sign-on check of the core's organization routes
+// (authorize) and of pkg/extension.Deps.OrgSSO: whether p meets the
+// organization's SSO requirement. An organization that does not require SSO
+// allows every caller; one that does admits a session within auth.ssoMaxAge
+// of a sign-in its SSO asserted (the core's own SSO, or SignIn.AssertSSO from
+// an extension's sign-in), and a token bound to it. An organization that
 // does not exist allows, since the route answers it as absent; a fault
 // reading it is an error, never permission.
+//
+// The organization's subscription is not read: the flag is the
+// organization's own policy, which only its administrators clear, and a
+// billing change or an entitlement outage must never be what switches it
+// off. The git transport reads the flag the same way, tier-blind, for the
+// pushes and publishes it covers (gitsrv's ssoAllows).
 func (s *Server) OrgSSOAllows(ctx context.Context, p *auth.Principal, orgID uuid.UUID) (bool, error) {
 	if s.st == nil {
 		return false, errors.New("api: no database to read the organization's single sign-on from")
