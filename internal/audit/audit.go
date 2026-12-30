@@ -10,7 +10,6 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/blaktron/agentry/internal/logx"
 	storegen "github.com/blaktron/agentry/internal/store/gen"
@@ -47,9 +46,8 @@ type Event struct {
 type Writer struct {
 	log *slog.Logger
 
-	mu            sync.Mutex
-	ensuredMonths map[string]struct{}
-	stream        Stream
+	mu     sync.Mutex
+	stream Stream
 }
 
 // NewWriter builds a Writer. Archiving is off until SetStream is called.
@@ -57,7 +55,7 @@ func NewWriter(log *slog.Logger) *Writer {
 	if log == nil {
 		log = slog.Default()
 	}
-	return &Writer{log: log, ensuredMonths: map[string]struct{}{}, stream: NopStream{}}
+	return &Writer{log: log, stream: NopStream{}}
 }
 
 // SetStream attaches the NDJSON archive sink. Called once at startup.
@@ -81,14 +79,16 @@ func (w *Writer) Stream() Stream {
 // mutation runs in a tx). Failures are returned AND logged: callers in
 // request paths must fail the mutation if the audit write fails (append-only
 // log is a trust property, not telemetry).
+//
+// Write creates no partition. The caller's transaction may still roll back,
+// and creating one locks the table for every other writer until it ends, so
+// store.EnsureAuditPartitions makes each month's ahead of time in a
+// transaction of its own. A month without one goes to the default partition.
 func (w *Writer) Write(ctx context.Context, q *storegen.Queries, e Event) error {
 	if !Registered(e.Action) {
 		return fmt.Errorf("audit: unregistered action %q", e.Action)
 	}
 	now := time.Now().UTC()
-	if err := w.ensureMonth(ctx, q, now); err != nil {
-		return err
-	}
 
 	// The request the event happened in (docs/logging.md): the same id the
 	// request's log lines carry, so a row and its lines find each other.
@@ -163,24 +163,6 @@ func (w *Writer) Write(ctx context.Context, q *storegen.Queries, e Event) error 
 		rec.IP = e.IP.String()
 	}
 	w.Stream().Append(rec)
-	return nil
-}
-
-// ensureMonth creates the current month's partition once per process-month.
-func (w *Writer) ensureMonth(ctx context.Context, q *storegen.Queries, t time.Time) error {
-	key := t.Format("200601")
-	w.mu.Lock()
-	_, done := w.ensuredMonths[key]
-	w.mu.Unlock()
-	if done {
-		return nil
-	}
-	if err := q.EnsureAuditPartition(ctx, pgtype.Date{Time: t, Valid: true}); err != nil {
-		return fmt.Errorf("audit: ensure partition: %w", err)
-	}
-	w.mu.Lock()
-	w.ensuredMonths[key] = struct{}{}
-	w.mu.Unlock()
 	return nil
 }
 

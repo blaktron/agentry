@@ -3247,6 +3247,7 @@
             "TestRiverJobTimeoutLeavesRoomForTheRescue",
             "TestOpenSelectsDriver",
             "TestCountWaitingCountsJobsThatHaveNotStarted",
+            "TestUnfinishedFindsAJobByItsArguments",
             "TestRiverSamplesTheBacklogPerQueue",
             "TestSettleRescuedGivesEachRescuedJobItsLastAttempt"
           ],
@@ -3983,6 +3984,21 @@
           "dependencyHints": []
         },
         {
+          "path": "internal/scan/sweep_test.go",
+          "tests": [
+            "TestASweepLargerThanOneAttemptLetsASubmissionThrough",
+            "TestAnInterruptedSliceIsRetriedFromItsStart",
+            "TestASweepHandsOnItsPlaceAndItsCounts",
+            "TestTheWatchdogLeavesASubmissionThatWaitsForAWorker"
+          ],
+          "fuzz": [],
+          "benchmarks": [],
+          "fixtureEntryPoint": false,
+          "dependencyHints": [
+            "database fixture"
+          ]
+        },
+        {
           "path": "internal/scan/testdb_test.go",
           "tests": [
             "TestScanTestsRunInTheirOwnDatabase"
@@ -4610,6 +4626,17 @@
       "disposition": "retain",
       "files": [
         {
+          "path": "internal/store/audit_partitions_test.go",
+          "tests": [
+            "TestAuditWritesOutliveARolledBackFirstWriteOfTheMonth",
+            "TestEnsureAuditPartitionsMakesThisMonthAndTheNext"
+          ],
+          "fuzz": [],
+          "benchmarks": [],
+          "fixtureEntryPoint": false,
+          "dependencyHints": []
+        },
+        {
           "path": "internal/store/migrate_extension_test.go",
           "tests": [
             "TestMigrateExtension"
@@ -5076,6 +5103,21 @@
           "dependencyHints": [
             "database fixture",
             "HTTP transport",
+            "source/file contract",
+            "real-time wait",
+            "explicit skip"
+          ]
+        },
+        {
+          "path": "pkg/extension/agentryd_audit_test.go",
+          "tests": [
+            "TestRolesMakeTheAuditPartitionsAheadOfTime"
+          ],
+          "fuzz": [],
+          "benchmarks": [],
+          "fixtureEntryPoint": false,
+          "dependencyHints": [
+            "database fixture",
             "source/file contract",
             "real-time wait",
             "explicit skip"

@@ -1227,7 +1227,7 @@ func (q *Queries) ListFindings(ctx context.Context, scanRunID uuid.UUID) ([]Find
 }
 
 const listHeldVersionsForRedo = `-- name: ListHeldVersionsForRedo :many
-SELECT av.id
+SELECT av.id, count(*) OVER () AS remaining
 FROM agent_versions av JOIN agents a ON a.id = av.agent_id
 WHERE av.status = 'needs_review'
   AND av.scan_status <> 'skipped' AND NOT a.pipeline_skip
@@ -1246,25 +1246,30 @@ type ListHeldVersionsForRedoParams struct {
 	RowLimit         int32      `json:"row_limit"`
 }
 
+type ListHeldVersionsForRedoRow struct {
+	ID        uuid.UUID `json:"id"`
+	Remaining int64     `json:"remaining"`
+}
+
 // The review queue a new ruleset redoes: versions in needs_review whose item
 // is still pending (no person has decided), that no finished run of this
 // ruleset has judged yet. The last condition makes the redo idempotent: a
 // redelivered job, or a second start on the same ruleset, finds nothing.
 // Unscanned versions and pipeline_skip agents are left out, as from the
-// catalogue sweep.
-func (q *Queries) ListHeldVersionsForRedo(ctx context.Context, arg ListHeldVersionsForRedoParams) ([]uuid.UUID, error) {
+// catalogue sweep. `remaining` is as in ListPublishedVersionsForRescan.
+func (q *Queries) ListHeldVersionsForRedo(ctx context.Context, arg ListHeldVersionsForRedoParams) ([]ListHeldVersionsForRedoRow, error) {
 	rows, err := q.db.Query(ctx, listHeldVersionsForRedo, arg.RulesetReleaseID, arg.After, arg.RowLimit)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var items []uuid.UUID
+	var items []ListHeldVersionsForRedoRow
 	for rows.Next() {
-		var id uuid.UUID
-		if err := rows.Scan(&id); err != nil {
+		var i ListHeldVersionsForRedoRow
+		if err := rows.Scan(&i.ID, &i.Remaining); err != nil {
 			return nil, err
 		}
-		items = append(items, id)
+		items = append(items, i)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
@@ -1314,7 +1319,7 @@ func (q *Queries) ListOpenFindings(ctx context.Context, scanRunID uuid.UUID) ([]
 }
 
 const listPublishedVersionsForRescan = `-- name: ListPublishedVersionsForRescan :many
-SELECT av.id, av.agent_id, av.archive_digest, av.archive_key, av.archive_size, av.manifest, av.capabilities, a.modes, a.visibility
+SELECT av.id, count(*) OVER () AS remaining
 FROM agent_versions av JOIN agents a ON a.id = av.agent_id
 WHERE av.status = 'published'
   AND av.scan_status <> 'skipped' AND NOT a.pipeline_skip
@@ -1329,15 +1334,8 @@ type ListPublishedVersionsForRescanParams struct {
 }
 
 type ListPublishedVersionsForRescanRow struct {
-	ID            uuid.UUID `json:"id"`
-	AgentID       uuid.UUID `json:"agent_id"`
-	ArchiveDigest *string   `json:"archive_digest"`
-	ArchiveKey    *string   `json:"archive_key"`
-	ArchiveSize   *int64    `json:"archive_size"`
-	Manifest      []byte    `json:"manifest"`
-	Capabilities  []byte    `json:"capabilities"`
-	Modes         []string  `json:"modes"`
-	Visibility    string    `json:"visibility"`
+	ID        uuid.UUID `json:"id"`
+	Remaining int64     `json:"remaining"`
 }
 
 // Keyset, not LIMIT/OFFSET: the sweep quarantines rows out of `published` as
@@ -1347,7 +1345,8 @@ type ListPublishedVersionsForRescanRow struct {
 // A version published without a scan, and every version of an agent whose
 // administrator has set pipeline_skip, is not rescanned: a rescan would put a
 // report on a version whose verdict is "unscanned", and the flag says the
-// organization has taken the pipeline off this agent.
+// organization has taken the pipeline off this agent. `remaining` is how many
+// versions the sweep has left from this page on, the page included.
 func (q *Queries) ListPublishedVersionsForRescan(ctx context.Context, arg ListPublishedVersionsForRescanParams) ([]ListPublishedVersionsForRescanRow, error) {
 	rows, err := q.db.Query(ctx, listPublishedVersionsForRescan, arg.Limit, arg.After)
 	if err != nil {
@@ -1357,17 +1356,7 @@ func (q *Queries) ListPublishedVersionsForRescan(ctx context.Context, arg ListPu
 	var items []ListPublishedVersionsForRescanRow
 	for rows.Next() {
 		var i ListPublishedVersionsForRescanRow
-		if err := rows.Scan(
-			&i.ID,
-			&i.AgentID,
-			&i.ArchiveDigest,
-			&i.ArchiveKey,
-			&i.ArchiveSize,
-			&i.Manifest,
-			&i.Capabilities,
-			&i.Modes,
-			&i.Visibility,
-		); err != nil {
+		if err := rows.Scan(&i.ID, &i.Remaining); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -1570,54 +1559,69 @@ func (q *Queries) ListStageResults(ctx context.Context, scanRunID uuid.UUID) ([]
 }
 
 const listStuckScanningVersions = `-- name: ListStuckScanningVersions :many
-SELECT id, agent_id, version, commit_sha, manifest, capabilities, archive_digest, archive_key, archive_size, status, status_reason, published_at, yanked_at, yank_reason, channel, submitted_by, source, created_at, updated_at, submitter_ip_hash, scan_status, draft_run, draft_baseline, knowledge_shipping FROM agent_versions
-WHERE status = 'scanning' AND updated_at < $1
-ORDER BY updated_at
+SELECT av.id, av.agent_id, av.version, av.commit_sha, av.manifest, av.capabilities, av.archive_digest, av.archive_key, av.archive_size, av.status, av.status_reason, av.published_at, av.yanked_at, av.yank_reason, av.channel, av.submitted_by, av.source, av.created_at, av.updated_at, av.submitter_ip_hash, av.scan_status, av.draft_run, av.draft_baseline, av.knowledge_shipping,
+       EXISTS (SELECT 1 FROM scan_runs r
+               WHERE r.version_id = av.id AND r.trigger = 'publish' AND r.status = 'running') AS started
+FROM agent_versions av
+WHERE av.status = 'scanning' AND av.updated_at < $1
+  AND NOT EXISTS (SELECT 1 FROM scan_runs r
+                  WHERE r.version_id = av.id AND r.trigger = 'publish' AND r.status = 'running'
+                    AND r.started_at >= $1)
+ORDER BY av.updated_at
 LIMIT $2
 `
 
 type ListStuckScanningVersionsParams struct {
-	UpdatedAt time.Time `json:"updated_at"`
-	Limit     int32     `json:"limit"`
+	Cutoff   time.Time `json:"cutoff"`
+	RowLimit int32     `json:"row_limit"`
 }
 
-// Versions stuck mid-scan past the 30-minute cap. The watchdog routes these
-// to review: a scan job that died terminally must never leave a version
-// parked in `scanning` forever.
-func (q *Queries) ListStuckScanningVersions(ctx context.Context, arg ListStuckScanningVersionsParams) ([]AgentVersion, error) {
-	rows, err := q.db.Query(ctx, listStuckScanningVersions, arg.UpdatedAt, arg.Limit)
+type ListStuckScanningVersionsRow struct {
+	AgentVersion AgentVersion `json:"agent_version"`
+	Started      bool         `json:"started"`
+}
+
+// Versions in `scanning` for longer than the cap, but for those whose scan
+// started within it: a submission can wait for a worker, and the cap is the
+// scan's. `started` says whether a publish scan of the version is on record
+// as running; without one its job is still waiting, or was lost. The
+// watchdog routes the stuck ones to review: a scan job that died terminally
+// must never leave a version parked in `scanning` forever.
+func (q *Queries) ListStuckScanningVersions(ctx context.Context, arg ListStuckScanningVersionsParams) ([]ListStuckScanningVersionsRow, error) {
+	rows, err := q.db.Query(ctx, listStuckScanningVersions, arg.Cutoff, arg.RowLimit)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var items []AgentVersion
+	var items []ListStuckScanningVersionsRow
 	for rows.Next() {
-		var i AgentVersion
+		var i ListStuckScanningVersionsRow
 		if err := rows.Scan(
-			&i.ID,
-			&i.AgentID,
-			&i.Version,
-			&i.CommitSha,
-			&i.Manifest,
-			&i.Capabilities,
-			&i.ArchiveDigest,
-			&i.ArchiveKey,
-			&i.ArchiveSize,
-			&i.Status,
-			&i.StatusReason,
-			&i.PublishedAt,
-			&i.YankedAt,
-			&i.YankReason,
-			&i.Channel,
-			&i.SubmittedBy,
-			&i.Source,
-			&i.CreatedAt,
-			&i.UpdatedAt,
-			&i.SubmitterIpHash,
-			&i.ScanStatus,
-			&i.DraftRun,
-			&i.DraftBaseline,
-			&i.KnowledgeShipping,
+			&i.AgentVersion.ID,
+			&i.AgentVersion.AgentID,
+			&i.AgentVersion.Version,
+			&i.AgentVersion.CommitSha,
+			&i.AgentVersion.Manifest,
+			&i.AgentVersion.Capabilities,
+			&i.AgentVersion.ArchiveDigest,
+			&i.AgentVersion.ArchiveKey,
+			&i.AgentVersion.ArchiveSize,
+			&i.AgentVersion.Status,
+			&i.AgentVersion.StatusReason,
+			&i.AgentVersion.PublishedAt,
+			&i.AgentVersion.YankedAt,
+			&i.AgentVersion.YankReason,
+			&i.AgentVersion.Channel,
+			&i.AgentVersion.SubmittedBy,
+			&i.AgentVersion.Source,
+			&i.AgentVersion.CreatedAt,
+			&i.AgentVersion.UpdatedAt,
+			&i.AgentVersion.SubmitterIpHash,
+			&i.AgentVersion.ScanStatus,
+			&i.AgentVersion.DraftRun,
+			&i.AgentVersion.DraftBaseline,
+			&i.AgentVersion.KnowledgeShipping,
+			&i.Started,
 		); err != nil {
 			return nil, err
 		}

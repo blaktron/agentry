@@ -36,6 +36,12 @@ type Client interface {
 	// this before it enqueues another, so a restart or a stacked chain never
 	// adds one.
 	CountWaiting(ctx context.Context, kind string) (int64, error)
+	// Unfinished reports whether a job of the kind whose arguments include
+	// args has yet to finish: waiting for a worker, running, or between two
+	// attempts. args is matched field by field, so it may name fewer fields
+	// than the job carries. It tells work that is only waiting its turn from
+	// work whose job is lost.
+	Unfinished(ctx context.Context, kind string, args any) (bool, error)
 }
 
 // EnqueueOption customizes enqueue.
