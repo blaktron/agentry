@@ -26,7 +26,6 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
-	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/blaktron/agentry/internal/auth"
 	"github.com/blaktron/agentry/internal/logx"
@@ -809,20 +808,14 @@ func (r *recordingStream) Append(rec Record)           { r.recs = append(r.recs,
 func (r *recordingStream) Flush(context.Context) error { return nil }
 func (r *recordingStream) Close() error                { return nil }
 
-// fakeDB stands in for the connection: it records every statement the writer
-// runs and can be told to refuse the partition call or the insert.
+// fakeDB stands in for the connection: it records the writer's inserts, can be
+// told to refuse them, and panics on any other statement.
 type fakeDB struct {
-	ensures     [][]any
 	inserts     [][]any
-	ensureError error
 	insertError error
 }
 
 func (f *fakeDB) Exec(_ context.Context, sql string, args ...any) (pgconn.CommandTag, error) {
-	if strings.Contains(sql, "audit_ensure_partition") {
-		f.ensures = append(f.ensures, args)
-		return pgconn.CommandTag{}, f.ensureError
-	}
 	if strings.Contains(sql, "INSERT INTO audit_events") {
 		f.inserts = append(f.inserts, args)
 		return pgconn.CommandTag{}, f.insertError
@@ -857,7 +850,7 @@ func TestWriterWritesTheRowAndFeedsTheArchive(t *testing.T) {
 		if err == nil || !strings.Contains(err.Error(), `unregistered action "nope.nothing"`) {
 			t.Fatalf("err = %v", err)
 		}
-		if len(db.ensures)+len(db.inserts)+len(rs.recs) != 0 {
+		if len(db.inserts)+len(rs.recs) != 0 {
 			t.Fatal("a refused action reached the database or the archive")
 		}
 	})
@@ -876,11 +869,8 @@ func TestWriterWritesTheRowAndFeedsTheArchive(t *testing.T) {
 		if err := w.Write(rctx, q, e); err != nil {
 			t.Fatal(err)
 		}
-		if len(db.ensures) != 1 || len(db.inserts) != 1 || len(rs.recs) != 1 {
-			t.Fatalf("ensures %d inserts %d archived %d, want 1 each", len(db.ensures), len(db.inserts), len(rs.recs))
-		}
-		if d, ok := db.ensures[0][0].(pgtype.Date); !ok || !d.Valid || d.Time.Format("200601") != time.Now().UTC().Format("200601") {
-			t.Fatalf("partition argument = %#v, want this month", db.ensures[0][0])
+		if len(db.inserts) != 1 || len(rs.recs) != 1 {
+			t.Fatalf("inserts %d archived %d, want 1 each", len(db.inserts), len(rs.recs))
 		}
 		a := db.inserts[0]
 		id, ok := a[0].(uuid.UUID)
@@ -925,13 +915,6 @@ func TestWriterWritesTheRowAndFeedsTheArchive(t *testing.T) {
 			rec.ActorID == nil || *rec.ActorID != actor || rec.OrgID == nil || *rec.OrgID != org || rec.TargetID == nil || *rec.TargetID != target ||
 			string(rec.Detail) != string(stored) || rec.IP != "203.0.113.7" || rec.UserAgent != "curl/8" || rec.RequestID != "req-42" {
 			t.Fatalf("archive record = %+v does not match the stored row", rec)
-		}
-		// The partition is ensured once for the month, not on every write.
-		if err := w.Write(rctx, q, e); err != nil {
-			t.Fatal(err)
-		}
-		if len(db.ensures) != 1 || len(db.inserts) != 2 {
-			t.Fatalf("after a second write: ensures %d inserts %d, want 1 and 2", len(db.ensures), len(db.inserts))
 		}
 	})
 
@@ -1048,43 +1031,6 @@ func TestWriterWritesTheRowAndFeedsTheArchive(t *testing.T) {
 		}
 		if !strings.Contains(defbuf.String(), "audit write failed") {
 			t.Fatalf("default logger got %q", defbuf.String())
-		}
-	})
-
-	t.Run("a refused partition fails the write and is retried, not remembered", func(t *testing.T) {
-		w, db, rs, _, q := newWriter()
-		boom := errors.New("no partition for you")
-		db.ensureError = boom
-		err := w.Write(ctx, q, Event{ActorKind: ActorSystem, Action: ActionAuditPrune})
-		if err == nil || !errors.Is(err, boom) || !strings.Contains(err.Error(), "audit: ensure partition") {
-			t.Fatalf("err = %v", err)
-		}
-		if len(db.inserts)+len(rs.recs) != 0 {
-			t.Fatal("an event was stored without its partition")
-		}
-		db.ensureError = nil
-		if err := w.Write(ctx, q, Event{ActorKind: ActorSystem, Action: ActionAuditPrune}); err != nil {
-			t.Fatal(err)
-		}
-		if len(db.ensures) != 2 || len(db.inserts) != 1 {
-			t.Fatalf("ensures %d inserts %d, want the failed call retried (2) then one insert", len(db.ensures), len(db.inserts))
-		}
-	})
-
-	t.Run("a partition is ensured once per month", func(t *testing.T) {
-		w, db, _, _, q := newWriter()
-		oct := time.Date(2026, time.October, 31, 23, 0, 0, 0, time.UTC)
-		nov := time.Date(2026, time.November, 1, 0, 30, 0, 0, time.UTC)
-		for _, at := range []time.Time{oct, oct.Add(time.Minute), nov, nov.Add(time.Hour), oct} {
-			if err := w.ensureMonth(ctx, q, at); err != nil {
-				t.Fatal(err)
-			}
-		}
-		if len(db.ensures) != 2 {
-			t.Fatalf("%d partition calls for two months, want 2", len(db.ensures))
-		}
-		if d := db.ensures[1][0].(pgtype.Date); d.Time.Month() != time.November {
-			t.Fatalf("second partition = %v, want November", d.Time)
 		}
 	})
 }

@@ -685,6 +685,11 @@ of its rows are outside the window, so effective retention rounds **up** to a
 month boundary: with `retentionDays: 400` you will hold up to ~430 days.
 Size your storage for the upper bound.
 
+Each month's partition is created ahead of time: every process creates this
+month's and the next month's when it starts, and the worker checks again every
+hour. If neither has happened, events are still recorded, in
+`audit_events_default`, which pruning leaves alone.
+
 ### Notification email
 
 Verification emails, review notifications and advisory notices go out over
