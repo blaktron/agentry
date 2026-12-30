@@ -22,10 +22,12 @@ follows, so a client reading a v1 snapshot applies the v1 mapping
 ## Errors are problem+json
 
 Every error response is `application/problem+json` (RFC 9457) with `type`,
-`title` and `status`; most also carry a `detail`. Read `detail` for the
-human-facing reason; do not parse `title`. A `422` carries field-level
-validation errors; a `409` means the request conflicts with current state
-and the `detail` says how.
+`title` and `status`; most also carry a `detail`. Act on the last segment of
+`type`, which is stable: its address leads to the type's entry in
+[Problem types](problems.md), and the API reference lists the types each
+operation can answer with. Read `detail` for the human-facing reason; do not
+parse `title`. A `422` carries field-level validation errors; a `409` means
+the request conflicts with current state and the `detail` says how.
 
 Three problems exist only where a deployment runs an admission extension
 (the hosted product's subscription tiers); a core registry never answers
@@ -602,6 +604,28 @@ Deliveries carry an HMAC signature and travel through an SSRF guard that
 re-resolves per attempt, requires every resolved address to be public
 unicast, dials the verified IP to defeat DNS rebinding, and follows no
 redirects.
+
+A delivery's `X-Agentry-Signature` is `t=<unix seconds>,v1=<hex>`, where `v1`
+is the HMAC-SHA256 of `t`, a dot and the body's bytes, keyed with the
+endpoint's whole secret, `whsec_` included. A receiver computes it over the
+bytes as they arrived, compares in constant time and refuses a `t` more than
+five minutes from its own clock:
+
+```python
+import hashlib, hmac, time
+
+def verify(secret: bytes, header: str, raw_body: bytes) -> bool:
+    parts = dict(p.split("=", 1) for p in header.split(",") if "=" in p)
+    t, v1 = parts.get("t", ""), parts.get("v1", "")
+    if not t.isdigit() or abs(time.time() - int(t)) > 300:
+        return False
+    mac = hmac.new(secret, t.encode() + b"." + raw_body, hashlib.sha256)
+    return hmac.compare_digest(mac.hexdigest(), v1)
+```
+
+A run's delivery to a destination of yours uses the same header name with
+another form:
+[Verifying the signature](runner.md#verifying-the-signature).
 
 An endpoint subscribes to events by name, from a closed catalogue:
 `agent.created`, `version.submitted`, `version.published`,

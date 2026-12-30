@@ -1,0 +1,38 @@
+# What the Go generators leave out of openapi.yaml. The description names each
+# error status an operation can answer with, and every one of them carries the
+# same Problem as `default`. Left in, each would give the generated client a
+# field of its own for it, and a caller would have to look in ten places for
+# one error.
+overlay: 1.0.0
+info:
+  title: One error response for the generated Go code
+  version: 1.0.0
+actions:
+  - target: $.paths.*.*.responses[?search(@['$ref'], '^#/components/responses/Problem[0-9]+$')]
+    remove: true
+  - target: $.components.responses.Problem400
+    remove: true
+  - target: $.components.responses.Problem401
+    remove: true
+  - target: $.components.responses.Problem403
+    remove: true
+  - target: $.components.responses.Problem404
+    remove: true
+  - target: $.components.responses.Problem409
+    remove: true
+  - target: $.components.responses.Problem410
+    remove: true
+  - target: $.components.responses.Problem413
+    remove: true
+  - target: $.components.responses.Problem415
+    remove: true
+  - target: $.components.responses.Problem422
+    remove: true
+  - target: $.components.responses.Problem429
+    remove: true
+  - target: $.components.responses.Problem500
+    remove: true
+  - target: $.components.responses.Problem502
+    remove: true
+  - target: $.components.responses.Problem503
+    remove: true

@@ -2168,6 +2168,32 @@
       ]
     },
     {
+      "owner": "internal/apicontract",
+      "behavior": "The API description: callers, scopes, problem types, examples and the problem catalogue",
+      "disposition": "retain",
+      "files": [
+        {
+          "path": "internal/apicontract/spec_test.go",
+          "tests": [
+            "TestEveryOperationDeclaresWhoMayCallIt",
+            "TestEveryOperationDeclaresItsProblems",
+            "TestTheProblemTableIsWhatTheHandlersWrite",
+            "TestTheProblemCatalogueIsCurrent",
+            "TestEveryTagIsInOneGroup",
+            "TestEveryResourceHasAnExample",
+            "TestTheExamplesFitTheirSchemas",
+            "TestTheDescriptionSaysWhereToStart"
+          ],
+          "fuzz": [],
+          "benchmarks": [],
+          "fixtureEntryPoint": false,
+          "dependencyHints": [
+            "source/file contract"
+          ]
+        }
+      ]
+    },
+    {
       "owner": "internal/audit",
       "behavior": "Append-only audit writing and asynchronous archive delivery",
       "disposition": "retain",
@@ -4800,6 +4826,22 @@
       "behavior": "Signed webhook delivery and guarded external HTTP",
       "disposition": "retain",
       "files": [
+        {
+          "path": "internal/webhook/described_test.go",
+          "tests": [
+            "TestTheDescribedEventsAreTheCatalogue",
+            "TestTheDescribedSignatureIsWhatIsSigned",
+            "TestTheDocumentedReceiverTakesOurSignature"
+          ],
+          "fuzz": [],
+          "benchmarks": [],
+          "fixtureEntryPoint": false,
+          "dependencyHints": [
+            "child process",
+            "source/file contract",
+            "explicit skip"
+          ]
+        },
         {
           "path": "internal/webhook/failure_test.go",
           "tests": [
