@@ -226,6 +226,22 @@ func (c *RiverClient) CountWaiting(ctx context.Context, kind string) (int64, err
 	return n, err
 }
 
+// Unfinished looks for a job of the kind in river_job that is not final and
+// whose arguments contain args.
+func (c *RiverClient) Unfinished(ctx context.Context, kind string, args any) (bool, error) {
+	raw, err := json.Marshal(args)
+	if err != nil {
+		return false, fmt.Errorf("queue: marshal args: %w", err)
+	}
+	var found bool
+	err = c.st.Pool().QueryRow(ctx, `
+		SELECT EXISTS (SELECT 1 FROM river_job
+		               WHERE kind = $1 AND args @> $2::jsonb
+		                 AND state IN ('available', 'scheduled', 'retryable', 'pending', 'running'))`,
+		kind, string(raw)).Scan(&found)
+	return found, err
+}
+
 func (c *RiverClient) handler(kind string) Handler {
 	c.mu.Lock()
 	defer c.mu.Unlock()
