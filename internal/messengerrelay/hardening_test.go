@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/blaktron/agentry/internal/ratelimit"
 	"github.com/blaktron/agentry/pkg/relayproto"
 	"github.com/coder/websocket"
 )
@@ -440,7 +441,7 @@ func TestTheLimiterStoreIsBounded(t *testing.T) {
 	r := newTestRelay(t, relayOpts{})
 	r.s.rl.SetMaxKeys(50)
 	for i := 0; i < 5000; i++ {
-		r.s.allow("webhook", "10.1."+string(rune('A'+i%26))+string(rune('a'+i/26%26))+string(rune('0'+i/676)), relayRate(10), 10)
+		r.s.allow(ratelimit.RelayWebhook, "10.1."+string(rune('A'+i%26))+string(rune('a'+i/26%26))+string(rune('0'+i/676)), relayRate(10), 10)
 	}
 	if n := r.s.rl.Len(); n > 60 {
 		t.Fatalf("the store grew to %d buckets", n)
@@ -873,7 +874,7 @@ func TestTheRestoreNoticeWaitsForTheGlobalLimiterInsteadOfDroppingIt(t *testing.
 	d.gone()
 	r.wipe()
 	for i := 0; i < 100; i++ { // a mass restart has used the global budget
-		r.s.allow("restore-notice-all", "*", 20, 50)
+		r.s.allow(ratelimit.RelayRestoreNoticeAll, "*", 20, 50)
 	}
 	r.connect("laptop", keyAuth("laptop", r.devs["laptop"]), bound.Token)
 	waitFor(t, "the notice", func() bool { return r.restoreNotices() == 1 })

@@ -119,6 +119,68 @@ func TestErasureYankPath(t *testing.T) {
 	}
 }
 
+// A yank that fails stops the erasure before the account is touched: nobody is
+// told their work is gone while a version of it is still public. The next
+// attempt yanks what is left.
+func TestErasureStopsWhenAYankFails(t *testing.T) {
+	env := newTestEnv(t)
+	ctx := context.Background()
+	user := env.register("era-stop")
+	env.verifyEmail(user)
+	sess := env.login(user)
+	first, second := "yank-a-"+env.sfx, "yank-b-"+env.sfx
+	env.publishUnder(t, sess, user, first)
+	env.publishUnder(t, sess, user, second)
+	exec := func(sql string) {
+		t.Helper()
+		if _, err := env.st.Pool().Exec(ctx, sql); err != nil {
+			t.Fatal(err)
+		}
+	}
+	exec(`CREATE FUNCTION test_refuse_yank() RETURNS trigger LANGUAGE plpgsql AS
+		$$ BEGIN IF NEW.status = 'yanked' AND NEW.agent_id = (SELECT id FROM agents WHERE name = '` + second + `') THEN RAISE EXCEPTION 'connection lost'; END IF; RETURN NEW; END $$`)
+	exec(`CREATE TRIGGER test_refuse_yank BEFORE UPDATE ON agent_versions FOR EACH ROW EXECUTE FUNCTION test_refuse_yank()`)
+	dropped := false
+	drop := func() {
+		if !dropped {
+			dropped = true
+			exec(`DROP FUNCTION test_refuse_yank() CASCADE`)
+		}
+	}
+	defer drop()
+	statuses := func() (out map[string]string) {
+		t.Helper()
+		out = map[string]string{}
+		for _, name := range []string{first, second} {
+			var s string
+			if err := env.st.Pool().QueryRow(ctx, `SELECT av.status FROM agent_versions av JOIN agents a ON a.id = av.agent_id WHERE a.name = $1`, name).Scan(&s); err != nil {
+				t.Fatal(err)
+			}
+			out[name] = s
+		}
+		return out
+	}
+
+	res := env.do(sess, http.MethodPost, "/api/v1/user/delete?publishedContent=yank", nil)
+	_ = res.Body.Close()
+	if res.StatusCode != http.StatusInternalServerError {
+		t.Errorf("an erasure whose yank failed: %d, want 500", res.StatusCode)
+	}
+	if got := statuses(); got[second] != "published" {
+		t.Fatalf("versions after the failure: %v; the test needs the second one still published", got)
+	}
+	env.doJSON(sess, http.MethodGet, "/api/v1/user", nil, nil, http.StatusOK)
+
+	drop()
+	env.doJSON(sess, http.MethodPost, "/api/v1/user/delete?publishedContent=yank", nil, nil, http.StatusNoContent)
+	if got := statuses(); got[first] != "yanked" || got[second] != "yanked" {
+		t.Errorf("versions after the second attempt: %v, want both yanked", got)
+	}
+	if res := env.do(sess, http.MethodGet, "/api/v1/user", nil); res.StatusCode != http.StatusUnauthorized {
+		t.Errorf("the account after the second attempt: %d, want it erased", res.StatusCode)
+	}
+}
+
 func TestErasureTransferPath(t *testing.T) {
 	env := newTestEnv(t)
 	user := env.register("era-tx")

@@ -160,9 +160,13 @@ type jobMeta struct {
 
 // Enqueue durably records a job.
 func (c *RiverClient) Enqueue(ctx context.Context, kind, queueName string, args any, opts ...EnqueueOption) (uuid.UUID, error) {
-	cfg := enqueueConfig{maxAttempts: 5}
+	cfg := enqueueConfig{maxAttempts: defaultMaxAttempts}
 	for _, o := range opts {
 		o(&cfg)
+	}
+	if cfg.maxAttempts < 1 {
+		// River reads 0 as its own default, 25.
+		return uuid.Nil, fmt.Errorf("queue: enqueue: %d attempts, want at least 1", cfg.maxAttempts)
 	}
 	raw, err := json.Marshal(args)
 	if err != nil {
@@ -249,15 +253,25 @@ func (c *RiverClient) handler(kind string) Handler {
 }
 
 // riverWorker adapts every registered kind to River's Worker: a backoff of
-// 2^attempt seconds, riverJobTimeout as every job's limit, and the outcome
-// metrics.
+// 2^attempt seconds up to maxRetryDelay, riverJobTimeout as every job's
+// limit, and the outcome metrics.
 type riverWorker struct {
 	river.WorkerDefaults[envelope]
 	c *RiverClient
 }
 
+// maxRetryDelay is the longest a failed job waits before its next attempt.
+// The doubling passes it at the seventeenth attempt.
+const maxRetryDelay = 24 * time.Hour
+
 func (w *riverWorker) NextRetry(job *river.Job[envelope]) time.Time {
-	return time.Now().Add(time.Duration(1<<uint(job.Attempt)) * time.Second)
+	return time.Now().Add(retryDelay(job.Attempt))
+}
+
+// retryDelay is 2^attempt seconds, at most maxRetryDelay. The exponent stops
+// at 32: 2^34 seconds is more than a Duration holds.
+func retryDelay(attempt int) time.Duration {
+	return min(time.Duration(1<<min(attempt, 32))*time.Second, maxRetryDelay)
 }
 
 func (w *riverWorker) Work(ctx context.Context, job *river.Job[envelope]) error {
@@ -458,8 +472,8 @@ func (c *RiverClient) sampleBacklog(ctx context.Context, queues []string) {
 	}
 }
 
-// JobSettleRescued is the periodic job that runs SettleRescued, on the core
-// queue.
+// JobSettleRescued is the periodic job that runs SettleRescued and
+// RetryUnhandled, on the core queue.
 const JobSettleRescued = "queue.settle_rescued"
 
 // rescuedMarker is the error River's rescuer records on a job whose worker
@@ -470,7 +484,8 @@ const rescuedMarker = "Stuck job rescued by JobRescuer"
 func (c *RiverClient) RegisterRescueSettling() {
 	c.Register(JobSettleRescued, func(ctx context.Context, _ Job) error {
 		_, err := c.SettleRescued(ctx)
-		return err
+		_, rerr := c.RetryUnhandled(ctx)
+		return errors.Join(err, rerr)
 	})
 }
 

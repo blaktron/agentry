@@ -1,7 +1,9 @@
 package extension
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -16,7 +18,8 @@ import (
 )
 
 // A role makes the audit log's partitions for this month and the next as it
-// starts, and the worker also runs the job that keeps making them.
+// starts and logs what it made and found. The worker also runs the job that
+// keeps making them and that empties the default partition.
 func TestRolesMakeTheAuditPartitionsAheadOfTime(t *testing.T) {
 	base := os.Getenv("AGENTRY_TEST_DATABASE_URL")
 	if base == "" {
@@ -71,12 +74,20 @@ func TestRolesMakeTheAuditPartitionsAheadOfTime(t *testing.T) {
 		}
 		return n
 	}
+	exec := func(sql string) {
+		t.Helper()
+		if _, err := st.Pool().Exec(ctx, sql); err != nil {
+			t.Fatalf("%s: %v", sql, err)
+		}
+	}
 	for _, role := range []string{"api", "worker"} {
 		t.Run(role, func(t *testing.T) {
 			for _, m := range months {
-				if _, err := st.Pool().Exec(ctx, "DROP TABLE audit_events_"+m); err != nil {
-					t.Fatal(err)
-				}
+				exec("DROP TABLE audit_events_" + m)
+			}
+			if role == "worker" {
+				// An event of this month, written before it had a partition.
+				exec(`INSERT INTO audit_events (id, occurred_at, actor_kind, action) VALUES (gen_random_uuid(), now(), 'system', 'audit.prune')`)
 			}
 			running, stop := context.WithCancel(ctx)
 			defer stop()
@@ -86,7 +97,7 @@ func TestRolesMakeTheAuditPartitionsAheadOfTime(t *testing.T) {
 			done := func() bool {
 				made := count(`SELECT count(*) FROM pg_class WHERE relname IN ($1, $2)`, "audit_events_"+months[0], "audit_events_"+months[1])
 				ran := count(`SELECT count(*) FROM river_job WHERE kind = $1 AND state = 'completed'`, api.JobAuditPartitions)
-				return made == 2 && (role != "worker" || ran > 0)
+				return made == 2 && (role != "worker" || ran > 0 && count(`SELECT count(*) FROM audit_events_default`) == 0)
 			}
 			for !done() {
 				select {
@@ -102,5 +113,27 @@ func TestRolesMakeTheAuditPartitionsAheadOfTime(t *testing.T) {
 				t.Errorf("the role ended with %v", err)
 			}
 		})
+	}
+	this, next := "audit_events_"+months[0], "audit_events_"+months[1]
+	started := func() (lines []map[string]any) {
+		t.Helper()
+		var buf bytes.Buffer
+		auditPartitionsAtStart(ctx, st, slog.New(slog.NewJSONHandler(&buf, nil)))
+		for dec := json.NewDecoder(&buf); dec.More(); {
+			var l map[string]any
+			if err := dec.Decode(&l); err != nil {
+				t.Fatal(err)
+			}
+			lines = append(lines, l)
+		}
+		return lines
+	}
+	if l := started(); len(l) != 1 || l[0]["level"] != "INFO" || l[0]["made"] != "" || l[0]["found"] != this+","+next {
+		t.Errorf("a start with both partitions there logged %v, want one line that found them", l)
+	}
+	exec("DROP TABLE " + next)
+	exec(`INSERT INTO audit_events (id, occurred_at, actor_kind, action) VALUES (gen_random_uuid(), '2019-07-04', 'system', 'audit.prune')`)
+	if l := started(); len(l) != 2 || l[0]["made"] != next || l[0]["found"] != this || l[1]["level"] != "WARN" || l[1]["rows"] != 1.0 {
+		t.Errorf("a start without next month's partition, and with one event in the default partition, logged %v, want what it made and found and a warning of 1 row", l)
 	}
 }

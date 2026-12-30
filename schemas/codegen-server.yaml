@@ -7,3 +7,5 @@ generate:
 output: internal/api/openapi_gen.go
 output-options:
   skip-prune: true
+  overlay:
+    path: schemas/codegen-overlay.yaml

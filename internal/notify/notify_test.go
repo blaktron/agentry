@@ -136,7 +136,7 @@ func TestNewSelectsImplementation(t *testing.T) {
 			Dashboard:   "https://site.example/dash",
 			VerifyEmail: func(tok string) string { return "https://site.example/v/" + tok },
 			ReportCard:  func(a, v string) string { return "https://site.example/r/" + a + "/" + v },
-			Settings:    "https://site.example/settings",
+			Settings:    "https://site.example/settings/profile#notifications",
 		},
 	}
 	built, err := New(opt)
@@ -153,7 +153,7 @@ func TestNewSelectsImplementation(t *testing.T) {
 	if sn.log != sl {
 		t.Error("the notifier does not use the logger it was given")
 	}
-	if sn.render.dashboard != "https://site.example/dash" || sn.render.settings != "https://site.example/settings" {
+	if sn.render.dashboard != "https://site.example/dash" || sn.render.settings != "https://site.example/settings/profile#notifications" {
 		t.Errorf("dashboard/settings = %q, %q", sn.render.dashboard, sn.render.settings)
 	}
 	if sn.render.verifyEmail == nil || sn.render.verifyEmail("t1") != "https://site.example/v/t1" {
@@ -975,7 +975,7 @@ func TestVerificationFallsBackToACodeWithoutABaseURL(t *testing.T) {
 // footer names the page where these mails are switched on and off.
 func TestAdvisoryNamesItsRangeAndTheFooterNamesTheSettingsPage(t *testing.T) {
 	n, sent := capture(t)
-	n.render.settings = "https://site.example/settings"
+	n.render.settings = "https://site.example/settings/profile#notifications"
 	if err := n.AdvisoryPublished(t.Context(), AdvisoryNotice{
 		ToEmail: "u@example.test", Agent: "acme/widget", Severity: "high",
 		Summary: "leaks the token", AffectedVersions: "<1.0.1",
@@ -991,7 +991,7 @@ func TestAdvisoryNamesItsRangeAndTheFooterNamesTheSettingsPage(t *testing.T) {
 		t.Errorf("advisory mail lacks the range:\n%s", (*sent)[0])
 	}
 	for i, m := range *sent {
-		if !strings.Contains(m, "set in your settings:\r\nhttps://site.example/settings") {
+		if !strings.Contains(m, "set in your settings:\r\nhttps://site.example/settings/profile#notifications") {
 			t.Errorf("mail %d's footer does not name the settings page:\n%s", i, m)
 		}
 	}
@@ -1009,7 +1009,7 @@ func TestAdvisoryNamesItsRangeAndTheFooterNamesTheSettingsPage(t *testing.T) {
 			"This advisory and its page are how a consumer finds out.\n"
 	)
 	wantAdvisory := open + "Severity: high\nAffected versions: <1.0.1\nSummary: leaks the token\n" +
-		"\nhttps://registry.example/advisories\n\n" + closing + wantFooter("registry.example", "https://site.example/settings")
+		"\nhttps://registry.example/advisories\n\n" + closing + wantFooter("registry.example", "https://site.example/settings/profile#notifications")
 	if got := bodyOf((*sent)[0]); got != wantAdvisory {
 		t.Errorf("advisory body:\n%q\nwant:\n%q", got, wantAdvisory)
 	}
@@ -1019,7 +1019,7 @@ func TestAdvisoryNamesItsRangeAndTheFooterNamesTheSettingsPage(t *testing.T) {
 	// The notice's own page wins; with nothing set the mail says severity
 	// is unspecified and names no range, summary or link.
 	own := n.render.advisory(AdvisoryNotice{Agent: "acme/widget", Severity: "low", AdvisoryURL: "https://pub.example/a/1"})
-	if want := open + "Severity: low\n\nhttps://pub.example/a/1\n\n" + closing + wantFooter("registry.example", "https://site.example/settings"); own.Body != want {
+	if want := open + "Severity: low\n\nhttps://pub.example/a/1\n\n" + closing + wantFooter("registry.example", "https://site.example/settings/profile#notifications"); own.Body != want {
 		t.Errorf("advisory with its own URL:\n%q\nwant:\n%q", own.Body, want)
 	}
 	bare := renderer{registry: "Agentry"}.advisory(AdvisoryNotice{Agent: "acme/widget"})
@@ -1227,14 +1227,14 @@ func TestRenderedMailCarriesTheTextInTheFrame(t *testing.T) {
 	}
 
 	n, sent := capture(t)
-	n.render.settings = "https://site.example/settings"
+	n.render.settings = "https://site.example/settings/profile#notifications"
 	if err := n.Rendered(t.Context(), RenderedNotice{ToEmail: "u@example.test", Subject: "Payment failed", Text: "Line one", Kind: KindBilling}); err != nil {
 		t.Fatal(err)
 	}
 	if got, want := headerOf((*sent)[0], "Subject"), "registry.example: Payment failed"; got != want {
 		t.Errorf("subject = %q, want %q", got, want)
 	}
-	if want := "Line one\n" + wantFooter("registry.example", "https://site.example/settings"); bodyOf((*sent)[0]) != want {
+	if want := "Line one\n" + wantFooter("registry.example", "https://site.example/settings/profile#notifications"); bodyOf((*sent)[0]) != want {
 		t.Errorf("body:\n%q\nwant:\n%q", bodyOf((*sent)[0]), want)
 	}
 }

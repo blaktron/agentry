@@ -122,7 +122,11 @@ func (p *Pipeline) redoOne(ctx context.Context, versionID uuid.UUID) (bool, erro
 		// out of the queue by publishing it.
 		return false, nil
 	}
-	if err := p.publishFromQueue(ctx, v, rj); err != nil {
+	err = p.publishFromQueue(ctx, v, rj)
+	if errors.Is(err, errAgentWithheld) {
+		return false, nil // held for what was decided about the QuickAgent, not for the scan
+	}
+	if err != nil {
 		return false, err
 	}
 	return true, nil

@@ -69,8 +69,11 @@ func TestDesktopGrantExchange(t *testing.T) {
 		if res.StatusCode != tc.want {
 			t.Errorf("state with %s: %d %s, want %d", tc.name, res.StatusCode, b, tc.want)
 		}
-		if tc.want == http.StatusUnprocessableEntity && !strings.Contains(string(b), `"state"`) {
-			t.Errorf("state with %s: the refusal does not name the state field: %s", tc.name, b)
+		// The refusal names the field and states the rule the cases above
+		// probe, never the pattern.
+		if tc.want == http.StatusUnprocessableEntity && (!strings.Contains(string(b), `"state"`) ||
+			!strings.Contains(string(b), "The state must be 8-128 ASCII letters, digits, hyphens and underscores.")) {
+			t.Errorf("state with %s: the refusal does not name the state field and its rule: %s", tc.name, b)
 		}
 	}
 

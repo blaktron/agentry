@@ -1,22 +1,20 @@
 package api
 
 import (
-	"bytes"
+	"context"
 	"crypto/hmac"
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/base64"
 	"errors"
 	"fmt"
-	"image"
-	"image/gif"
-	"image/jpeg"
-	"image/png"
 	"io"
 	"net/http"
 	"net/url"
 	"strings"
 	"time"
+
+	"golang.org/x/sync/semaphore"
 
 	"github.com/blaktron/agentry/internal/logevent"
 	"github.com/blaktron/agentry/internal/webhook"
@@ -33,14 +31,23 @@ import (
 //     redirect hop), with a time limit and a byte cap.
 //   - Only raster formats the standard library decodes (PNG, JPEG, GIF) are
 //     served, always re-encoded — upstream bytes never reach a browser. SVG
-//     and everything else is refused (415).
+//     and everything else is refused (415). An animation with more frames or
+//     pixels than one request may decode is served as its first frame.
+//   - So many requests at once fetch and decode; the others wait their turn
+//     for a moment and are then answered 503.
 //   - Responses are edge-cacheable; nothing identifies the viewer upstream.
 
 const (
-	imgMaxBytes  = 5 << 20
-	imgMaxPixels = 4096 * 4096
-	imgTimeout   = 8 * time.Second
+	imgMaxBytes = 5 << 20
+	imgTimeout  = 8 * time.Second
+	// imgMaxInFlight bounds the requests that hold a fetched image at once,
+	// and imgQueueTimeout how long another waits for one of them to finish.
+	imgMaxInFlight  = 48
+	imgQueueTimeout = 5 * time.Second
 )
+
+// imgInFlight is process-wide, since the memory it bounds is.
+var imgInFlight = semaphore.NewWeighted(imgMaxInFlight)
 
 // newImgProxyKey derives the proxy's signing key. The signature is the
 // route's only gate, so the key must never be a value the open-source tree
@@ -124,6 +131,13 @@ func (s *Server) serveImageProxy(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
+	wait, cancel := context.WithTimeout(r.Context(), imgQueueTimeout)
+	defer cancel()
+	if err := imgInFlight.Acquire(wait, 1); err != nil {
+		imageBusy(w)
+		return
+	}
+	defer imgInFlight.Release(1)
 	req.Header.Set("User-Agent", "agentry-image-proxy/1 (+https://github.com/blaktron/agentry)")
 	req.Header.Set("Accept", "image/png, image/jpeg, image/gif")
 	res, err := s.imageProxyClient().Do(req)
@@ -149,13 +163,16 @@ func (s *Server) serveImageProxy(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "image too large", http.StatusRequestEntityTooLarge)
 		return
 	}
-	out, ctype, err := reencodeRaster(body, rasterGIF|rasterJPEG|rasterPNG)
+	out, ctype, err := reencodeRaster(r.Context(), body, rasterGIF|rasterJPEG|rasterPNG)
 	switch {
 	case errors.Is(err, errRasterUnsupported):
 		http.Error(w, "unsupported image format", http.StatusUnsupportedMediaType)
 		return
 	case errors.Is(err, errRasterTooLarge):
 		http.Error(w, "image too large", http.StatusRequestEntityTooLarge)
+		return
+	case errors.Is(err, errRasterBusy):
+		imageBusy(w)
 		return
 	case err != nil:
 		http.Error(w, "image unavailable", http.StatusBadGateway)
@@ -164,74 +181,11 @@ func (s *Server) serveImageProxy(w http.ResponseWriter, r *http.Request) {
 	writeRaster(w, out, ctype, "public, max-age=86400, immutable")
 }
 
-// rasterFormats names which of the standard library's decoders a caller
-// admits. The proxy takes all three; a logo takes PNG and JPEG only, since
-// an animated GIF is not a logo.
-type rasterFormats uint8
-
-const (
-	rasterGIF rasterFormats = 1 << iota
-	rasterJPEG
-	rasterPNG
-)
-
-var (
-	// errRasterUnsupported is a format no admitted decoder reads: SVG and
-	// everything else. There is no sanitiser for SVG in this repository
-	// and there will not be one by accident; a refused format is a 415.
-	errRasterUnsupported = errors.New("unsupported image format")
-	// errRasterTooLarge is more pixels than the decoder may allocate.
-	errRasterTooLarge = errors.New("image too large")
-)
-
-// reencodeRaster decodes body with the standard library and encodes it
-// again from the decoded pixels, so the bytes a browser receives were
-// written by this process and never by whoever supplied the upload.
-// The image proxy and the organization logo share it: one path, one set
-// of refusals. The format is
-// what the bytes are, not what a header or a file name claimed. The report
-// design's logo has its own, pkg/reportdesign's
-// NormalizeLogo, which the CLI and the desktop import too and which always
-// writes PNG, scaled to fit.
-func reencodeRaster(body []byte, admit rasterFormats) ([]byte, string, error) {
-	cfg, format, err := image.DecodeConfig(bytes.NewReader(body))
-	if err != nil {
-		return nil, "", errRasterUnsupported
-	}
-	if cfg.Width <= 0 || cfg.Height <= 0 || cfg.Width*cfg.Height > imgMaxPixels {
-		return nil, "", errRasterTooLarge
-	}
-	var out bytes.Buffer
-	switch {
-	case format == "gif" && admit&rasterGIF != 0:
-		g, err := gif.DecodeAll(bytes.NewReader(body))
-		if err != nil || len(g.Image) == 0 {
-			return nil, "", errRasterUnsupported
-		}
-		if err := gif.EncodeAll(&out, g); err != nil {
-			return nil, "", err
-		}
-		return out.Bytes(), "image/gif", nil
-	case format == "jpeg" && admit&rasterJPEG != 0:
-		img, err := jpeg.Decode(bytes.NewReader(body))
-		if err != nil {
-			return nil, "", errRasterUnsupported
-		}
-		if err := jpeg.Encode(&out, img, &jpeg.Options{Quality: 85}); err != nil {
-			return nil, "", err
-		}
-		return out.Bytes(), "image/jpeg", nil
-	case format == "png" && admit&rasterPNG != 0:
-		img, err := png.Decode(bytes.NewReader(body))
-		if err != nil {
-			return nil, "", errRasterUnsupported
-		}
-		if err := png.Encode(&out, img); err != nil {
-			return nil, "", err
-		}
-		return out.Bytes(), "image/png", nil
-	}
-	return nil, "", errRasterUnsupported
+// imageBusy answers an image that did not get its turn: another try, in a
+// moment, may.
+func imageBusy(w http.ResponseWriter) {
+	w.Header().Set("Retry-After", "10")
+	http.Error(w, "image unavailable", http.StatusServiceUnavailable)
 }
 
 // writeRaster serves re-encoded pixels the only way this registry serves

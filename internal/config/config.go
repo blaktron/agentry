@@ -38,7 +38,6 @@ type Config struct {
 
 	HTTP      HTTP      `yaml:"http"`
 	Database  Database  `yaml:"database"`
-	Redis     Redis     `yaml:"redis"`
 	Storage   Storage   `yaml:"storage"`
 	Git       Git       `yaml:"git"`
 	Log       Log       `yaml:"log"`
@@ -115,21 +114,19 @@ type HTTP struct {
 	ProxyRequestID bool `yaml:"proxyRequestID"`
 }
 
+// maxDatabaseConns is above any connection count a PostgreSQL server gives
+// one client in practice; a larger setting is a typing error.
+const maxDatabaseConns = 10000
+
 // Database configures the PostgreSQL system of record.
 type Database struct {
 	URL string `yaml:"url"`
 	// MigrateOnStart runs goose migrations at boot (self-host convenience).
 	MigrateOnStart bool `yaml:"migrateOnStart"`
-}
-
-// Redis is an optional dependency, and nothing in the core reads the
-// URL today: it is reported as features.redis on GET /api/v1/meta and that is
-// all. The state a replica set must share lives in Postgres — sessions and
-// the queue — so there is no
-// in-memory fallback this would replace. The rate-limit buckets stay per
-// process either way (docs/self-hosting.md).
-type Redis struct {
-	URL string `yaml:"url"`
+	// MaxConns is the most connections one process opens. 0 leaves it to the
+	// URL's pool_max_conns, and without that to the driver: the number of
+	// CPUs, and at least 4.
+	MaxConns int `yaml:"maxConns"`
 }
 
 // Storage selects the archive/evidence object store: local FS (self-host,
@@ -371,7 +368,8 @@ type VerificationKey struct {
 type Telemetry struct {
 	// OTLPEndpoint is the collector base URL, e.g. http://localhost:4318 for
 	// the ADOT sidecar. Empty disables OTLP export; /metrics stays on either
-	// way, so a self-hosted instance is never dark.
+	// way, so a self-hosted instance is never dark. Anything but an http or
+	// https URL with a host stops the server from starting.
 	OTLPEndpoint string `yaml:"otlpEndpoint"`
 	// ExportInterval is the OTLP flush period (default 30s, matching the
 	// collector's batch timeout).
@@ -762,7 +760,6 @@ func applyEnv(c *Config) error {
 	str("AGENTRY_HTTP_ADDR", &c.HTTP.Addr)
 	str("AGENTRY_HTTP_GIT_ADDR", &c.HTTP.GitAddr)
 	str("AGENTRY_DATABASE_URL", &c.Database.URL)
-	str("AGENTRY_REDIS_URL", &c.Redis.URL)
 	str("AGENTRY_STORAGE_KIND", &c.Storage.Kind)
 	str("AGENTRY_STORAGE_LOCAL_DIR", &c.Storage.LocalDir)
 	str("AGENTRY_STORAGE_S3_BUCKET", &c.Storage.S3Bucket)
@@ -859,6 +856,9 @@ func applyEnv(c *Config) error {
 		return err
 	}
 	if err := boolean("AGENTRY_DATABASE_MIGRATE_ON_START", &c.Database.MigrateOnStart); err != nil {
+		return err
+	}
+	if err := integer("AGENTRY_DATABASE_MAX_CONNS", &c.Database.MaxConns); err != nil {
 		return err
 	}
 	if err := boolean("AGENTRY_SIGNING_ROTATE_WITHOUT_HANDOVER", &c.Signing.RotateWithoutHandover); err != nil {
@@ -1020,6 +1020,9 @@ func (c Config) Validate() error {
 		return fmt.Errorf("config: queue.driver pg was removed with its jobs table; use river, the default")
 	default:
 		return fmt.Errorf("config: queue.driver must be river, got %q", c.Queue.Driver)
+	}
+	if c.Database.MaxConns < 0 || c.Database.MaxConns > maxDatabaseConns {
+		return fmt.Errorf("config: database.maxConns must be between 0 (the driver's default) and %d, got %d", maxDatabaseConns, c.Database.MaxConns)
 	}
 	if c.Queue.Workers < 1 {
 		return fmt.Errorf("config: queue.workers must be at least 1, got %d", c.Queue.Workers)

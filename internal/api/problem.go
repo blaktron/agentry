@@ -16,9 +16,10 @@ import (
 	"github.com/blaktron/agentry/internal/registry"
 )
 
-// ProblemTypeBase prefixes stable problem type URIs. The domain is a
-// placeholder.
-const ProblemTypeBase = "https://agentry.dev/problems/"
+// ProblemTypeBase prefixes a problem's type address. Each address is stable
+// and leads to that type's entry in the documentation's catalogue
+// (ProblemTypes). A client reads the type from the last path segment.
+const ProblemTypeBase = "https://docs.secureagentry.net/problems/"
 
 // FieldError describes one field-level validation failure.
 type FieldError struct {
@@ -104,6 +105,13 @@ func sentence(s string) string {
 		return s
 	}
 	return s + "."
+}
+
+// refusalSentence is sentence for an error whose package opens every message
+// with its own name ("manifest: ", "scan: policy: "): the name is for a log,
+// and the reader gets what follows it.
+func refusalSentence(err error, label string) string {
+	return sentence(strings.TrimPrefix(err.Error(), label))
 }
 
 // Common problem writers. Add new slugs here, not inline in handlers.

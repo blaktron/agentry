@@ -1,6 +1,7 @@
 package api
 
 import (
+	"log/slog"
 	"net"
 	"net/http"
 	"net/netip"
@@ -47,10 +48,10 @@ type limitResult = ratelimit.Result
 // outside the chokepoint, so this is the one budget standing between them
 // and a client hammering them.
 func (s *Server) allowLogin(w http.ResponseWriter, r *http.Request) bool {
-	res := s.limits.Allow("login", clientIP(r), s.classes.login, s.classes.loginBurst)
+	res := s.limits.Allow(ratelimit.Login, clientIP(r), s.classes.login, s.classes.loginBurst)
 	writeRateLimitHeaders(w, res)
 	if !res.OK {
-		s.rateLimited(r, "login")
+		s.rateLimited(r, ratelimit.Login.Attr())
 		problemTooMany(w, r, "Too many sign-in and registration attempts. Wait for the Retry-After interval.")
 		return false
 	}
@@ -76,10 +77,10 @@ func writeRateLimitHeaders(w http.ResponseWriter, res limitResult) {
 }
 
 // rateLimited names a refusal for the log contract (docs/logging.md):
-// `event=http.rate_limited` with the class that refused, on the request's
-// id; the address and the actor are on the request's access line.
-func (s *Server) rateLimited(r *http.Request, class string) {
-	s.log.InfoContext(r.Context(), "rate limited", logevent.HTTPRateLimited.Attr(), "class", class, "route", routeClass(r))
+// `event=http.rate_limited` with the class or the ceiling that refused, on
+// the request's id; the address and the actor are on the request's access line.
+func (s *Server) rateLimited(r *http.Request, class slog.Attr) {
+	s.log.InfoContext(r.Context(), "rate limited", logevent.HTTPRateLimited.Attr(), class, "route", routeClass(r))
 }
 
 // clientIP is the caller's address as resolved once by withMiddleware, and

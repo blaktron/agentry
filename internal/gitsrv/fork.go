@@ -125,7 +125,7 @@ func (s *RepoStore) HasCommit(ctx context.Context, repoID uuid.UUID, commit stri
 // ReadFileAt reads the blob at path in commit. A path the commit does not
 // hold is fs.ErrNotExist, which trying again does not change.
 func (s *RepoStore) ReadFileAt(ctx context.Context, repoID uuid.UUID, commit, path string) ([]byte, error) {
-	if !reCommitID.MatchString(commit) || path == "" || strings.HasPrefix(path, "-") || strings.Contains(path, "..") {
+	if !reCommitID.MatchString(commit) || path == "" || strings.HasPrefix(path, "-") || hasParentElement(path) {
 		return nil, fmt.Errorf("gitsrv: %s:%s is not a file to read", commit, path)
 	}
 	dir := s.Path(repoID)
@@ -167,7 +167,7 @@ func (s *RepoStore) CommitFork(ctx context.Context, repoID uuid.UUID, c registry
 	}
 	files := append([]registry.ForkFile{{Path: c.ManifestPath, Content: c.Manifest}}, c.Files...)
 	for _, f := range files {
-		if f.Path == "" || strings.HasPrefix(f.Path, "-") || strings.Contains(f.Path, "..") || !filepath.IsLocal(f.Path) || hasGitComponent(f.Path) {
+		if f.Path == "" || strings.HasPrefix(f.Path, "-") || hasParentElement(filepath.ToSlash(f.Path)) || !filepath.IsLocal(f.Path) || hasGitComponent(f.Path) {
 			return "", fmt.Errorf("gitsrv: %q is not a path", f.Path)
 		}
 	}

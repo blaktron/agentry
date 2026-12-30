@@ -24,19 +24,19 @@ func TestPerSecondBudgetRefillsOverTime(t *testing.T) {
 	b, advance := withClock(t, time.Hour)
 	lim, burst := PerSecond(5), 1
 
-	if !b.Allow("webhook", "org-a", lim, burst).OK {
+	if !b.Allow(WebhookDelivery, "org-a", lim, burst).OK {
 		t.Fatal("the first delivery was refused")
 	}
-	if b.Allow("webhook", "org-a", lim, burst).OK {
+	if b.Allow(WebhookDelivery, "org-a", lim, burst).OK {
 		t.Fatal("a second delivery in the same instant was allowed past a burst of 1")
 	}
 	// 5/s means a token every 200ms.
 	advance(200 * time.Millisecond)
-	if !b.Allow("webhook", "org-a", lim, burst).OK {
+	if !b.Allow(WebhookDelivery, "org-a", lim, burst).OK {
 		t.Fatal("no token after 200ms at 5/s")
 	}
 	// A different org has its own budget: the limit is per org, not global.
-	if !b.Allow("webhook", "org-b", lim, burst).OK {
+	if !b.Allow(WebhookDelivery, "org-b", lim, burst).OK {
 		t.Fatal("a second org inherited the first one's exhausted bucket")
 	}
 }
@@ -48,7 +48,7 @@ func TestPerHourBudgetExhaustsAndRecovers(t *testing.T) {
 	lim, burst := PerHour(60), 60
 
 	for i := range 60 {
-		res := b.Allow("push", "repo-1", lim, burst)
+		res := b.Allow(Push, "repo-1", lim, burst)
 		if !res.OK {
 			t.Fatalf("push %d within the hourly budget was refused", i+1)
 		}
@@ -57,7 +57,7 @@ func TestPerHourBudgetExhaustsAndRecovers(t *testing.T) {
 			t.Fatalf("push %d: Limit %d, Remaining %d, want 60 and %d", i+1, res.Limit, res.Remaining, 59-i)
 		}
 	}
-	res := b.Allow("push", "repo-1", lim, burst)
+	res := b.Allow(Push, "repo-1", lim, burst)
 	if res.OK {
 		t.Fatal("the 61st push in an hour was allowed")
 	}
@@ -70,7 +70,7 @@ func TestPerHourBudgetExhaustsAndRecovers(t *testing.T) {
 	}
 	// One token per minute at 60/h.
 	advance(time.Minute)
-	if !b.Allow("push", "repo-1", lim, burst).OK {
+	if !b.Allow(Push, "repo-1", lim, burst).OK {
 		t.Fatal("no token a minute after exhausting a 60/h budget")
 	}
 }
@@ -97,9 +97,9 @@ func TestEvictionDropsOnlyIdleBuckets(t *testing.T) {
 	b, advance := withClock(t, time.Hour)
 	lim := PerHour(60)
 
-	b.Allow("push", "old", lim, 60)
+	b.Allow(Push, "old", lim, 60)
 	advance(90 * time.Minute)
-	b.Allow("push", "fresh", lim, 60)
+	b.Allow(Push, "fresh", lim, 60)
 	if b.Len() != 2 {
 		t.Fatalf("Len = %d, want 2 before eviction", b.Len())
 	}
@@ -115,9 +115,9 @@ func TestEvictionDropsOnlyIdleBuckets(t *testing.T) {
 
 	// Idle is since the last use, not since creation: a bucket made long ago
 	// and used a moment ago keeps its spent budget.
-	b.Allow("push", "busy", lim, 1)
+	b.Allow(Push, "busy", lim, 1)
 	advance(90 * time.Minute)
-	b.Allow("push", "busy", lim, 1)
+	b.Allow(Push, "busy", lim, 1)
 	b.evictIdle()
 	if _, ok := b.buckets["push|busy"]; !ok {
 		t.Fatal("eviction dropped a bucket used a moment ago, handing back its budget")
@@ -127,7 +127,7 @@ func TestEvictionDropsOnlyIdleBuckets(t *testing.T) {
 // A zero burst can admit nothing; it must refuse rather than divide by it.
 func TestZeroBurstRefusesWithoutPanicking(t *testing.T) {
 	b, _ := withClock(t, time.Hour)
-	res := b.Allow("c", "k", PerSecond(5), 0)
+	res := b.Allow(Login, "k", PerSecond(5), 0)
 	if res.OK {
 		t.Error("a zero burst admitted a request")
 	}
@@ -139,8 +139,8 @@ func TestZeroBurstRefusesWithoutPanicking(t *testing.T) {
 // A zero rate never refills; reporting Reset=0 would have clients hot-loop.
 func TestZeroRateReportsABackoff(t *testing.T) {
 	b, _ := withClock(t, time.Hour)
-	b.Allow("c", "k", 0, 1) // consume the single token
-	res := b.Allow("c", "k", 0, 1)
+	b.Allow(Login, "k", 0, 1) // consume the single token
+	res := b.Allow(Login, "k", 0, 1)
 	if res.OK {
 		t.Fatal("a zero-rate bucket refilled")
 	}
@@ -155,21 +155,21 @@ func TestZeroRateReportsABackoff(t *testing.T) {
 func TestClassesAreIndependent(t *testing.T) {
 	b, _ := withClock(t, time.Hour)
 	lim, burst := PerSecond(1), 1
-	if !b.Allow("push", "same-key", lim, burst).OK {
+	if !b.Allow(Push, "same-key", lim, burst).OK {
 		t.Fatal("first class refused")
 	}
 	// Same key, different class: a repo's push budget is not a webhook budget.
-	if !b.Allow("webhook", "same-key", lim, burst).OK {
+	if !b.Allow(WebhookDelivery, "same-key", lim, burst).OK {
 		t.Error("a second class shared the first one's bucket")
 	}
 }
 
 func TestAllowNConsumesMultiple(t *testing.T) {
 	b, _ := withClock(t, time.Hour)
-	if !b.AllowN("c", "k", PerHour(60), 60, 60).OK {
+	if !b.AllowN(Login, "k", PerHour(60), 60, 60).OK {
 		t.Fatal("consuming the whole burst at once was refused")
 	}
-	if b.Allow("c", "k", PerHour(60), 60).OK {
+	if b.Allow(Login, "k", PerHour(60), 60).OK {
 		t.Error("a token remained after the whole burst was consumed")
 	}
 }
@@ -182,7 +182,7 @@ func TestConcurrentAllowIsRaceFree(t *testing.T) {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			b.Allow("c", "shared", rate.Limit(1000), 1000)
+			b.Allow(Login, "shared", rate.Limit(1000), 1000)
 		}()
 	}
 	wg.Wait()
@@ -208,14 +208,14 @@ func TestMaxKeysBoundsTheStoreAndKeepsHeldCallers(t *testing.T) {
 	b.SetMaxKeys(3)
 	lim, burst := PerSecond(1), 1
 	for _, k := range []string{"a", "b", "c"} {
-		if !b.Allow("c", k, lim, burst).OK {
+		if !b.Allow(Login, k, lim, burst).OK {
 			t.Fatalf("%s was refused", k)
 		}
 	}
 	// A flood of new keys shares one bucket and grows nothing.
 	ok := 0
 	for i := 0; i < 1000; i++ {
-		if b.Allow("c", "new-"+string(rune('A'+i%26))+string(rune('a'+i/26%26)), lim, burst).OK {
+		if b.Allow(Login, "new-"+string(rune('A'+i%26))+string(rune('a'+i/26%26)), lim, burst).OK {
 			ok++
 		}
 	}
@@ -226,7 +226,7 @@ func TestMaxKeysBoundsTheStoreAndKeepsHeldCallers(t *testing.T) {
 		t.Fatalf("the store holds %d buckets, want at most the bound plus one overflow bucket", n)
 	}
 	// A key held before the bound keeps its own budget.
-	if b.Allow("c", "a", lim, burst).OK {
+	if b.Allow(Login, "a", lim, burst).OK {
 		t.Fatal("a held key got a fresh budget")
 	}
 }

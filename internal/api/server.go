@@ -593,6 +593,33 @@ func (s *Server) RegisterQueueHandlers(q queue.Client) {
 		}
 		return s.reg.StoreTagArchive(ctx, args, scan.QueuePipeline{Q: q})
 	})
+	// The release tags of a push, one a job, as the account that pushed
+	// stands now. A tag that keeps failing is given up on so that the ones
+	// after it are still submitted.
+	q.Register(registry.JobSubmitTags, func(ctx context.Context, job queue.Job) error {
+		var args registry.SubmitTagsArgs
+		if err := json.Unmarshal(job.Args, &args); err != nil {
+			return fmt.Errorf("%s: bad args: %w", registry.JobSubmitTags, err)
+		}
+		if len(args.Tags) == 0 {
+			return nil
+		}
+		p, _, err := s.PrincipalForUser(ctx, args.ActorID)
+		if err == nil {
+			err = s.reg.SubmitPushedTag(ctx, args, p, scan.QueuePipeline{Q: q})
+		}
+		if err != nil && job.Attempt < registry.SubmitTagsAttempts {
+			return err
+		}
+		if err != nil {
+			s.reg.LogTagRefused(ctx, args.AgentID, args.Tags[0].Tag, err)
+		}
+		if args.Tags = args.Tags[1:]; len(args.Tags) == 0 {
+			return nil
+		}
+		_, err = q.Enqueue(ctx, registry.JobSubmitTags, "sandbox", args, queue.WithMaxAttempts(registry.SubmitTagsAttempts))
+		return err
+	})
 	// A fork's repository copy and first submission, as the
 	// account that forked stands now.
 	q.Register(registry.JobCopyFork, func(ctx context.Context, job queue.Job) error {
@@ -613,6 +640,7 @@ func (s *Server) RegisterQueueHandlers(q queue.Client) {
 	s.registerFoldIn(q)             // the fold-in sweep and the pending members digest (handlers_fold_in.go)
 	s.registerStaffChangedEvent(q)  // staff.changed for the extensions (identity_events.go)
 	s.registerTrustedDeviceSweep(q) // remembered browsers past their expiry (trusted_device_sweep.go)
+	s.registerIdempotencySweep(q)   // Idempotency-Key records past their expiry (idempotency.go)
 	if s.knowledge != nil {
 		s.knowledge.RegisterHandlers(q) // the knowledge pack scan (internal/knowledge)
 	}
@@ -666,7 +694,6 @@ func (s *Server) requireDB(w http.ResponseWriter, r *http.Request) bool {
 // GetMeta implements GET /api/v1/meta: server version + feature flags.
 func (s *Server) GetMeta(w http.ResponseWriter, r *http.Request) {
 	features := map[string]bool{
-		"redis":   s.cfg.Redis.URL != "",
 		"signing": s.cfg.Signing.Kind != "none",
 		"judge":   s.cfg.Judge.Provider != "none",
 		"s3":      s.cfg.Storage.Kind == "s3",
@@ -1042,7 +1069,6 @@ func NewHandlerWithGit(s *Server, mountGit func(httpmux.Mux)) http.Handler {
 			API:          apiHandler,
 			Mode:         s.cfg.UI.Mode,
 			SiteURL:      s.cfg.Web.URL,
-			BaseURL:      s.cfg.BaseURL,
 			Brand:        s.uiBrand(),
 			Providers:    s.socialProviders(),
 			IdPLogoutURL: s.cfg.Auth.IdPLogoutURL,

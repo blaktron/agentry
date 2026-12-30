@@ -154,9 +154,7 @@ func Declaration(manifestJSON []byte) rules.Declared {
 			d.Egress = append(d.Egress, strings.ToLower(h))
 		}
 	}
-	for _, h := range c.RemoteServerHosts() {
-		d.ServerHosts = append(d.ServerHosts, strings.ToLower(h))
-	}
+	d.ServerHosts = c.RemoteServerHosts()
 	d.MCPServers = len(c.MCPServers) > 0
 	// A browser's hosts are hosts the release declares. A
 	// line that does not read declares none here, the side this rating

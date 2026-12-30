@@ -218,7 +218,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ==============================================================================
-github.com/aws/aws-sdk-go-v2 v1.49.0
+github.com/aws/aws-sdk-go-v2 v1.51.4
 License: Apache-2.0 AND BSD-3-Clause
 ------------------------------------------------------------------------------
 
@@ -464,7 +464,7 @@ Copyright 2015 Amazon.com, Inc. or its affiliates. All Rights Reserved.
 Copyright 2014-2015 Stripe, Inc.
 
 ==============================================================================
-github.com/aws/aws-sdk-go-v2/aws/protocol/eventstream v1.7.29
+github.com/aws/aws-sdk-go-v2/aws/protocol/eventstream v1.8.4
 License: Apache-2.0
 ------------------------------------------------------------------------------
 
@@ -672,7 +672,7 @@ License: Apache-2.0
    limitations under the License.
 
 ==============================================================================
-github.com/aws/aws-sdk-go-v2/config v1.33.26
+github.com/aws/aws-sdk-go-v2/config v1.34.5
 License: Apache-2.0
 ------------------------------------------------------------------------------
 
@@ -880,7 +880,7 @@ License: Apache-2.0
    limitations under the License.
 
 ==============================================================================
-github.com/aws/aws-sdk-go-v2/credentials v1.21.7
+github.com/aws/aws-sdk-go-v2/credentials v1.22.5
 License: Apache-2.0
 ------------------------------------------------------------------------------
 
@@ -1088,7 +1088,7 @@ License: Apache-2.0
    limitations under the License.
 
 ==============================================================================
-github.com/aws/aws-sdk-go-v2/feature/ec2/imds v1.20.12
+github.com/aws/aws-sdk-go-v2/feature/ec2/imds v1.20.19
 License: Apache-2.0
 ------------------------------------------------------------------------------
 
@@ -1296,7 +1296,7 @@ License: Apache-2.0
    limitations under the License.
 
 ==============================================================================
-github.com/aws/aws-sdk-go-v2/internal/configsources v1.5.15
+github.com/aws/aws-sdk-go-v2/internal/configsources v1.5.22
 License: Apache-2.0
 ------------------------------------------------------------------------------
 
@@ -1504,7 +1504,7 @@ License: Apache-2.0
    limitations under the License.
 
 ==============================================================================
-github.com/aws/aws-sdk-go-v2/internal/endpoints/v2 v2.8.15
+github.com/aws/aws-sdk-go-v2/internal/endpoints/v2 v2.8.22
 License: Apache-2.0
 ------------------------------------------------------------------------------
 
@@ -1712,7 +1712,7 @@ License: Apache-2.0
    limitations under the License.
 
 ==============================================================================
-github.com/aws/aws-sdk-go-v2/internal/v4a v1.5.15
+github.com/aws/aws-sdk-go-v2/internal/v4a v1.5.22
 License: Apache-2.0
 ------------------------------------------------------------------------------
 
@@ -1920,7 +1920,7 @@ License: Apache-2.0
    limitations under the License.
 
 ==============================================================================
-github.com/aws/aws-sdk-go-v2/service/bedrockruntime v1.64.3
+github.com/aws/aws-sdk-go-v2/service/bedrockruntime v1.66.5
 License: Apache-2.0
 ------------------------------------------------------------------------------
 
@@ -2128,7 +2128,7 @@ License: Apache-2.0
    limitations under the License.
 
 ==============================================================================
-github.com/aws/aws-sdk-go-v2/service/internal/accept-encoding v1.13.27
+github.com/aws/aws-sdk-go-v2/service/internal/accept-encoding v1.13.34
 License: Apache-2.0
 ------------------------------------------------------------------------------
 
@@ -2336,7 +2336,7 @@ License: Apache-2.0
    limitations under the License.
 
 ==============================================================================
-github.com/aws/aws-sdk-go-v2/service/internal/checksum v1.11.16
+github.com/aws/aws-sdk-go-v2/service/internal/checksum v1.11.23
 License: Apache-2.0
 ------------------------------------------------------------------------------
 
@@ -2544,7 +2544,7 @@ License: Apache-2.0
    limitations under the License.
 
 ==============================================================================
-github.com/aws/aws-sdk-go-v2/service/internal/presigned-url v1.14.15
+github.com/aws/aws-sdk-go-v2/service/internal/presigned-url v1.14.22
 License: Apache-2.0
 ------------------------------------------------------------------------------
 
@@ -2752,7 +2752,7 @@ License: Apache-2.0
    limitations under the License.
 
 ==============================================================================
-github.com/aws/aws-sdk-go-v2/service/internal/s3shared v1.20.15
+github.com/aws/aws-sdk-go-v2/service/internal/s3shared v1.21.4
 License: Apache-2.0
 ------------------------------------------------------------------------------
 
@@ -2960,7 +2960,7 @@ License: Apache-2.0
    limitations under the License.
 
 ==============================================================================
-github.com/aws/aws-sdk-go-v2/service/kms v1.63.3
+github.com/aws/aws-sdk-go-v2/service/kms v1.66.2
 License: Apache-2.0
 ------------------------------------------------------------------------------
 
@@ -3168,7 +3168,7 @@ License: Apache-2.0
    limitations under the License.
 
 ==============================================================================
-github.com/aws/aws-sdk-go-v2/service/s3 v1.117.1
+github.com/aws/aws-sdk-go-v2/service/s3 v1.119.5
 License: Apache-2.0
 ------------------------------------------------------------------------------
 
@@ -3376,7 +3376,7 @@ License: Apache-2.0
    limitations under the License.
 
 ==============================================================================
-github.com/aws/aws-sdk-go-v2/service/signin v1.14.3
+github.com/aws/aws-sdk-go-v2/service/signin v1.16.5
 License: Apache-2.0
 ------------------------------------------------------------------------------
 
@@ -3584,7 +3584,7 @@ License: Apache-2.0
    limitations under the License.
 
 ==============================================================================
-github.com/aws/aws-sdk-go-v2/service/sso v1.39.8
+github.com/aws/aws-sdk-go-v2/service/sso v1.41.5
 License: Apache-2.0
 ------------------------------------------------------------------------------
 
@@ -3792,7 +3792,7 @@ License: Apache-2.0
    limitations under the License.
 
 ==============================================================================
-github.com/aws/aws-sdk-go-v2/service/ssooidc v1.44.8
+github.com/aws/aws-sdk-go-v2/service/ssooidc v1.46.5
 License: Apache-2.0
 ------------------------------------------------------------------------------
 
@@ -4000,7 +4000,7 @@ License: Apache-2.0
    limitations under the License.
 
 ==============================================================================
-github.com/aws/aws-sdk-go-v2/service/sts v1.54.0
+github.com/aws/aws-sdk-go-v2/service/sts v1.57.5
 License: Apache-2.0
 ------------------------------------------------------------------------------
 
@@ -4208,7 +4208,7 @@ License: Apache-2.0
    limitations under the License.
 
 ==============================================================================
-github.com/aws/smithy-go v1.28.13
+github.com/aws/smithy-go v1.33.1
 License: Apache-2.0 AND BSD-3-Clause
 ------------------------------------------------------------------------------
 
@@ -4482,7 +4482,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ==============================================================================
-github.com/cenkalti/backoff/v7 v7.0.3
+github.com/cenkalti/backoff/v7 v7.1.5
 License: MIT
 ------------------------------------------------------------------------------
 
@@ -4770,7 +4770,7 @@ This product includes software developed at CoreOS, Inc.
 (http://www.coreos.com/).
 
 ==============================================================================
-github.com/dlclark/regexp2/v2 v2.14.0
+github.com/dlclark/regexp2/v2 v2.19.0
 License: MIT
 ------------------------------------------------------------------------------
 
@@ -4797,7 +4797,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ==============================================================================
-github.com/getkin/kin-openapi v0.153.0
+github.com/getkin/kin-openapi v0.154.0
 License: MIT
 ------------------------------------------------------------------------------
 
@@ -5478,7 +5478,7 @@ License: Apache-2.0
    limitations under the License.
 
 ==============================================================================
-github.com/go-openapi/jsonpointer v1.0.3
+github.com/go-openapi/jsonpointer v1.0.6
 License: Apache-2.0
 ------------------------------------------------------------------------------
 
@@ -6056,7 +6056,7 @@ OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION
 WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 ==============================================================================
-github.com/jackc/pgx/v5 v5.13.0
+github.com/jackc/pgx/v5 v5.14.1
 License: MIT
 ------------------------------------------------------------------------------
 
@@ -6112,7 +6112,7 @@ OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION
 WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 ==============================================================================
-github.com/klauspost/compress v1.20.5
+github.com/klauspost/compress v1.21.0
 License: Apache-2.0 AND BSD-3-Clause AND MIT
 ------------------------------------------------------------------------------
 
@@ -6543,7 +6543,7 @@ OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ==============================================================================
-github.com/oapi-codegen/runtime v1.9.1
+github.com/oapi-codegen/runtime v1.10.1
 License: Apache-2.0
 ------------------------------------------------------------------------------
 
@@ -6805,9 +6805,9 @@ IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN
 CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 ==============================================================================
-github.com/riverqueue/river v0.51.2
+github.com/riverqueue/river v0.51.3
 License: MPL-2.0
-Used unmodified. Source: https://github.com/riverqueue/river at version v0.51.2.
+Used unmodified. Source: https://github.com/riverqueue/river at version v0.51.3.
 ------------------------------------------------------------------------------
 
 Mozilla Public License Version 2.0
@@ -7185,9 +7185,9 @@ Exhibit B - "Incompatible With Secondary Licenses" Notice
   defined by the Mozilla Public License, v. 2.0.
 
 ==============================================================================
-github.com/riverqueue/river/riverdriver v0.51.2
+github.com/riverqueue/river/riverdriver v0.51.3
 License: MPL-2.0
-Used unmodified. Source: https://github.com/riverqueue/river at version v0.51.2.
+Used unmodified. Source: https://github.com/riverqueue/river at version v0.51.3.
 ------------------------------------------------------------------------------
 
 Mozilla Public License Version 2.0
@@ -7565,9 +7565,9 @@ Exhibit B - "Incompatible With Secondary Licenses" Notice
   defined by the Mozilla Public License, v. 2.0.
 
 ==============================================================================
-github.com/riverqueue/river/riverdriver/riverpgxv5 v0.51.2
+github.com/riverqueue/river/riverdriver/riverpgxv5 v0.51.3
 License: MPL-2.0
-Used unmodified. Source: https://github.com/riverqueue/river at version v0.51.2.
+Used unmodified. Source: https://github.com/riverqueue/river at version v0.51.3.
 ------------------------------------------------------------------------------
 
 Mozilla Public License Version 2.0
@@ -7945,9 +7945,9 @@ Exhibit B - "Incompatible With Secondary Licenses" Notice
   defined by the Mozilla Public License, v. 2.0.
 
 ==============================================================================
-github.com/riverqueue/river/rivershared v0.51.2
+github.com/riverqueue/river/rivershared v0.51.3
 License: MIT AND MPL-2.0
-Used unmodified. Source: https://github.com/riverqueue/river at version v0.51.2.
+Used unmodified. Source: https://github.com/riverqueue/river at version v0.51.3.
 ------------------------------------------------------------------------------
 
 LICENSE (MPL-2.0)
@@ -8351,9 +8351,9 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ==============================================================================
-github.com/riverqueue/river/rivertype v0.51.2
+github.com/riverqueue/river/rivertype v0.51.3
 License: MPL-2.0
-Used unmodified. Source: https://github.com/riverqueue/river at version v0.51.2.
+Used unmodified. Source: https://github.com/riverqueue/river at version v0.51.3.
 ------------------------------------------------------------------------------
 
 Mozilla Public License Version 2.0
@@ -9126,7 +9126,7 @@ THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ==============================================================================
-github.com/tidwall/gjson v1.21.2
+github.com/tidwall/gjson v1.22.3
 License: MIT
 ------------------------------------------------------------------------------
 
@@ -9152,7 +9152,7 @@ IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN
 CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 ==============================================================================
-github.com/tidwall/match v1.2.0
+github.com/tidwall/match v1.2.3
 License: MIT
 ------------------------------------------------------------------------------
 
@@ -9178,7 +9178,7 @@ IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN
 CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 ==============================================================================
-github.com/tidwall/pretty v1.3.1
+github.com/tidwall/pretty v1.4.0
 License: MIT
 ------------------------------------------------------------------------------
 
@@ -9230,7 +9230,7 @@ IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN
 CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 ==============================================================================
-github.com/yuin/goldmark v1.8.7
+github.com/yuin/goldmark v1.8.8
 License: MIT
 ------------------------------------------------------------------------------
 
@@ -11150,7 +11150,7 @@ THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ==============================================================================
-go.opentelemetry.io/proto/slim/otlp v1.11.1
+go.opentelemetry.io/proto/slim/otlp v1.12.0
 License: Apache-2.0
 ------------------------------------------------------------------------------
 
@@ -11614,7 +11614,7 @@ Copyright 2025 The go-yaml Project Contributors
 http://www.apache.org/licenses/LICENSE-2.0
 
 ==============================================================================
-golang.org/x/crypto v0.60.0
+golang.org/x/crypto v0.62.0
 License: BSD-3-Clause
 ------------------------------------------------------------------------------
 
@@ -11647,7 +11647,7 @@ THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ==============================================================================
-golang.org/x/net v0.64.0
+golang.org/x/net v0.65.0
 License: BSD-3-Clause
 ------------------------------------------------------------------------------
 
@@ -11746,7 +11746,7 @@ THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ==============================================================================
-golang.org/x/sys v0.50.0
+golang.org/x/sys v0.51.0
 License: BSD-3-Clause
 ------------------------------------------------------------------------------
 
@@ -11779,7 +11779,7 @@ THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ==============================================================================
-golang.org/x/text v0.44.0
+golang.org/x/text v0.45.0
 License: BSD-3-Clause
 ------------------------------------------------------------------------------
 

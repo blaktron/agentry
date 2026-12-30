@@ -173,14 +173,16 @@ func (s *Service) rebuildAndStore(ctx context.Context, a Agent, v Version) error
 	return nil
 }
 
-// ReconcileStuckSubmissions is the watchdog for handed-off git-tag
-// submissions whose archive was never stored (a store job out of retries,
-// a digest mismatch, a worker without the git volume): past the cap, each
-// is rejected through scanning with a pipeline-error cause, so it is never
-// served and an extension that charged for it refunds. It is not routed
-// to review, since a reviewer's approval would publish a version with no
-// archive behind it. Returns how many it rejected.
-func (s *Service) ReconcileStuckSubmissions(ctx context.Context) (int, error) {
+// ReconcileStuckSubmissions is the watchdog for versions still `submitted`
+// past the cap. An upload's archive is stored before its version is recorded,
+// so it is taken into the scan, on pipeline: its publisher cannot send the
+// version again. A handed-off git-tag submission's archive was never stored (a
+// store job out of retries, a digest mismatch, a worker without the git
+// volume): it is rejected through scanning with a pipeline-error cause, so it
+// is never served and an extension that charged for it refunds. It is not
+// routed to review, since a reviewer's approval would publish a version with
+// no archive behind it. Returns how many it rejected.
+func (s *Service) ReconcileStuckSubmissions(ctx context.Context, pipeline Pipeline) (int, error) {
 	rows, err := s.st.Queries().ListStuckSubmittedVersions(ctx, storegen.ListStuckSubmittedVersionsParams{
 		UpdatedAt: time.Now().Add(-StuckSubmissionCap), Limit: 200,
 	})
@@ -191,6 +193,14 @@ func (s *Service) ReconcileStuckSubmissions(ctx context.Context) (int, error) {
 	reason := fmt.Sprintf("this version's archive was not stored within %s of the tag push, so it was rejected; push a new version tag", StuckSubmissionCap)
 	moved := 0
 	for _, v := range rows {
+		if v.Source != SourceGitTag {
+			if err := s.enterStuckUpload(ctx, v, pipeline); err != nil {
+				s.logger().Error("registry: watchdog could not take a stuck upload into its scan", "version", v.ID, "err", err)
+				continue
+			}
+			s.logger().Warn("registry: stuck upload taken into its scan", "version", v.ID)
+			continue
+		}
 		// Both moves in one transaction, from `submitted` only: a version
 		// left half-way in `scanning` would reach review through the scan
 		// watchdog, where an approval publishes it with no archive.
@@ -226,4 +236,24 @@ func (s *Service) ReconcileStuckSubmissions(ctx context.Context) (int, error) {
 		moved++
 	}
 	return moved, nil
+}
+
+// enterStuckUpload takes an upload left in `submitted` into the machine, and
+// sends the submission event it never sent.
+func (s *Service) enterStuckUpload(ctx context.Context, v Version, pipeline Pipeline) error {
+	row, err := s.st.Queries().GetAgentByID(ctx, v.AgentID)
+	if err != nil {
+		return err
+	}
+	a, err := s.Resolve(ctx, row.Namespace, row.Name)
+	if err != nil {
+		return err
+	}
+	_, err = s.enterPipeline(ctx, a, v.ID, map[string]any{
+		"version": v.Version, "source": v.Source, "channel": v.Channel,
+	}, audit.Event{ActorKind: audit.ActorSystem}, pipeline)
+	if errors.Is(err, ErrScanNotScheduled) {
+		return nil // it is in `scanning`, and the scan watchdog has it
+	}
+	return err
 }

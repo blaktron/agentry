@@ -78,9 +78,8 @@ func (p *Pipeline) draftRevision(ctx context.Context, v *storegen.AgentVersion, 
 	switch v.Source {
 	case SourceDrafterRevision:
 		// Proved at its publish scan against the release it revised; the
-		// proof is about the version's own bytes, which never change. A
-		// rescan diffs against whatever release is newest then, which may
-		// be a later one, and the benefit holds against it as well.
+		// proof is about the version's own bytes, which never change, so
+		// the benefit holds whichever release a rescan compares it with.
 		if v.DraftBaseline == nil {
 			return nil, nil
 		}

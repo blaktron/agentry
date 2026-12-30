@@ -53,7 +53,7 @@ func (p Pool) sumParams(except uuid.UUID) storegen.SumKnowledgeBytesOfPoolParams
 // always taken; one that grows must fit under an enabled cap.
 func (p Pool) fits(others, cur, next int64) error {
 	if c := p.Cap; next > cur && (!c.Enabled || (c.Max > 0 && others+next > c.Max)) {
-		return &AllocationError{Bytes: others + next, Max: c.Max}
+		return &AllocationError{Bytes: others + next, Max: c.Max, Off: !c.Enabled}
 	}
 	return nil
 }

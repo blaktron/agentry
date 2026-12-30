@@ -145,14 +145,14 @@ func (c Caps) Browser() (b *manifest.Browser, declared, ok bool) {
 	return b, true, true
 }
 
-// RemoteServerHosts are the hosts of the manifest's remote MCP servers:
-// network the release reaches, through the runner's bridge, as surely as
-// through network.egress.
+// RemoteServerHosts are the hosts of the manifest's remote MCP servers,
+// lowercased: network the release reaches, through the runner's bridge, as
+// surely as through network.egress.
 func (c Caps) RemoteServerHosts() []string {
 	var out []string
 	for _, srv := range c.MCPServers {
 		if h := srv.RemoteHost(); h != "" {
-			out = append(out, h)
+			out = append(out, strings.ToLower(h))
 		}
 	}
 	return out

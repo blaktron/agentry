@@ -4,9 +4,11 @@ import (
 	"context"
 	"encoding/json"
 	"io"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"slices"
 	"strings"
 	"testing"
 
@@ -430,6 +432,78 @@ func TestLogoutRevokesAndClears(t *testing.T) {
 	}
 	if w := post(h, "/ui/logout", url.Values{}, nil, sessCookie, csrfCookieV); w.Code != http.StatusForbidden {
 		t.Fatalf("logout without the form token: %d", w.Code)
+	}
+}
+
+// Sign-out ends where the deployment's configuration says and clears the
+// cookies, whatever the API answers.
+func TestLogoutGoesWhereItIsConfigured(t *testing.T) {
+	for name, tc := range map[string]struct {
+		opt    Options
+		status int
+		body   string
+		want   string
+	}{
+		"the provider's sign-out":            {Options{IdPLogoutURL: "https://idp.example/logout", SiteURL: "https://site.example"}, http.StatusNoContent, "", "https://idp.example/logout"},
+		"the site, with no provider address": {Options{SiteURL: "https://site.example"}, http.StatusNoContent, "", "https://site.example/"},
+		"an address in the API's answer":     {Options{IdPLogoutURL: "https://idp.example/logout"}, http.StatusOK, `{"idpLogoutUrl":"https://elsewhere.example/"}`, "https://idp.example/logout"},
+		"the API failing":                    {Options{IdPLogoutURL: "https://idp.example/logout"}, http.StatusInternalServerError, `{}`, "https://idp.example/logout"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			calls := 0
+			tc.opt.API = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.Method == http.MethodPost && r.URL.Path == "/api/v1/auth/logout" {
+					calls++
+				}
+				w.WriteHeader(tc.status)
+				_, _ = io.WriteString(w, tc.body)
+			})
+			w := post(newUI(t, tc.opt), "/ui/logout", url.Values{"_csrf": {fakeCSRF}}, nil, sessCookie, csrfCookieV)
+			if w.Code != http.StatusSeeOther || w.Header().Get("Location") != tc.want || calls != 1 {
+				t.Fatalf("sign-out: %d to %q after %d API calls, want %s after one", w.Code, w.Header().Get("Location"), calls, tc.want)
+			}
+			if got := len(w.Result().Cookies()); got != 2 {
+				t.Errorf("%d cookies cleared, want both", got)
+			}
+		})
+	}
+}
+
+// An in-process call carries what the API decides on: the browser's cookies,
+// its User-Agent, the form's CSRF token and the browser request's context,
+// where the middleware put the client address. Nothing else of the browser's
+// request reaches the API.
+func TestAnAPICallCarriesOnlyWhatTheAPIReads(t *testing.T) {
+	type ctxKey struct{}
+	var got *http.Request
+	h := newUI(t, Options{API: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		got = r
+		w.WriteHeader(http.StatusNoContent)
+	})})
+	r := httptest.NewRequest(http.MethodPost, "/ui/logout", strings.NewReader(url.Values{"_csrf": {fakeCSRF}}.Encode()))
+	r = r.WithContext(context.WithValue(r.Context(), ctxKey{}, "the browser's"))
+	for k, v := range map[string]string{
+		"Content-Type": "application/x-www-form-urlencoded", "Sec-Fetch-Site": "same-origin", "User-Agent": "browser/1",
+		"X-Forwarded-For": "203.0.113.9", "X-Forwarded-Proto": "https", "X-Forwarded-Host": "registry.example", "X-Real-IP": "203.0.113.9",
+		"Accept-Language": "fr", "Authorization": "Bearer x",
+	} {
+		r.Header.Set(k, v)
+	}
+	r.AddCookie(sessCookie)
+	r.AddCookie(csrfCookieV)
+	h.ServeHTTP(httptest.NewRecorder(), r)
+	if got == nil {
+		t.Fatal("sign-out did not call the API")
+	}
+	if got.Context().Value(ctxKey{}) != "the browser's" {
+		t.Error("the call does not run under the browser request's context")
+	}
+	want := http.Header{
+		"Accept": {"application/json"}, "User-Agent": {"browser/1"}, "X-Agentry-Csrf": {fakeCSRF},
+		"Cookie": r.Header["Cookie"],
+	}
+	if !maps.EqualFunc(got.Header, want, slices.Equal) {
+		t.Errorf("the call carries %v, want %v", got.Header, want)
 	}
 }
 

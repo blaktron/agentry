@@ -139,10 +139,17 @@ what lets you give the scanning workers a no-egress security group.
 
 Whatever `api` replicas must see alike lives in the database, not in any one
 process: sessions and the job queue, so a login started on one replica
-completes on another. Nothing has to be enabled for that;
-Redis (`AGENTRY_REDIS_URL`) remains optional and unused by these. What is
-still per process is the rate-limit buckets, which an N-replica
-deployment multiplies by N (the edge's limits are the ones that hold).
+completes on another. Nothing has to be enabled for that, and the server
+uses no Redis. What is still per process is the rate-limit buckets, which an
+N-replica deployment multiplies by N (the edge's limits are the ones that
+hold).
+
+Older versions accepted a Redis address (`redis.url`, `AGENTRY_REDIS_URL`,
+the chart's `secret.redisUrl`) and did nothing with it except report
+`features.redis` on `GET /api/v1/meta`. The setting and the flag are gone.
+Delete the `redis:` section from `agentry.yaml` before upgrading, because an
+unknown key stops the server at startup. The environment variable, the chart
+value and a key of that name in an existing Secret are ignored.
 
 ### The Helm chart
 
@@ -240,12 +247,12 @@ reference:
 - `objectStoreCredentials.existingSecret` — object-store credentials
   (`AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`), injected into the api and
   worker pods only; the git role never touches the store. A `v*` tag
-  pushed there is recorded by the git role and its archive is stored by a
-  worker, which rebuilds it from the recorded commit and stores it only if
-  the digest matches. So the worker needs the git volume
-  (`worker.mountGitData`, the default). A tag submission whose archive is
-  not stored within two hours is rejected, and the publisher pushes a new
-  version tag.
+  pushed there is checked by the git role, which tells the pusher when it
+  would be refused, and submitted by a worker, which builds the version from
+  the repository and stores its archive. So the worker needs the git volume
+  (`worker.mountGitData`, the default). A tag that the worker refuses, or
+  cannot submit in eight attempts, does not become a version and is logged as
+  `git.push_refused`.
 - `secret.existingSecret` (or the chart's own Secret) — each role gets only
   the keys it uses. The git role, which takes untrusted
   pushes, gets `AGENTRY_DATABASE_URL` and `AGENTRY_AUTH_SEALING_KEY`. The
@@ -509,6 +516,20 @@ Generate a sealing key:
 openssl rand -base64 32
 ```
 
+### Database connections
+
+Each process keeps its own pool of PostgreSQL connections. `database.maxConns`
+(`AGENTRY_DATABASE_MAX_CONNS`, the chart's `config.databaseMaxConns`) is the
+most one process opens. Unset or 0, the size is `pool_max_conns` in the
+database URL if it has one, else the number of CPUs and at least 4, which is
+small for an api that serves many people on a small machine.
+
+Count every process that connects before raising it: each replica of `api`,
+`git` and `worker` has its own pool, a rolling update runs the old and the new
+replicas side by side, and other applications may share the server. The sum
+must stay below the server's `max_connections` (`SHOW max_connections;`), with
+a few left over for you.
+
 ### Object storage and KMS signing
 
 `storage.kind: local` keeps release archives on disk under `storage.localDir`.
@@ -651,7 +672,7 @@ Env: `AGENTRY_AUDIT_STREAM_KIND`, `AGENTRY_AUDIT_STREAM_DIR`,
 `AGENTRY_AUDIT_STREAM_FLUSH`, `AGENTRY_AUDIT_STREAM_S3_BUCKET`,
 `AGENTRY_AUDIT_RETENTION_DAYS`.
 
-- `file` appends one `audit-YYYY-MM-DD.ndjson` per UTC day to `streamDir`.
+- `file` appends one `audit-YYYYMMDD.ndjson` per UTC day to `streamDir`.
   Rotate and ship those with whatever you already use.
 - `log` mirrors every event as one line on the server's own log,
   `event=audit.<action>` ([the log contract](logging.md)), so it lands
@@ -680,7 +701,10 @@ Size your storage for the upper bound.
 Each month's partition is created ahead of time: every process creates this
 month's and the next month's when it starts, and the worker checks again every
 hour. If neither has happened, events are still recorded, in
-`audit_events_default`, which pruning leaves alone.
+`audit_events_default`, and the worker's next check moves them into their
+month's partition. Audited changes wait while it copies a month. A process that
+finds events in the default partition when it starts logs a warning with their
+number.
 
 ### Notification email
 
@@ -768,7 +792,7 @@ through the entitlements resolver. The defaults:
 | `limits.archiveMaxFileBytes` / `archiveMaxImageFileBytes` | 2 MiB / 5 MiB | any one file, images by extension |
 | `limits.archiveMaxTextBytes` | 1 MiB | the text files in total — the prose the scanners read in full; a package cannot spread an oversized instruction set across many files (V8) |
 | `limits.gitPushesPerHour` | 60 | per repository, spent at one admission point whichever transport the push arrives on — smart HTTP or SSH |
-| `limits.gitConcurrentPerIP` | 20 | concurrent git operations (clone, fetch, push, over smart HTTP or SSH) from one client address; past it the operation is refused at once (HTTP 429, or a message over SSH) rather than queued. The address is the one resolved through the declared proxies: behind a proxy set `http.trustedProxyCIDRs` and, for SSH, `git.sshProxyProtocolCIDRs`, or every client shares the proxy's budget. Beside it stand fixed caps of 4 per repository and 32 per process |
+| `limits.gitConcurrentPerIP` | 20 | concurrent git operations (clone, fetch, push, over smart HTTP or SSH) from one client address; past it the operation is refused at once (HTTP 429, or a message over SSH) rather than queued. The address is the one resolved through the declared proxies: behind a proxy set `http.trustedProxyCIDRs` and, for SSH, `git.sshProxyProtocolCIDRs`, or every client shares the proxy's budget. Beside it stand fixed caps of 4 per repository and 32 per process. Of the 4 of one repository an address has at most 2, and its next operation waits; the time the registry takes to decide what a caller may read counts too. An operation whose client sends or takes nothing for a minute is ended |
 | `limits.sshKeyOffersPerMin` | 60 | public keys one source address may offer the git SSH listener per minute, spent before the key is looked up; past it the offer is refused without a database lookup |
 | `limits.agentsPerUserNamespace` / `agentsPerOrgNamespace` | 200 / 500 | |
 | `limits.versionsPerDay` | 20 | per agent |
@@ -930,9 +954,10 @@ compose override that gives the server another writable path mounts a volume
 or tmpfs for it. The edge, the object store, the mail catcher and the
 database keep their images' defaults.
 
-Every image in `docker-compose.yaml` is named by tag and digest
-(`name:tag@sha256:…`, the digest of the multi-architecture index), so a pull
-fetches the image that was tested. `make bump-pins` moves each digest to what
+Every image in `docker-compose.yaml`, and every image the Dockerfiles build
+from, is named by tag and digest (`name:tag@sha256:…`, the digest of the
+multi-architecture index), so a pull or a build fetches the image that was
+tested. `make bump-pins` moves each digest to what
 its tag serves now; to move to another version, change the tag and run it.
 `scripts/compose-pins.sh check --online` reports a pinned digest the registry
 no longer serves, or a tag that has moved since the pin was written.

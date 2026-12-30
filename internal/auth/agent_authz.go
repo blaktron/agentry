@@ -195,3 +195,16 @@ func hasAnyScope(have []string, want []Scope) bool {
 	}
 	return false
 }
+
+// ScopesFor returns the token scopes that admit an action, any one of which
+// is enough, or none when no token may take it. agentScoped says the action
+// is decided on a QuickAgent.
+func ScopesFor(act Action, agentScoped bool) []Scope {
+	if agentScoped {
+		return append([]Scope(nil), agentScopeFor[act]...)
+	}
+	if sc, ok := scopeFor[act]; ok {
+		return []Scope{sc}
+	}
+	return nil
+}

@@ -87,10 +87,9 @@ truncation never makes two roles' names one. */ -}}
   Every role holds the database URL and the auth sealing key (config
   validation requires the key outside dev, and git keys its tag-push hash from
   it). The api and the worker also send mail and unwrap the knowledge scan;
-  the api alone exchanges the sign-in provider's OIDC code and reports
-  features.redis. So the git role, which takes untrusted pushes, holds no
-  mail, knowledge or sign-in credential, and the worker none of the api's
-  OIDC ones.
+  the api alone exchanges the sign-in provider's OIDC code. So the git role,
+  which takes untrusted pushes, holds no mail, knowledge or sign-in
+  credential, and the worker none of the api's OIDC ones.
   Include with: {{- include "agentry.agentrydEnv" (dict "ctx" . "role" "api") | nindent 12 }}
 */}}
 {{- define "agentry.agentrydEnv" -}}
@@ -121,14 +120,6 @@ truncation never makes two roles' names one. */ -}}
     secretKeyRef:
       name: {{ $secret }}
       key: AGENTRY_KNOWLEDGE_SEALING_KEY
-      optional: true
-{{- end }}
-{{- if and $api (or $ctx.Values.secret.redisUrl $existing) }}
-- name: AGENTRY_REDIS_URL
-  valueFrom:
-    secretKeyRef:
-      name: {{ $secret }}
-      key: AGENTRY_REDIS_URL
       optional: true
 {{- end }}
 {{- if and $apiOrWorker (or $ctx.Values.secret.smtpPassword $existing) }}

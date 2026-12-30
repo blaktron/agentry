@@ -41,7 +41,7 @@ func TestRateLimitHeadersCountDownAndRefuse(t *testing.T) {
 	lim := rate.Limit(1)
 
 	for i := 0; i < burst; i++ {
-		res := rl.Allow("authed", "u1", lim, burst)
+		res := rl.Allow(ratelimit.Authed, "u1", lim, burst)
 		if !res.OK {
 			t.Fatalf("request %d within the burst was refused", i+1)
 		}
@@ -53,7 +53,7 @@ func TestRateLimitHeadersCountDownAndRefuse(t *testing.T) {
 		}
 	}
 
-	refused := rl.Allow("authed", "u1", lim, burst)
+	refused := rl.Allow(ratelimit.Authed, "u1", lim, burst)
 	if refused.OK {
 		t.Fatal("the request past the burst must be refused")
 	}
@@ -70,11 +70,11 @@ func TestRateLimitHeadersCountDownAndRefuse(t *testing.T) {
 	}
 
 	// A different key has its own budget: limits are per principal, not global.
-	if other := rl.Allow("authed", "u2", lim, burst); !other.OK {
+	if other := rl.Allow(ratelimit.Authed, "u2", lim, burst); !other.OK {
 		t.Fatal("a second principal must not inherit the first one's exhausted bucket")
 	}
 	// So has the same key in another class.
-	if other := rl.Allow("anon", "u1", lim, burst); !other.OK {
+	if other := rl.Allow(ratelimit.Anon, "u1", lim, burst); !other.OK {
 		t.Fatal("a class must not inherit another class's exhausted bucket for the same key")
 	}
 
@@ -83,19 +83,19 @@ func TestRateLimitHeadersCountDownAndRefuse(t *testing.T) {
 	// refills, which is reported as an hour.
 	slow := rate.Limit(0.1)
 	for range burst {
-		rl.Allow("slow", "u1", slow, burst)
+		rl.Allow(ratelimit.Login, "u1", slow, burst)
 	}
-	if wait := rl.Allow("slow", "u1", slow, burst); wait.OK || wait.Reset <= 9*time.Second || wait.Reset > 10*time.Second {
+	if wait := rl.Allow(ratelimit.Login, "u1", slow, burst); wait.OK || wait.Reset <= 9*time.Second || wait.Reset > 10*time.Second {
 		t.Fatalf("a refusal at a token every ten seconds: ok %v, reset %v, want a wait between 9s and 10s", wait.OK, wait.Reset)
 	}
 	for range burst {
-		rl.Allow("never", "u1", rate.Limit(0), burst)
+		rl.Allow(ratelimit.Push, "u1", rate.Limit(0), burst)
 	}
-	if wait := rl.Allow("never", "u1", rate.Limit(0), burst); wait.OK || wait.Reset != time.Hour {
+	if wait := rl.Allow(ratelimit.Push, "u1", rate.Limit(0), burst); wait.OK || wait.Reset != time.Hour {
 		t.Fatalf("a refusal at a rate of nothing: ok %v, reset %v, want an hour", wait.OK, wait.Reset)
 	}
 	// No burst is no budget.
-	if none := rl.Allow("authed", "u3", lim, 0); none.OK || none.Limit != 0 || none.Remaining != 0 {
+	if none := rl.Allow(ratelimit.Authed, "u3", lim, 0); none.OK || none.Limit != 0 || none.Remaining != 0 {
 		t.Fatalf("a zero burst: %+v, want a refusal with no budget", none)
 	}
 	// The budgets the classes are configured with.
@@ -223,7 +223,7 @@ func TestClientIPTrustsForwardedForOnlyFromListedPeers(t *testing.T) {
 // test leaks a goroutine holding every bucket it ever saw.
 func TestBucketsCloseIsIdempotent(t *testing.T) {
 	b := ratelimit.New(time.Hour)
-	b.Allow("c", "k", rate.Limit(1), 1)
+	b.Allow(ratelimit.Login, "k", rate.Limit(1), 1)
 	if b.Len() != 1 {
 		t.Fatalf("Len = %d, want 1", b.Len())
 	}

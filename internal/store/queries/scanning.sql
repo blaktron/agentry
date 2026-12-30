@@ -288,11 +288,33 @@ LIMIT sqlc.arg(row_limit);
 -- name: ListStuckSubmittedVersions :many
 -- A git-tag submission recorded by a role that hands the archive write to a
 -- worker stays `submitted` until the worker stores it; one still there past
--- the cap was never stored.
+-- the cap was never stored. An upload enters its scan as it is recorded; one
+-- found here was interrupted in between.
 SELECT * FROM agent_versions
-WHERE status = 'submitted' AND source = 'git-tag' AND updated_at < $1
+WHERE status = 'submitted' AND updated_at < $1
 ORDER BY updated_at
 LIMIT $2;
+
+-- name: ListHeldVersionsWithoutReview :many
+-- Versions waiting for a person that no person is asked about: held by the
+-- gate, or quarantined by the pipeline, with no pending item, no approval
+-- waiting for its publish and no decision since the version was held. A
+-- version quarantined by hand has no item on purpose: the person who did it
+-- resolves it. The version's last transition says who did.
+SELECT sqlc.embed(av)
+FROM agent_versions av JOIN agents a ON a.id = av.agent_id
+WHERE a.deleted_at IS NULL AND av.updated_at < sqlc.arg(cutoff)
+  AND (av.status = 'needs_review'
+       OR (av.status = 'quarantined'
+           AND (SELECT e.actor_kind FROM audit_events e
+                WHERE e.target_kind = 'agent_version' AND e.target_id = av.id
+                  AND e.action = sqlc.arg(transition_action)::text
+                ORDER BY e.occurred_at DESC LIMIT 1) = 'system'))
+  AND NOT EXISTS (SELECT 1 FROM review_items ri
+                  WHERE ri.version_id = av.id
+                    AND (ri.state = 'pending' OR ri.publish_pending OR ri.decided_at >= av.updated_at))
+ORDER BY av.updated_at
+LIMIT sqlc.arg(row_limit);
 
 -- name: ListStageResults :many
 SELECT * FROM scan_stage_results WHERE scan_run_id = $1;
@@ -334,10 +356,22 @@ INSERT INTO policies (id, org_id, document, version)
 VALUES ($1, $2, $3, 1)
 ON CONFLICT (org_id) DO UPDATE SET document = EXCLUDED.document, version = policies.version + 1, updated_at = now();
 
+-- The release a version is compared with: the one released just before it,
+-- or, for a version not released yet, the last one released. What its
+-- publisher did with that release since does not matter, a yank included. One
+-- a rescan or the platform took out of service is no measure of what is
+-- normal for the agent, so it is passed over while there is another; a yanked
+-- release whose review item is open or was rejected is one of those.
 -- name: GetPreviousPublishedVersion :one
-SELECT * FROM agent_versions
-WHERE agent_id = $1 AND status = 'published' AND id <> $2
-ORDER BY published_at DESC LIMIT 1;
+SELECT prev.* FROM agent_versions prev
+WHERE prev.agent_id = $1 AND prev.id <> $2 AND prev.published_at IS NOT NULL
+  AND prev.published_at < COALESCE((SELECT cur.published_at FROM agent_versions cur WHERE cur.id = $2), 'infinity')
+ORDER BY (prev.status = 'published'
+          OR prev.status = 'yanked'
+             AND NOT EXISTS (SELECT 1 FROM review_items ri
+                             WHERE ri.version_id = prev.id AND ri.state IN ('pending', 'rejected'))) DESC,
+         prev.published_at DESC, prev.id DESC
+LIMIT 1;
 
 -- name: CountRecentVersionsBySubmitter :one
 SELECT count(*) FROM agent_versions

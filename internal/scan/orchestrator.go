@@ -314,7 +314,7 @@ func (o *Orchestrator) Run(ctx context.Context, p RunParams) RunResult {
 	if len(stageErrs) > 0 {
 		allFindings = append(allFindings, Finding{
 			Scanner: "S0/pipeline-error", Severity: SevMedium, Confidence: ConfHigh,
-			Title:  "Pipeline stage error — routed to human review",
+			Title:  "Pipeline stage error",
 			Detail: map[string]any{"errors": stageErrs},
 		})
 		judgeForcesReview = true

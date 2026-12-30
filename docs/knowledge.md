@@ -131,10 +131,12 @@ upload.
 
 **The allocation.** A tree that is larger than the one it replaces must
 fit the owner's allocation. Otherwise the answer is 413
-`knowledge-allocation` with `bytes` and `max`. Only what is kept in the
-registry counts; a pack on a machine does not. The check is made under a
-lock on the allocation, so two uploads cannot both slip under the cap. A
-cap never deletes: a smaller or equal tree is always taken, and nothing
+`knowledge-allocation` with `bytes`, `max` and `enabled`. An allocation can
+also be off, as an organization's is while its subscription is not in force:
+it then takes no new knowledge, and the refusal says so with `enabled` false
+and no `max`. Only what is kept in the registry counts; a pack on a machine
+does not. The check is made under a lock on the allocation, so two uploads
+cannot both slip under the cap. A cap never deletes: a smaller or equal tree is always taken, and nothing
 already stored is touched.
 
 The allocation is `Features.KnowledgeBytes` on the entitlements resolver.
@@ -151,7 +153,8 @@ total, in the meter and in a refusal; that is what sharing a cap means.
 
 The meter (`GET /knowledge/usage`) reports the caller's own packs (`bytes`, `packs`), what
 counts against the allocation (`used`, the pool's total when `pooled`),
-and the cap (`max`).
+the cap (`max`, where 0 is no cap), and whether the allocation is in force
+(`enabled`).
 
 **The scan's admission.** Each upload that stores a new tree queues its
 scan, and a closed build may admit, and charge for, that scan through

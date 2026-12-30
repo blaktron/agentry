@@ -8,10 +8,11 @@ import (
 )
 
 // apiCall is one in-process request to the API on behalf of the browser
-// request r. It carries the browser's cookies, User-Agent and forwarding
-// chain (so the API's session, CSRF, rate-limit and audit decisions are the
-// ones a direct call would get) and dispatches through the same handler
-// chain the network uses — no socket, no second trust decision.
+// request r. It carries the browser's cookies and User-Agent, and runs under
+// its context, which holds the client address and the request id the
+// middleware resolved: so the API's session, CSRF, rate-limit and audit
+// decisions are the ones a direct call would get, with no socket and no
+// second trust decision.
 type apiCall struct {
 	api  http.Handler
 	r    *http.Request
@@ -67,10 +68,7 @@ func (c apiCall) do(method, path string, body any) (response, error) {
 	if err != nil {
 		return response{}, err
 	}
-	req.RemoteAddr = c.r.RemoteAddr
-	req.Host = c.r.Host
-	req.TLS = c.r.TLS
-	for _, h := range []string{"Cookie", "User-Agent", "X-Forwarded-For", "X-Forwarded-Proto", "X-Forwarded-Host", "X-Real-IP", "Accept-Language"} {
+	for _, h := range []string{"Cookie", "User-Agent"} {
 		if v := c.r.Header.Values(h); len(v) > 0 {
 			req.Header[h] = v
 		}
