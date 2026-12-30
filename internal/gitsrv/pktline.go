@@ -4,12 +4,14 @@ import (
 	"bytes"
 	"encoding/hex"
 	"strings"
+	"sync"
 )
 
 // commandCapture tees the leading pkt-line command section of a
 // receive-pack request (everything before the PACK payload) into a bounded
 // buffer for post-receive processing. Never blocks or fails the stream.
 type commandCapture struct {
+	mu   sync.Mutex
 	buf  *bytes.Buffer
 	done bool
 }
@@ -24,7 +26,17 @@ func newCommandCapture(buf *bytes.Buffer) *commandCapture {
 	return &commandCapture{buf: buf}
 }
 
+// seal ends the capture: the buffer is the caller's from here on, though the
+// stream may still be written to.
+func (c *commandCapture) seal() {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.done = true
+}
+
 func (c *commandCapture) Write(p []byte) (int, error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
 	if !c.done && c.buf.Len() < commandCaptureMax {
 		room := commandCaptureMax - c.buf.Len()
 		if len(p) < room {

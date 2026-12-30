@@ -359,7 +359,14 @@ func (s *SSHServer) runGit(ctx context.Context, ch ssh.Channel, fp, client, gitP
 	if service == "receive-pack" {
 		act = auth.ActAgentRepoWrite
 	}
+	// Deciding runs git too, as over HTTP.
+	release, err := h.admitClient(ctx, client)
+	if err != nil {
+		_, _ = fmt.Fprintf(ch.Stderr(), "agentry: %s\n", err)
+		return 1
+	}
 	agent, role, view, denial := h.authorizeGit(ctx, ns, name, principal, act)
+	release()
 	if denial != nil {
 		msg := denial.message
 		if denial.status == http.StatusNotFound {
@@ -379,6 +386,24 @@ func (s *SSHServer) runGit(ctx context.Context, ch ssh.Channel, fp, client, gitP
 	return s.execGit(ctx, ch, client, service, gitProtocol, agent, principal, role, view)
 }
 
+// runWithInput runs cmd with its input copied from in, and returns when cmd
+// has ended, whatever the client does with its side: unlike exec's own, the
+// copy is not waited for. It ends with the channel.
+func runWithInput(cmd *exec.Cmd, in io.Reader) error {
+	pipe, err := cmd.StdinPipe()
+	if err != nil {
+		return err
+	}
+	if err := cmd.Start(); err != nil {
+		return err
+	}
+	go func() {
+		_, _ = io.Copy(pipe, in)
+		_ = pipe.Close()
+	}()
+	return cmd.Wait()
+}
+
 func (s *SSHServer) execGit(ctx context.Context, ch ssh.Channel, client, service, gitProtocol string, agent registry.Agent, principal *auth.Principal, role auth.AgentRole, view refView) int {
 	h := s.h
 	start := time.Now()
@@ -389,11 +414,13 @@ func (s *SSHServer) execGit(ctx context.Context, ch ssh.Channel, client, service
 		h.mx.RecordGitOp(ctx, service, outcome, time.Since(start))
 	}()
 
-	var cmdCapture *bytes.Buffer
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	var commands bytes.Buffer
+	capture := newCommandCapture(&commands)
 	var stdin io.Reader = ch
 	if service == "receive-pack" {
-		cmdCapture = &bytes.Buffer{}
-		stdin = io.TeeReader(ch, newCommandCapture(cmdCapture))
+		stdin = io.TeeReader(ch, capture)
 	}
 	cmd, done, err := h.repos.Command(ctx, service, view.repoPath(h.repos, agent))
 	if err != nil {
@@ -404,7 +431,6 @@ func (s *SSHServer) execGit(ctx context.Context, ch ssh.Channel, client, service
 	}
 	defer done()
 	cmd.Env = h.gitEnvFor(ctx, gitProtocol, agent, principal, role)
-	cmd.Stdin = stdin
 	cmd.Stdout = ch
 	// The pusher reads git's stderr on the channel; the log keeps a copy,
 	// since a refusal git reports only there (a hook that would not start)
@@ -429,7 +455,18 @@ func (s *SSHServer) execGit(ctx context.Context, ch ssh.Channel, client, service
 		return 1
 	}
 	defer release()
-	if err := cmd.Run(); err != nil {
+	if service == "upload-pack" {
+		// Over SSH the client is asked and answered while git runs, so git
+		// ends when the client has neither sent nor taken anything for long.
+		// git itself is never quiet that long: it sends a keepalive while it
+		// prepares a pack. The time spent waiting for a slot does not count.
+		quiet := newQuietLimit(h.stallTimeout, cancel)
+		defer quiet.stop()
+		stdin, cmd.Stdout = quiet.reader(ch), quiet.writer(ch)
+	}
+	err = runWithInput(cmd, stdin)
+	capture.seal()
+	if err != nil {
 		outcome = "error"
 		var exitErr *exec.ExitError
 		if errors.As(err, &exitErr) {
@@ -439,7 +476,7 @@ func (s *SSHServer) execGit(ctx context.Context, ch ssh.Channel, client, service
 		return 1
 	}
 	if service == "receive-pack" {
-		h.afterReceive(context.WithoutCancel(ctx), agent, principal, cmdCapture)
+		h.afterReceive(context.WithoutCancel(ctx), agent, principal, &commands)
 	}
 	return 0
 }
