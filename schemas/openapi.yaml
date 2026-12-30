@@ -215,7 +215,7 @@ x-tagGroups:
     tags: [orgs, audit, policies, webhooks, domains]
   - name: Review and platform staff
     tags: [reviews, platform]
-  - name: Hosted jobs
+  - name: Jobs and hosts
     tags: [model-input]
 
 paths:

@@ -225,7 +225,7 @@ func TestEveryTagIsInOneGroup(t *testing.T) {
 			t.Errorf("the tag %s is in no group", tag.Name)
 		}
 	}
-	operator := map[string]bool{"Review and platform staff": true, "Hosted jobs": true}
+	operator := map[string]bool{"Review and platform staff": true, "Jobs and hosts": true}
 	for _, op := range ops {
 		if len(op.op.Tags) != 1 || in[op.op.Tags[0]] == "" {
 			t.Errorf("%s has the tags %v; it takes one, declared", op.id, op.op.Tags)
