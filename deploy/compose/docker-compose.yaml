@@ -76,14 +76,14 @@ services:
     # the project's own registry (agentry-dockerimages' agentry-minio row): the
     # registry it comes from publishes only `latest` and does not promise an
     # older digest stays pullable. The digest is Chainguard's, MinIO
-    # RELEASE.2026-10-23T20-06-51Z. MinIO is AGPL-3.0, run here unmodified as a
+    # RELEASE.2026-12-21T00-09-29Z. MinIO is AGPL-3.0, run here unmodified as a
     # separate service; its source is named in agentry-dockerimages' NOTICE
     # (https://github.com/blaktron/agentry-dockerimages/blob/main/NOTICE) and
     # at https://github.com/minio/minio. The image ships the `mc` client the
     # health check and the bucket bootstrap below use, and runs as uid 65532,
     # so a volume that an image running as root wrote needs a one-time chown
     # (docs/self-hosting.md, "What the stack exposes").
-    image: &minio-image ghcr.io/blaktron/agentry-minio:latest@sha256:7cba7a29c46ea160cf4680fec4071732fb46837c2ef403bd322cd8ed8a7c2589
+    image: &minio-image ghcr.io/blaktron/agentry-minio:latest@sha256:e8f093ed06f689c29bc6eb714971b0ccbf9134b564a8dea129df3d7acfad55ab
     restart: unless-stopped
     command: server /data --console-address ":9001"
     environment:
