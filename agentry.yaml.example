@@ -14,9 +14,9 @@ database:
   migrateOnStart: true
 
 # There is no redis setting: the server uses no Redis, and everything replicas
-# share is in Postgres. Versions up to v0.7.22 accepted redis.url and did
-# nothing with it; a redis: section left in this file now stops the server at
-# startup, so delete it.
+# share is in Postgres. Older versions accepted redis.url and did nothing with
+# it; a redis: section left in this file now stops the server at startup, so
+# delete it.
 
 storage:
   kind: local        # local | s3
