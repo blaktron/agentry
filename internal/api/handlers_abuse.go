@@ -87,7 +87,35 @@ func (s *Server) ReportAbuse(w http.ResponseWriter, r *http.Request, ns Namespac
 	w.WriteHeader(http.StatusAccepted)
 }
 
-// requireStaff authorizes the caller as signed-in platform staff.
+// requireStaffRead authorizes a platform read: a staff session, or a staff
+// member's token that was given scope. A token acts within what it was made
+// for, never with everything its owner may do.
+func (s *Server) requireStaffRead(w http.ResponseWriter, r *http.Request, scope auth.Scope) bool {
+	if !s.requireStaff(w, r) {
+		return false
+	}
+	if p := principalFrom(r.Context()); p.ScopeBound() && !auth.HasScope(p.Scopes, scope) {
+		problemForbidden(w, r, "This token does not carry the "+string(scope)+" scope.")
+		return false
+	}
+	return true
+}
+
+// requireStaffAct authorizes a platform change: a staff session, never a
+// token, whatever its scopes.
+func (s *Server) requireStaffAct(w http.ResponseWriter, r *http.Request) bool {
+	if !s.requireStaff(w, r) {
+		return false
+	}
+	if principalFrom(r.Context()).Via != "session" {
+		problemForbidden(w, r, "A token cannot make this change, whatever its scopes. Sign in as platform staff.")
+		return false
+	}
+	return true
+}
+
+// requireStaff authorizes the caller as platform staff by who they are
+// alone; a route asks requireStaffRead or requireStaffAct.
 func (s *Server) requireStaff(w http.ResponseWriter, r *http.Request) bool {
 	p := principalFrom(r.Context())
 	if p.Anonymous {
@@ -110,7 +138,7 @@ func (s *Server) ListAbuseReports(w http.ResponseWriter, r *http.Request, params
 		problemEnum(w, r, "state", "open", "triaged", "actioned", "dismissed")
 		return
 	}
-	if !s.requireStaff(w, r) {
+	if !s.requireStaffRead(w, r, auth.ScopeAuditRead) {
 		return
 	}
 	limit := int32(clampLimit(params.Limit, 50, 200))
@@ -145,7 +173,7 @@ func (s *Server) TriageAbuseReport(w http.ResponseWriter, r *http.Request, id uu
 	if !s.requireDB(w, r) {
 		return
 	}
-	if !s.requireStaff(w, r) {
+	if !s.requireStaffAct(w, r) {
 		return
 	}
 	rep, err := s.q().GetAbuseReport(r.Context(), id)

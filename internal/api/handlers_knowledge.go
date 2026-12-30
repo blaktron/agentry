@@ -483,11 +483,7 @@ func (s *Server) ListKnowledgePackSizes(w http.ResponseWriter, r *http.Request, 
 	if !s.requireDB(w, r) {
 		return
 	}
-	if !s.requireStaff(w, r) {
-		return
-	}
-	if p := principalFrom(r.Context()); p.ScopeBound() && !auth.HasScope(p.Scopes, auth.ScopeKnowledgeRead) {
-		problemForbidden(w, r, "This token does not carry the knowledge:read scope.")
+	if !s.requireStaffRead(w, r, auth.ScopeKnowledgeRead) {
 		return
 	}
 	owner, err := s.knowledgeOwnerByHandle(r.Context(), params.Owner)

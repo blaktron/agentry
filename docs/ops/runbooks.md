@@ -137,8 +137,8 @@ if one is in the cluster, scope it by the query below, not by the findings.
    and refuses direct downloads with `409`. Block is for confirmed malware and
    returns **`410 Gone`** on every download of that agent or version. Work
    through the API
-   (`POST /platform/agents/{ns}/{name}/quarantine`, then `.../block`) so every
-   action is audited with a reason, not in SQL. Lifting either is
+   (`POST /platform/agents/{ns}/{name}/quarantine`, then `.../block`), from a
+   platform staff session, so every action is audited with a reason, not in SQL. Lifting either is
    `.../reinstate`, which publishes nothing itself: it queues a fresh scan of
    each blocked or quarantined version, and only a version the gate passes on
    that scan is published again. The rest stay quarantined, each with an open
