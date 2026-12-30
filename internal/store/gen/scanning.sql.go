@@ -596,9 +596,15 @@ func (q *Queries) GetPolicyForOrg(ctx context.Context, orgID *uuid.UUID) (Policy
 }
 
 const getPreviousPublishedVersion = `-- name: GetPreviousPublishedVersion :one
-SELECT id, agent_id, version, commit_sha, manifest, capabilities, archive_digest, archive_key, archive_size, status, status_reason, published_at, yanked_at, yank_reason, channel, submitted_by, source, created_at, updated_at, submitter_ip_hash, scan_status, draft_run, draft_baseline, knowledge_shipping FROM agent_versions
-WHERE agent_id = $1 AND status = 'published' AND id <> $2
-ORDER BY published_at DESC LIMIT 1
+SELECT prev.id, prev.agent_id, prev.version, prev.commit_sha, prev.manifest, prev.capabilities, prev.archive_digest, prev.archive_key, prev.archive_size, prev.status, prev.status_reason, prev.published_at, prev.yanked_at, prev.yank_reason, prev.channel, prev.submitted_by, prev.source, prev.created_at, prev.updated_at, prev.submitter_ip_hash, prev.scan_status, prev.draft_run, prev.draft_baseline, prev.knowledge_shipping FROM agent_versions prev
+WHERE prev.agent_id = $1 AND prev.id <> $2 AND prev.published_at IS NOT NULL
+  AND prev.published_at < COALESCE((SELECT cur.published_at FROM agent_versions cur WHERE cur.id = $2), 'infinity')
+ORDER BY (prev.status = 'published'
+          OR prev.status = 'yanked'
+             AND NOT EXISTS (SELECT 1 FROM review_items ri
+                             WHERE ri.version_id = prev.id AND ri.state IN ('pending', 'rejected'))) DESC,
+         prev.published_at DESC, prev.id DESC
+LIMIT 1
 `
 
 type GetPreviousPublishedVersionParams struct {
@@ -606,6 +612,12 @@ type GetPreviousPublishedVersionParams struct {
 	ID      uuid.UUID `json:"id"`
 }
 
+// The release a version is compared with: the one released just before it,
+// or, for a version not released yet, the last one released. What its
+// publisher did with that release since does not matter, a yank included. One
+// a rescan or the platform took out of service is no measure of what is
+// normal for the agent, so it is passed over while there is another; a yanked
+// release whose review item is open or was rejected is one of those.
 func (q *Queries) GetPreviousPublishedVersion(ctx context.Context, arg GetPreviousPublishedVersionParams) (AgentVersion, error) {
 	row := q.db.QueryRow(ctx, getPreviousPublishedVersion, arg.AgentID, arg.ID)
 	var i AgentVersion

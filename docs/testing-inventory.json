@@ -3989,6 +3989,21 @@
           ]
         },
         {
+          "path": "internal/scan/release_baseline_test.go",
+          "tests": [
+            "TestReleaseDiffComparesWithTheLastRelease",
+            "TestReleaseDiffComparesWithAYankedReleaseBeforeAnOlderOne",
+            "TestRescanComparesWithTheReleaseBefore",
+            "TestReleaseDiffPassesOverAReleaseTakenOutOfService"
+          ],
+          "fuzz": [],
+          "benchmarks": [],
+          "fixtureEntryPoint": false,
+          "dependencyHints": [
+            "database fixture"
+          ]
+        },
+        {
           "path": "internal/scan/rescan_severity_internal_test.go",
           "tests": [
             "TestRescanSeverityKeepsTheOldBarForTheReratedFindings"

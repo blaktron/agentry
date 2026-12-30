@@ -356,10 +356,22 @@ INSERT INTO policies (id, org_id, document, version)
 VALUES ($1, $2, $3, 1)
 ON CONFLICT (org_id) DO UPDATE SET document = EXCLUDED.document, version = policies.version + 1, updated_at = now();
 
+-- The release a version is compared with: the one released just before it,
+-- or, for a version not released yet, the last one released. What its
+-- publisher did with that release since does not matter, a yank included. One
+-- a rescan or the platform took out of service is no measure of what is
+-- normal for the agent, so it is passed over while there is another; a yanked
+-- release whose review item is open or was rejected is one of those.
 -- name: GetPreviousPublishedVersion :one
-SELECT * FROM agent_versions
-WHERE agent_id = $1 AND status = 'published' AND id <> $2
-ORDER BY published_at DESC LIMIT 1;
+SELECT prev.* FROM agent_versions prev
+WHERE prev.agent_id = $1 AND prev.id <> $2 AND prev.published_at IS NOT NULL
+  AND prev.published_at < COALESCE((SELECT cur.published_at FROM agent_versions cur WHERE cur.id = $2), 'infinity')
+ORDER BY (prev.status = 'published'
+          OR prev.status = 'yanked'
+             AND NOT EXISTS (SELECT 1 FROM review_items ri
+                             WHERE ri.version_id = prev.id AND ri.state IN ('pending', 'rejected'))) DESC,
+         prev.published_at DESC, prev.id DESC
+LIMIT 1;
 
 -- name: CountRecentVersionsBySubmitter :one
 SELECT count(*) FROM agent_versions
