@@ -28,14 +28,17 @@ var SSHKeyScopes = []string{string(ScopeRepoRead), string(ScopeRepoWrite), strin
 // ResolveSSHKey builds the Principal for a presented SSH public key by its
 // fingerprint. Via is "ssh": an SSH key is never
 // org-bound, so SSOSatisfied is false and an enforced-SSO org's push stays
-// HTTPS-with-org-bound-PAT only.
+// HTTPS-with-org-bound-PAT only. Its errors are ResolvePAT's.
 func ResolveSSHKey(ctx context.Context, q *storegen.Queries, fingerprint string) (*Principal, error) {
 	key, err := q.GetSSHKeyByFingerprint(ctx, fingerprint)
 	if err != nil {
-		return nil, ErrUnauthorized
+		return nil, notFoundIsUnauthorized(err)
 	}
 	u, err := q.GetUserByID(ctx, key.UserID)
-	if err != nil || u.State != "active" {
+	if err != nil {
+		return nil, notFoundIsUnauthorized(err)
+	}
+	if u.State != "active" {
 		return nil, ErrUnauthorized
 	}
 	_ = q.TouchSSHKey(ctx, key.ID)

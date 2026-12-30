@@ -161,6 +161,10 @@ func (h *Handler) Mount(mux httpmux.Mux) {
 	mux.HandleFunc("POST /{ns}/{repo}/git-receive-pack", h.receivePack)
 }
 
+// credentialLookupFailed is what a git client is told when its token or key
+// could not be looked up, which says nothing about the credential.
+const credentialLookupFailed = "the server could not check this credential just now; try again in a moment"
+
 // resolve parses {ns}/{name}.git, loads the agent, resolves the principal
 // (Basic PAT only), and authorizes the operation.
 func (h *Handler) resolve(w http.ResponseWriter, r *http.Request, act auth.Action) (registry.Agent, *auth.Principal, auth.AgentRole, refView, bool) {
@@ -179,6 +183,15 @@ func (h *Handler) resolve(w http.ResponseWriter, r *http.Request, act auth.Actio
 			return registry.Agent{}, nil, auth.AgentRoleNone, refView{}, false
 		}
 		p, err := auth.ResolvePAT(r.Context(), h.st.Queries(), pass)
+		if err != nil && !errors.Is(err, auth.ErrUnauthorized) {
+			// Not a 401: git would throw the stored credential away.
+			if r.Context().Err() == nil { // else the client left, and the lookup with it
+				h.log.ErrorContext(r.Context(), "git credential lookup", "err", err)
+			}
+			w.Header().Set("Retry-After", "5")
+			http.Error(w, credentialLookupFailed, http.StatusServiceUnavailable)
+			return registry.Agent{}, nil, auth.AgentRoleNone, refView{}, false
+		}
 		if err != nil {
 			h.unauthorized(w)
 			return registry.Agent{}, nil, auth.AgentRoleNone, refView{}, false

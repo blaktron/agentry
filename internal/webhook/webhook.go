@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 
 	"github.com/blaktron/agentry/internal/auth"
 	"github.com/blaktron/agentry/internal/logevent"
@@ -240,8 +241,11 @@ func (d *Dispatcher) deliver(ctx context.Context, job queue.Job) error {
 	}
 	q := d.deps.Store.Queries()
 	row, err := q.GetWebhookDeliveryWithEndpoint(ctx, args.DeliveryID)
-	if err != nil {
+	if errors.Is(err, pgx.ErrNoRows) {
 		return nil // delivery/endpoint gone: stop
+	}
+	if err != nil {
+		return fmt.Errorf("webhook: load delivery %s: %w", args.DeliveryID, err)
 	}
 	attempt := int32(job.Attempt)
 
