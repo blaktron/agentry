@@ -792,13 +792,11 @@ func (p *Pipeline) applyDecision(ctx context.Context, agent storegen.GetAgentByI
 		// (registry.TransitionCause), which is what an extension that
 		// charged for the submission refunds on.
 		cause := registry.TransitionCause{PipelineError: len(result.Report.StageErrors) > 0, ScanRunID: runID}
-		if err := p.reg.TransitionFrom(ctx, v.ID, registry.StatusScanning, registry.StatusNeedsReview, result.Decision.Reason, sysEvent, cause); err != nil {
+		if err := p.reg.TransitionAlong(ctx, v.ID, registry.StatusScanning, registry.StatusNeedsReview, result.Decision.Reason, sysEvent, cause,
+			func(q *storegen.Queries) error {
+				return createReviewItem(ctx, q, v.ID, agent, result.Decision.Queue)
+			}); err != nil {
 			return moved(err)
-		}
-		if err := p.st.WithTx(ctx, func(q *storegen.Queries) error {
-			return createReviewItem(ctx, q, v.ID, agent, result.Decision.Queue)
-		}); err != nil {
-			return err
 		}
 		p.notifyHeldForReview(ctx, agent, v, result.Decision.Reason)
 		return nil
@@ -1002,10 +1000,15 @@ func (p *Pipeline) FailToReview(ctx context.Context, v storegen.AgentVersion, ag
 	// while this was under way — stays where that route put it, and this
 	// call still files the run's finding.
 	held := false
+	queue := "platform"
+	if agent.NamespaceKind == "org" {
+		queue = "org"
+	}
+	fileItem := func(tx *storegen.Queries) error { return createReviewItem(ctx, tx, v.ID, agent, queue) }
 	if registry.Status(v.Status) == registry.StatusScanning {
-		err := p.reg.TransitionFrom(ctx, v.ID, registry.StatusScanning, registry.StatusNeedsReview, reason,
+		err := p.reg.TransitionAlong(ctx, v.ID, registry.StatusScanning, registry.StatusNeedsReview, reason,
 			audit.Event{ActorKind: audit.ActorSystem},
-			registry.TransitionCause{PipelineError: true, ScanRunID: runID})
+			registry.TransitionCause{PipelineError: true, ScanRunID: runID}, fileItem)
 		switch {
 		case errors.Is(err, registry.ErrVersionMoved):
 			p.log.WarnContext(ctx, "gate: pipeline failure reached a version that had moved; not re-routed",
@@ -1016,19 +1019,66 @@ func (p *Pipeline) FailToReview(ctx context.Context, v storegen.AgentVersion, ag
 			held = true
 		}
 	}
-	queue := "platform"
-	if agent.NamespaceKind == "org" {
-		queue = "org"
-	}
-	if err := p.st.WithTx(ctx, func(tx *storegen.Queries) error {
-		return createReviewItem(ctx, tx, v.ID, agent, queue)
-	}); err != nil {
-		return err
-	}
 	if held {
 		p.notifyHeldForReview(ctx, agent, v, reason)
+		return nil
 	}
-	return nil
+	return p.st.WithTx(ctx, fileItem)
+}
+
+// missingItemGrace is how long a held version may lack its review item before
+// the watchdog files one. The two are written together, so this only keeps the
+// watchdog off a version another process is still working on.
+const missingItemGrace = 10 * time.Minute
+
+// ReconcileMissingReviewItems is the watchdog for versions that are held and
+// that no one is asked about: only a decision takes a version out of review or
+// quarantine, and a decision needs an item. The gate's own choice of queue is
+// not on record, so a public QuickAgent's version goes to the platform queue,
+// the stricter of the two. Returns how many items it filed.
+func (p *Pipeline) ReconcileMissingReviewItems(ctx context.Context) (int, error) {
+	rows, err := p.st.Queries().ListHeldVersionsWithoutReview(ctx, storegen.ListHeldVersionsWithoutReviewParams{
+		Cutoff: time.Now().Add(-missingItemGrace), TransitionAction: string(audit.ActionVersionTransition), RowLimit: 200,
+	})
+	if err != nil {
+		return 0, fmt.Errorf("scan: list held versions without a review item: %w", err)
+	}
+	filed := 0
+	for _, row := range rows {
+		v := row.AgentVersion
+		agent, err := p.st.Queries().GetAgentByID(ctx, v.AgentID)
+		if err != nil {
+			p.log.ErrorContext(ctx, "scan: watchdog agent lookup", "version", v.ID, "err", err)
+			continue
+		}
+		queue := "platform"
+		if v.Status == string(registry.StatusNeedsReview) && agent.NamespaceKind == "org" && agent.Visibility != "public" {
+			queue = "org"
+		}
+		err = p.st.WithTx(ctx, func(q *storegen.Queries) error {
+			now, err := q.GetVersionForUpdate(ctx, v.ID)
+			if err != nil {
+				return err
+			}
+			if now.Status != v.Status {
+				return registry.ErrVersionMoved
+			}
+			return createReviewItem(ctx, q, v.ID, agent, queue)
+		})
+		if errors.Is(err, registry.ErrVersionMoved) {
+			continue
+		}
+		if err != nil {
+			p.log.ErrorContext(ctx, "scan: watchdog could not file a review item", "version", v.ID, "err", err)
+			continue
+		}
+		p.log.WarnContext(ctx, "scan: a held version had no review item; filed one", "version", v.ID, "status", v.Status, "queue", queue)
+		if v.Status == string(registry.StatusNeedsReview) && v.StatusReason != nil {
+			p.notifyHeldForReview(ctx, agent, v, *v.StatusReason)
+		}
+		filed++
+	}
+	return filed, nil
 }
 
 // ReconcileStuckScans is the watchdog: versions that entered `scanning`

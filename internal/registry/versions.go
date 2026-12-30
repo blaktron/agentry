@@ -272,7 +272,7 @@ func (s *Service) Transition(ctx context.Context, versionID uuid.UUID, to Status
 
 // TransitionWith is Transition with the pipeline's cause on the event.
 func (s *Service) TransitionWith(ctx context.Context, versionID uuid.UUID, to Status, reason string, actorEvent audit.Event, cause TransitionCause) error {
-	return s.transitionWith(ctx, versionID, "", to, reason, actorEvent, cause)
+	return s.transitionWith(ctx, versionID, "", to, reason, actorEvent, cause, nil)
 }
 
 // TransitionFrom is TransitionWith with a precondition: the version must
@@ -281,10 +281,18 @@ func (s *Service) TransitionWith(ctx context.Context, versionID uuid.UUID, to St
 // must not be applied to it in another — a scan's verdict reaching a
 // version the watchdog has since handed to a reviewer.
 func (s *Service) TransitionFrom(ctx context.Context, versionID uuid.UUID, from, to Status, reason string, actorEvent audit.Event, cause TransitionCause) error {
-	return s.transitionWith(ctx, versionID, from, to, reason, actorEvent, cause)
+	return s.transitionWith(ctx, versionID, from, to, reason, actorEvent, cause, nil)
 }
 
-func (s *Service) transitionWith(ctx context.Context, versionID uuid.UUID, expectFrom, to Status, reason string, actorEvent audit.Event, cause TransitionCause) error {
+// TransitionAlong is TransitionFrom with a step of the caller's own in the
+// same transaction, for what must be true exactly when the version has moved:
+// the review item of a version held for a person. When along fails, nothing
+// moves.
+func (s *Service) TransitionAlong(ctx context.Context, versionID uuid.UUID, from, to Status, reason string, actorEvent audit.Event, cause TransitionCause, along func(q *storegen.Queries) error) error {
+	return s.transitionWith(ctx, versionID, from, to, reason, actorEvent, cause, along)
+}
+
+func (s *Service) transitionWith(ctx context.Context, versionID uuid.UUID, expectFrom, to Status, reason string, actorEvent audit.Event, cause TransitionCause, along func(q *storegen.Queries) error) error {
 	var res TransitionResult
 	err := s.st.WithTx(ctx, func(q *storegen.Queries) error {
 		if expectFrom != "" {
@@ -297,8 +305,10 @@ func (s *Service) transitionWith(ctx context.Context, versionID uuid.UUID, expec
 			}
 		}
 		var terr error
-		res, terr = s.TransitionInTx(ctx, q, versionID, to, reason, actorEvent)
-		return terr
+		if res, terr = s.TransitionInTx(ctx, q, versionID, to, reason, actorEvent); terr != nil || along == nil {
+			return terr
+		}
+		return along(q)
 	})
 	if err != nil {
 		return err

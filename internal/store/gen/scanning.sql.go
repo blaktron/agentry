@@ -1277,6 +1277,83 @@ func (q *Queries) ListHeldVersionsForRedo(ctx context.Context, arg ListHeldVersi
 	return items, nil
 }
 
+const listHeldVersionsWithoutReview = `-- name: ListHeldVersionsWithoutReview :many
+SELECT av.id, av.agent_id, av.version, av.commit_sha, av.manifest, av.capabilities, av.archive_digest, av.archive_key, av.archive_size, av.status, av.status_reason, av.published_at, av.yanked_at, av.yank_reason, av.channel, av.submitted_by, av.source, av.created_at, av.updated_at, av.submitter_ip_hash, av.scan_status, av.draft_run, av.draft_baseline, av.knowledge_shipping
+FROM agent_versions av JOIN agents a ON a.id = av.agent_id
+WHERE a.deleted_at IS NULL AND av.updated_at < $1
+  AND (av.status = 'needs_review'
+       OR (av.status = 'quarantined'
+           AND (SELECT e.actor_kind FROM audit_events e
+                WHERE e.target_kind = 'agent_version' AND e.target_id = av.id
+                  AND e.action = $2::text
+                ORDER BY e.occurred_at DESC LIMIT 1) = 'system'))
+  AND NOT EXISTS (SELECT 1 FROM review_items ri
+                  WHERE ri.version_id = av.id
+                    AND (ri.state = 'pending' OR ri.publish_pending OR ri.decided_at >= av.updated_at))
+ORDER BY av.updated_at
+LIMIT $3
+`
+
+type ListHeldVersionsWithoutReviewParams struct {
+	Cutoff           time.Time `json:"cutoff"`
+	TransitionAction string    `json:"transition_action"`
+	RowLimit         int32     `json:"row_limit"`
+}
+
+type ListHeldVersionsWithoutReviewRow struct {
+	AgentVersion AgentVersion `json:"agent_version"`
+}
+
+// Versions waiting for a person that no person is asked about: held by the
+// gate, or quarantined by the pipeline, with no pending item, no approval
+// waiting for its publish and no decision since the version was held. A
+// version quarantined by hand has no item on purpose: the person who did it
+// resolves it. The version's last transition says who did.
+func (q *Queries) ListHeldVersionsWithoutReview(ctx context.Context, arg ListHeldVersionsWithoutReviewParams) ([]ListHeldVersionsWithoutReviewRow, error) {
+	rows, err := q.db.Query(ctx, listHeldVersionsWithoutReview, arg.Cutoff, arg.TransitionAction, arg.RowLimit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListHeldVersionsWithoutReviewRow
+	for rows.Next() {
+		var i ListHeldVersionsWithoutReviewRow
+		if err := rows.Scan(
+			&i.AgentVersion.ID,
+			&i.AgentVersion.AgentID,
+			&i.AgentVersion.Version,
+			&i.AgentVersion.CommitSha,
+			&i.AgentVersion.Manifest,
+			&i.AgentVersion.Capabilities,
+			&i.AgentVersion.ArchiveDigest,
+			&i.AgentVersion.ArchiveKey,
+			&i.AgentVersion.ArchiveSize,
+			&i.AgentVersion.Status,
+			&i.AgentVersion.StatusReason,
+			&i.AgentVersion.PublishedAt,
+			&i.AgentVersion.YankedAt,
+			&i.AgentVersion.YankReason,
+			&i.AgentVersion.Channel,
+			&i.AgentVersion.SubmittedBy,
+			&i.AgentVersion.Source,
+			&i.AgentVersion.CreatedAt,
+			&i.AgentVersion.UpdatedAt,
+			&i.AgentVersion.SubmitterIpHash,
+			&i.AgentVersion.ScanStatus,
+			&i.AgentVersion.DraftRun,
+			&i.AgentVersion.DraftBaseline,
+			&i.AgentVersion.KnowledgeShipping,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listOpenFindings = `-- name: ListOpenFindings :many
 SELECT id, scan_run_id, scanner, severity, confidence, title, file_path, line_start, line_end, excerpt, detail, verdict, verdict_by, verdict_reason, verdict_at, created_at FROM findings WHERE scan_run_id = $1 AND verdict = 'open' ORDER BY scanner
 `
