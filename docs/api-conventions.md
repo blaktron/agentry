@@ -172,7 +172,8 @@ Semantics:
   some other request's answer would be worse than an error.
 - **A retry while the first attempt is still running gets `409`** rather than
   racing it. Back off and retry.
-- **Records live 24 hours**, then the key is reusable.
+- **Records live 24 hours**, then the key is reusable. The recorded answer rests
+  encrypted with the registry's sealing key.
 - **A claim whose request failed is released**, so one bad attempt cannot
   lock a key out for a day.
 

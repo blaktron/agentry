@@ -12,8 +12,19 @@ RETURNING *, (xmax = 0) AS claimed;
 
 -- name: CompleteIdempotencyKey :exec
 UPDATE idempotency_keys
-SET response_status = $4, response_body = $5, resource_id = $6
+SET response_status = $4, response_sealed = $5, response_body = NULL, resource_id = $6
 WHERE user_id = $1 AND endpoint = $2 AND key = $3;
+
+-- name: ListUnsealedAnswers :many
+-- The rows whose answer is in response_body, for the server to seal.
+SELECT user_id, endpoint, key, response_body FROM idempotency_keys
+WHERE response_body IS NOT NULL
+LIMIT $1;
+
+-- name: SealSavedAnswer :execrows
+UPDATE idempotency_keys
+SET response_sealed = $4, response_body = NULL
+WHERE user_id = $1 AND endpoint = $2 AND key = $3 AND response_body IS NOT NULL;
 
 -- name: ReleaseIdempotencyKey :exec
 -- Drops an unfinished claim so a failed request does not poison the key.

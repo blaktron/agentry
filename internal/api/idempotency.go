@@ -36,6 +36,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/blaktron/agentry/internal/auth"
 	storegen "github.com/blaktron/agentry/internal/store/gen"
 )
 
@@ -110,8 +111,16 @@ func (s *Server) beginIdempotent(w http.ResponseWriter, r *http.Request, endpoin
 		problemConflict(w, r, "A request with this Idempotency-Key is still in flight. Retry when it finishes.")
 		return nil, true
 	}
+	answer := row.ResponseBody
+	if len(row.ResponseSealed) > 0 {
+		if answer, err = s.openAnswer(row.UserID, row.Endpoint, row.Key, row.ResponseSealed); err != nil {
+			s.log.ErrorContext(r.Context(), "idempotency replay", "err", err, "endpoint", endpoint)
+			problemConflict(w, r, "The first request with this Idempotency-Key finished, but its answer can no longer be read. Look up what it made, or send a new key.")
+			return nil, true
+		}
+	}
 	w.Header().Set("Idempotency-Replayed", "true")
-	if len(row.ResponseBody) == 0 {
+	if len(answer) == 0 {
 		w.Header().Set("Cache-Control", "no-store")
 		w.WriteHeader(int(*row.ResponseStatus))
 		return nil, true
@@ -119,28 +128,79 @@ func (s *Server) beginIdempotent(w http.ResponseWriter, r *http.Request, endpoin
 	w.Header().Set("Content-Type", "application/json")
 	w.Header().Set("Cache-Control", "no-store")
 	w.WriteHeader(int(*row.ResponseStatus))
-	_, _ = w.Write(row.ResponseBody)
+	_, _ = w.Write(answer)
 	return nil, true
 }
 
-// complete records the response so a retry replays it verbatim. body may be
-// nil for status-only responses.
+// answerSealer seals the saved answer of one row. Its key is the row's own,
+// so an answer opens only for the caller, the route and the Idempotency-Key it
+// was given to.
+func (s *Server) answerSealer(userID uuid.UUID, endpoint, key string) (*auth.Sealer, error) {
+	return s.sealer.For("saved answer " + userID.String() + "\x00" + endpoint + "\x00" + key)
+}
+
+func (s *Server) sealAnswer(userID uuid.UUID, endpoint, key string, answer []byte) ([]byte, error) {
+	sl, err := s.answerSealer(userID, endpoint, key)
+	if err != nil {
+		return nil, err
+	}
+	return sl.Seal(answer)
+}
+
+func (s *Server) openAnswer(userID uuid.UUID, endpoint, key string, sealed []byte) ([]byte, error) {
+	sl, err := s.answerSealer(userID, endpoint, key)
+	if err != nil {
+		return nil, err
+	}
+	return sl.Open(sealed)
+}
+
+// SealSavedAnswers moves every answer in response_body, sealed, into
+// response_sealed, and reports how many.
+func (s *Server) SealSavedAnswers(ctx context.Context) (int, error) {
+	n := 0
+	for {
+		rows, err := s.q().ListUnsealedAnswers(ctx, 100)
+		if err != nil || len(rows) == 0 {
+			return n, err
+		}
+		for _, row := range rows {
+			sealed, err := s.sealAnswer(row.UserID, row.Endpoint, row.Key, row.ResponseBody)
+			if err != nil {
+				return n, err
+			}
+			done, err := s.q().SealSavedAnswer(ctx, storegen.SealSavedAnswerParams{
+				UserID: row.UserID, Endpoint: row.Endpoint, Key: row.Key, ResponseSealed: sealed,
+			})
+			if err != nil {
+				return n, err
+			}
+			n += int(done)
+		}
+	}
+}
+
+// complete records the response, sealed, so a retry replays it verbatim. body
+// may be nil for status-only responses.
 func (ik *idempotency) complete(r *http.Request, status int, body any) {
 	if ik == nil || !ik.active || ik.done {
 		return
 	}
 	ik.done = true
-	var raw []byte
+	var sealed []byte
 	if body != nil {
-		b, err := json.Marshal(body)
+		raw, err := json.Marshal(body)
 		if err == nil {
-			raw = b
+			sealed, err = ik.srv.sealAnswer(ik.userID, ik.endpoint, ik.key, raw)
+		}
+		if err != nil {
+			ik.srv.log.ErrorContext(r.Context(), "idempotency record: answer not saved", "err", err, "endpoint", ik.endpoint)
 		}
 	}
 	st := int32(status)
 	if err := ik.srv.q().CompleteIdempotencyKey(r.Context(), storegen.CompleteIdempotencyKeyParams{
 		UserID: ik.userID, Endpoint: ik.endpoint, Key: ik.key,
-		ResponseStatus: &st, ResponseBody: raw,
+		ResponseStatus: &st, ResponseSealed: sealed,
 	}); err != nil {
 		// A lost record only costs a client its replay; it never affects the
 		// mutation, which already committed.

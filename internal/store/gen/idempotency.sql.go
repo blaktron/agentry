@@ -18,7 +18,7 @@ INSERT INTO idempotency_keys (key, user_id, endpoint, request_hash, expires_at)
 VALUES ($1, $2, $3, $4, $5)
 ON CONFLICT (user_id, endpoint, key) DO UPDATE
   SET key = idempotency_keys.key           -- no-op update so RETURNING fires
-RETURNING key, user_id, endpoint, request_hash, response_status, response_body, resource_id, created_at, expires_at, (xmax = 0) AS claimed
+RETURNING key, user_id, endpoint, request_hash, response_status, response_body, resource_id, created_at, expires_at, response_sealed, (xmax = 0) AS claimed
 `
 
 type ClaimIdempotencyKeyParams struct {
@@ -39,6 +39,7 @@ type ClaimIdempotencyKeyRow struct {
 	ResourceID     *uuid.UUID `json:"resource_id"`
 	CreatedAt      time.Time  `json:"created_at"`
 	ExpiresAt      time.Time  `json:"expires_at"`
+	ResponseSealed []byte     `json:"response_sealed"`
 	Claimed        bool       `json:"claimed"`
 }
 
@@ -65,6 +66,7 @@ func (q *Queries) ClaimIdempotencyKey(ctx context.Context, arg ClaimIdempotencyK
 		&i.ResourceID,
 		&i.CreatedAt,
 		&i.ExpiresAt,
+		&i.ResponseSealed,
 		&i.Claimed,
 	)
 	return i, err
@@ -72,7 +74,7 @@ func (q *Queries) ClaimIdempotencyKey(ctx context.Context, arg ClaimIdempotencyK
 
 const completeIdempotencyKey = `-- name: CompleteIdempotencyKey :exec
 UPDATE idempotency_keys
-SET response_status = $4, response_body = $5, resource_id = $6
+SET response_status = $4, response_sealed = $5, response_body = NULL, resource_id = $6
 WHERE user_id = $1 AND endpoint = $2 AND key = $3
 `
 
@@ -81,7 +83,7 @@ type CompleteIdempotencyKeyParams struct {
 	Endpoint       string     `json:"endpoint"`
 	Key            string     `json:"key"`
 	ResponseStatus *int32     `json:"response_status"`
-	ResponseBody   []byte     `json:"response_body"`
+	ResponseSealed []byte     `json:"response_sealed"`
 	ResourceID     *uuid.UUID `json:"resource_id"`
 }
 
@@ -91,10 +93,49 @@ func (q *Queries) CompleteIdempotencyKey(ctx context.Context, arg CompleteIdempo
 		arg.Endpoint,
 		arg.Key,
 		arg.ResponseStatus,
-		arg.ResponseBody,
+		arg.ResponseSealed,
 		arg.ResourceID,
 	)
 	return err
+}
+
+const listUnsealedAnswers = `-- name: ListUnsealedAnswers :many
+SELECT user_id, endpoint, key, response_body FROM idempotency_keys
+WHERE response_body IS NOT NULL
+LIMIT $1
+`
+
+type ListUnsealedAnswersRow struct {
+	UserID       uuid.UUID `json:"user_id"`
+	Endpoint     string    `json:"endpoint"`
+	Key          string    `json:"key"`
+	ResponseBody []byte    `json:"response_body"`
+}
+
+// The rows whose answer is in response_body, for the server to seal.
+func (q *Queries) ListUnsealedAnswers(ctx context.Context, limit int32) ([]ListUnsealedAnswersRow, error) {
+	rows, err := q.db.Query(ctx, listUnsealedAnswers, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListUnsealedAnswersRow
+	for rows.Next() {
+		var i ListUnsealedAnswersRow
+		if err := rows.Scan(
+			&i.UserID,
+			&i.Endpoint,
+			&i.Key,
+			&i.ResponseBody,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const purgeExpiredIdempotencyKeys = `-- name: PurgeExpiredIdempotencyKeys :execrows
@@ -124,4 +165,30 @@ type ReleaseIdempotencyKeyParams struct {
 func (q *Queries) ReleaseIdempotencyKey(ctx context.Context, arg ReleaseIdempotencyKeyParams) error {
 	_, err := q.db.Exec(ctx, releaseIdempotencyKey, arg.UserID, arg.Endpoint, arg.Key)
 	return err
+}
+
+const sealSavedAnswer = `-- name: SealSavedAnswer :execrows
+UPDATE idempotency_keys
+SET response_sealed = $4, response_body = NULL
+WHERE user_id = $1 AND endpoint = $2 AND key = $3 AND response_body IS NOT NULL
+`
+
+type SealSavedAnswerParams struct {
+	UserID         uuid.UUID `json:"user_id"`
+	Endpoint       string    `json:"endpoint"`
+	Key            string    `json:"key"`
+	ResponseSealed []byte    `json:"response_sealed"`
+}
+
+func (q *Queries) SealSavedAnswer(ctx context.Context, arg SealSavedAnswerParams) (int64, error) {
+	result, err := q.db.Exec(ctx, sealSavedAnswer,
+		arg.UserID,
+		arg.Endpoint,
+		arg.Key,
+		arg.ResponseSealed,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
