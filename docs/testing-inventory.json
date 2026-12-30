@@ -4641,6 +4641,17 @@
       "disposition": "retain",
       "files": [
         {
+          "path": "internal/store/audit_partitions_test.go",
+          "tests": [
+            "TestAuditWritesOutliveARolledBackFirstWriteOfTheMonth",
+            "TestEnsureAuditPartitionsMakesThisMonthAndTheNext"
+          ],
+          "fuzz": [],
+          "benchmarks": [],
+          "fixtureEntryPoint": false,
+          "dependencyHints": []
+        },
+        {
           "path": "internal/store/migrate_extension_test.go",
           "tests": [
             "TestMigrateExtension"
@@ -5107,6 +5118,21 @@
           "dependencyHints": [
             "database fixture",
             "HTTP transport",
+            "source/file contract",
+            "real-time wait",
+            "explicit skip"
+          ]
+        },
+        {
+          "path": "pkg/extension/agentryd_audit_test.go",
+          "tests": [
+            "TestRolesMakeTheAuditPartitionsAheadOfTime"
+          ],
+          "fuzz": [],
+          "benchmarks": [],
+          "fixtureEntryPoint": false,
+          "dependencyHints": [
+            "database fixture",
             "source/file contract",
             "real-time wait",
             "explicit skip"

@@ -31,22 +31,37 @@ const jobAuditPrune = "audit.prune"
 // unit of work is a whole month's partition, so anything finer is wasted.
 const auditPruneInterval = 24 * time.Hour
 
+// JobAuditPartitions is the queue kind that makes the audit log's monthly
+// partitions ahead of time. The worker enqueues it at start and hourly.
+const JobAuditPartitions = "audit.partitions"
+
+// runAuditPartitions makes this month's and next month's partitions, so a
+// month's partition is there weeks before its first event.
+func (s *Server) runAuditPartitions(ctx context.Context, _ queue.Job) error {
+	if s.st == nil {
+		return nil
+	}
+	return s.st.EnsureAuditPartitions(ctx, time.Now())
+}
+
 type auditPruneArgs struct {
 	// RetentionDays is captured at enqueue time so a running deployment's
 	// history of what it pruned, and why, is legible in the jobs table.
 	RetentionDays int `json:"retention_days"`
 }
 
-// registerAuditRetention wires the retention handler onto a queue worker and
-// seeds the recurring job. Called from Server.RegisterQueueHandlers.
+// registerAuditRetention wires the audit log's partition and retention
+// handlers onto a queue worker and seeds the recurring retention job. Called
+// from Server.RegisterQueueHandlers.
 //
-// The job reschedules itself rather than relying on an external scheduler
-// (there is none), and the seed and the reschedule both keep one run
+// The retention job reschedules itself rather than relying on an external
+// scheduler (there is none), and the seed and the reschedule both keep one run
 // waiting (keepOneWaiting), so a worker restart cannot stack duplicates.
 func (s *Server) registerAuditRetention(q queue.Client) {
 	if q == nil {
 		return
 	}
+	q.Register(JobAuditPartitions, s.runAuditPartitions)
 	q.Register(jobAuditPrune, s.runAuditPrune)
 	if s.st == nil || s.cfg.Audit.RetentionDays <= 0 {
 		return
