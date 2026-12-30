@@ -705,6 +705,11 @@ func (s *Service) SubmitVersion(ctx context.Context, p *auth.Principal, a Agent,
 		shippingRecord = shipped.record
 	}
 	versionID := newUUID()
+	// A version whose archive is stored enters the scan in the transaction
+	// that records it: a version left in `submitted` is one nobody scans, and
+	// its number is spent. The other two leave later, each by its own door.
+	scanNow := !deferStore && !s.skipsPipeline(ctx, a)
+	var entered TransitionResult
 	err = s.st.WithTx(ctx, func(q *storegen.Queries) error {
 		// The agent as it is now, under its row lock: a delete or a retire
 		// that landed after this submission resolved the agent must not
@@ -765,9 +770,15 @@ func (s *Service) SubmitVersion(ctx context.Context, p *auth.Principal, a Agent,
 			return err
 		}
 		if shipped != nil {
-			return s.auditShippedOrgPacks(ctx, q, actorEvent, a, v, shipped.orgPacks)
+			if err := s.auditShippedOrgPacks(ctx, q, actorEvent, a, v, shipped.orgPacks); err != nil {
+				return err
+			}
 		}
-		return nil
+		if !scanNow {
+			return nil
+		}
+		entered, err = s.TransitionInTx(ctx, q, v.ID, StatusScanning, enteredReason, actorEvent)
+		return err
 	})
 	if err != nil {
 		if isUniqueViolationErr(err) {
@@ -816,8 +827,15 @@ func (s *Service) SubmitVersion(ctx context.Context, p *auth.Principal, a Agent,
 	if in.pipeline != nil {
 		pipeline = in.pipeline
 	}
+	if scanNow {
+		s.EmitTransition(ctx, entered)
+		return s.handToPipeline(ctx, a, versionID, submitted, pipeline)
+	}
 	return s.enterPipeline(ctx, a, versionID, submitted, sysEvent, pipeline)
 }
+
+// enteredReason is the status reason of a version entering its scan.
+const enteredReason = "archive built"
 
 // enterPipeline takes a recorded version whose archive is in the store
 // into the machine: published unscanned when its agent skips the pipeline,
@@ -851,9 +869,15 @@ func (s *Service) enterPipeline(ctx context.Context, a Agent, versionID uuid.UUI
 	}
 
 	// Enter the machine: submitted → scanning, then hand off.
-	if err := s.Transition(ctx, versionID, StatusScanning, "archive built", sysEvent); err != nil {
+	if err := s.Transition(ctx, versionID, StatusScanning, enteredReason, sysEvent); err != nil {
 		return Version{}, err
 	}
+	return s.handToPipeline(ctx, a, versionID, submitted, pipeline)
+}
+
+// handToPipeline hands a version in `scanning` to the pipeline. submitted is
+// enterPipeline's.
+func (s *Service) handToPipeline(ctx context.Context, a Agent, versionID uuid.UUID, submitted map[string]any, pipeline Pipeline) (Version, error) {
 	if submitted != nil {
 		s.EmitAgentEvent(ctx, a.ID, "version.submitted", submitted)
 	}

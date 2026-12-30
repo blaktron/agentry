@@ -288,9 +288,10 @@ LIMIT sqlc.arg(row_limit);
 -- name: ListStuckSubmittedVersions :many
 -- A git-tag submission recorded by a role that hands the archive write to a
 -- worker stays `submitted` until the worker stores it; one still there past
--- the cap was never stored.
+-- the cap was never stored. An upload enters its scan as it is recorded; one
+-- found here was interrupted in between.
 SELECT * FROM agent_versions
-WHERE status = 'submitted' AND source = 'git-tag' AND updated_at < $1
+WHERE status = 'submitted' AND updated_at < $1
 ORDER BY updated_at
 LIMIT $2;
 

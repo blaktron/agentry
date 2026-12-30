@@ -182,9 +182,10 @@ func (p *Pipeline) RegisterHandlers(q queue.Client) {
 		if _, err := p.ReconcileMissingReviewItems(ctx); err != nil {
 			return err
 		}
-		// Handed-off git-tag submissions whose archive was never stored.
+		// Uploads that never entered their scan, and handed-off git-tag
+		// submissions whose archive was never stored.
 		if p.reg != nil {
-			rejected, err := p.reg.ReconcileStuckSubmissions(ctx)
+			rejected, err := p.reg.ReconcileStuckSubmissions(ctx, QueuePipeline{Q: q})
 			if err != nil {
 				return err
 			}

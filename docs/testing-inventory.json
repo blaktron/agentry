@@ -3748,6 +3748,19 @@
           ]
         },
         {
+          "path": "internal/scan/held_review_test.go",
+          "tests": [
+            "TestAHeldVersionAlwaysHasItsReviewItem",
+            "TestTheWatchdogFilesAMissingReviewItem"
+          ],
+          "fuzz": [],
+          "benchmarks": [],
+          "fixtureEntryPoint": false,
+          "dependencyHints": [
+            "database fixture"
+          ]
+        },
+        {
           "path": "internal/scan/lifecycle_test.go",
           "tests": [
             "TestBlockWalksVersionsAndReinstateReverses",
@@ -4027,6 +4040,19 @@
           "fixtureEntryPoint": false,
           "dependencyHints": [
             "source/file contract"
+          ]
+        },
+        {
+          "path": "internal/scan/stuck_upload_test.go",
+          "tests": [
+            "TestAnUploadIsRecordedOnlyWithItsScan",
+            "TestTheWatchdogScansAnUploadLeftInSubmitted"
+          ],
+          "fuzz": [],
+          "benchmarks": [],
+          "fixtureEntryPoint": false,
+          "dependencyHints": [
+            "database fixture"
           ]
         },
         {
