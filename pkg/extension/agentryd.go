@@ -349,7 +349,8 @@ func newWorkerQueue(ctx context.Context, cfg config.Config, srv *api.Server, st 
 	go periodicTicker(ctx, q, voice.JobSweep, "core", time.Hour, log)
 	// Jobs River's rescuer discarded at their last attempt, without
 	// calling their handler: every ten minutes, and once at start, each is
-	// given that last attempt, so its handler's settling runs.
+	// given that last attempt, so its handler's settling runs. The same run
+	// gives back jobs an older worker cancelled for want of a handler.
 	if rc, ok := q.(*queue.RiverClient); ok {
 		rc.RegisterRescueSettling()
 		go periodicTicker(ctx, q, queue.JobSettleRescued, "core", 10*time.Minute, log)

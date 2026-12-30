@@ -593,6 +593,33 @@ func (s *Server) RegisterQueueHandlers(q queue.Client) {
 		}
 		return s.reg.StoreTagArchive(ctx, args, scan.QueuePipeline{Q: q})
 	})
+	// The release tags of a push, one a job, as the account that pushed
+	// stands now. A tag that keeps failing is given up on so that the ones
+	// after it are still submitted.
+	q.Register(registry.JobSubmitTags, func(ctx context.Context, job queue.Job) error {
+		var args registry.SubmitTagsArgs
+		if err := json.Unmarshal(job.Args, &args); err != nil {
+			return fmt.Errorf("%s: bad args: %w", registry.JobSubmitTags, err)
+		}
+		if len(args.Tags) == 0 {
+			return nil
+		}
+		p, _, err := s.PrincipalForUser(ctx, args.ActorID)
+		if err == nil {
+			err = s.reg.SubmitPushedTag(ctx, args, p, scan.QueuePipeline{Q: q})
+		}
+		if err != nil && job.Attempt < registry.SubmitTagsAttempts {
+			return err
+		}
+		if err != nil {
+			s.reg.LogTagRefused(ctx, args.AgentID, args.Tags[0].Tag, err)
+		}
+		if args.Tags = args.Tags[1:]; len(args.Tags) == 0 {
+			return nil
+		}
+		_, err = q.Enqueue(ctx, registry.JobSubmitTags, "sandbox", args, queue.WithMaxAttempts(registry.SubmitTagsAttempts))
+		return err
+	})
 	// A fork's repository copy and first submission, as the
 	// account that forked stands now.
 	q.Register(registry.JobCopyFork, func(ctx context.Context, job queue.Job) error {

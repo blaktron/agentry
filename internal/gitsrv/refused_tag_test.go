@@ -26,8 +26,21 @@ func (e *gitEnv) versionsOf(agent registry.Agent) int {
 	return n
 }
 
+// The pusher reads the same whether the push submits its tags itself or judges
+// them and leaves the submission to a worker.
 func TestARefusedTagSubmissionIsToldToThePusher(t *testing.T) {
+	t.Run("submitted by the push", func(t *testing.T) { testRefusedTagIsTold(t, false) })
+	t.Run("submitted by a worker", func(t *testing.T) { testRefusedTagIsTold(t, true) })
+}
+
+func testRefusedTagIsTold(t *testing.T, queued bool) {
 	env := newGitEnvCfg(t, func(c *config.Config) { c.Limits.VersionsPerDay = 1 })
+	submitted := func() {}
+	if queued {
+		w := env.worker(t.TempDir())
+		env.git.SetQueue(w)
+		submitted = func() { w.Drain(context.Background(), "sandbox") }
+	}
 	sshSrv := env.startSSH(t)
 	key := newSSHClient(t)
 	env.seedSSHKey(env.owner.id, key)
@@ -93,6 +106,7 @@ func TestARefusedTagSubmissionIsToldToThePusher(t *testing.T) {
 					t.Errorf("the push of an instruction under another name does not say %q:\n%s", want, out)
 				}
 			}
+			submitted()
 			if n := env.versionsOf(agent); n != 0 {
 				t.Fatalf("%d versions recorded from refused submissions, want none", n)
 			}
@@ -102,6 +116,7 @@ func TestARefusedTagSubmissionIsToldToThePusher(t *testing.T) {
 			if out := push("v1.0.0"); strings.Contains(out, "agentry:") {
 				t.Errorf("the push of an accepted release has remarks:\n%s", out)
 			}
+			submitted()
 			if n := env.versionsOf(agent); n != 1 {
 				t.Fatalf("%d versions after an accepted release, want 1", n)
 			}
@@ -114,6 +129,7 @@ func TestARefusedTagSubmissionIsToldToThePusher(t *testing.T) {
 				!strings.Contains(out, "agentry: v1.0.1 is pushed") || !strings.Contains(out, "agentry: v1.0.2 is pushed") {
 				t.Errorf("the push past the daily quota does not say so for both tags:\n%s", out)
 			}
+			submitted()
 			if n := env.versionsOf(agent); n != 1 {
 				t.Fatalf("%d versions after two refused releases, want 1", n)
 			}

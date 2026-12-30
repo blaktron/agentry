@@ -8,6 +8,7 @@ package gitsrv
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -27,6 +28,7 @@ import (
 	"github.com/blaktron/agentry/internal/audit"
 	"github.com/blaktron/agentry/internal/auth"
 	"github.com/blaktron/agentry/internal/config"
+	"github.com/blaktron/agentry/internal/queue"
 	"github.com/blaktron/agentry/internal/registry"
 	"github.com/blaktron/agentry/internal/store"
 	storegen "github.com/blaktron/agentry/internal/store/gen"
@@ -426,6 +428,56 @@ func TestAfterReceiveBookkeeping(t *testing.T) {
 			if got := pushed(held); len(got) != 0 {
 				t.Fatalf("an agent the platform has %s had submissions attempted for %v", state, got)
 			}
+		}
+	})
+
+	// With a queue the tags are judged while the pusher waits, and only those
+	// that would be taken, or that there was no time to judge, go into the job.
+	t.Run("a tag there is no time to judge is the worker's, a refused one is nobody's", func(t *testing.T) {
+		agent, commit := env.seedAgent("autoqueue")
+		agent.AutoPublishTags, agent.QuarantineState = true, "none"
+		for _, tag := range []string{"v1.0.0", "v1.0.1"} {
+			cmd := exec.Command("git", "-C", env.repos.Path(agent.RepoID), "update-ref", "refs/tags/"+tag, commit) //nolint:gosec // test fixture
+			if out, err := cmd.CombinedOutput(); err != nil {
+				t.Fatalf("update-ref %s: %v\n%s", tag, err, out)
+			}
+		}
+		defer func(q queue.Client, budget time.Duration) { env.h.queue, env.h.tagCheckBudget = q, budget }(env.h.queue, env.h.tagCheckBudget)
+		push := func(budget time.Duration) (remarks, queued []string) {
+			t.Helper()
+			q := &captureQueue{}
+			env.h.queue, env.h.tagCheckBudget = q, budget
+			remarks = env.h.afterReceive(context.Background(), agent, principal, pktCommands(
+				zeroOID+" "+commit+" refs/tags/v1.0.0",
+				zeroOID+" "+commit+" refs/tags/v1.0.1"))
+			if q.tags == nil {
+				return remarks, nil
+			}
+			var args registry.SubmitTagsArgs
+			if err := json.Unmarshal(q.tags, &args); err != nil {
+				t.Fatal(err)
+			}
+			for _, tag := range args.Tags {
+				queued = append(queued, tag.Tag+"@"+tag.Commit)
+			}
+			return remarks, queued
+		}
+
+		remarks, queued := push(0)
+		if want := []string{"v1.0.0@" + commit, "v1.0.1@" + commit}; !slices.Equal(queued, want) {
+			t.Errorf("with no time to judge, the job has %v, want %v", queued, want)
+		}
+		if len(remarks) != 1 || !strings.HasPrefix(remarks[0], "2 of the pushed version tags could not be checked during the push.") {
+			t.Errorf("the pusher is told %q, want how many tags are checked later", remarks)
+		}
+
+		// The commit has no agent.yaml, so neither would be taken.
+		remarks, queued = push(tagCheckBudget)
+		if len(queued) != 0 {
+			t.Errorf("refused tags were queued: %v", queued)
+		}
+		if all := strings.Join(remarks, "\n"); strings.Count(all, "no release was submitted from it") != 2 || !strings.Contains(all, "has no agent.yaml") {
+			t.Errorf("the pusher is told %q, want both refusals and why", remarks)
 		}
 	})
 

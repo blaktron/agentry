@@ -47,7 +47,8 @@ const (
 	// FailOpenDirectoryErasure is an account erasure whose directory half
 	// did not happen after its retries.
 	FailOpenDirectoryErasure Event = "failopen.directory_erasure"
-	// GitPushRefused is a submission the git door refused after a tag push.
+	// GitPushRefused is a pushed release tag that did not become a version: its
+	// submission was refused, or kept failing.
 	GitPushRefused Event = "git.push_refused"
 	// MailSuppressed is a notification withheld: the address is not verified, the
 	// person switched the kind off, or the user row could not be read.

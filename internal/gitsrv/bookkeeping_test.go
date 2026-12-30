@@ -14,6 +14,7 @@ import (
 
 	"github.com/blaktron/agentry/internal/auth"
 	"github.com/blaktron/agentry/internal/queue"
+	"github.com/blaktron/agentry/internal/registry"
 )
 
 // captureQueue records Enqueue calls; Register/Work are unused here.
@@ -21,6 +22,7 @@ type captureQueue struct {
 	kind     string
 	queue    string
 	args     []byte
+	tags     []byte // the last tag job's arguments
 	fail     bool
 	calls    int
 	kinds    map[string]int
@@ -39,6 +41,9 @@ func (c *captureQueue) Enqueue(_ context.Context, kind, queueName string, args a
 	if kind == KindRepoPushed {
 		c.kind, c.queue = kind, queueName
 		c.args, _ = json.Marshal(args)
+	}
+	if kind == registry.JobSubmitTags {
+		c.tags, _ = json.Marshal(args)
 	}
 	return uuid.New(), nil
 }

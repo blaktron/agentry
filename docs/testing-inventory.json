@@ -2716,6 +2716,19 @@
           "dependencyHints": []
         },
         {
+          "path": "internal/gitsrv/push_tags_test.go",
+          "tests": [
+            "TestEveryReleaseTagOfAPushIsSubmitted",
+            "TestAPushedTagIsSubmittedAsThingsStandThen"
+          ],
+          "fuzz": [],
+          "benchmarks": [],
+          "fixtureEntryPoint": false,
+          "dependencyHints": [
+            "source/file contract"
+          ]
+        },
+        {
           "path": "internal/gitsrv/refused_tag_test.go",
           "tests": [
             "TestARefusedTagSubmissionIsToldToThePusher"
@@ -3328,6 +3341,16 @@
             "real-time wait",
             "explicit skip"
           ]
+        },
+        {
+          "path": "internal/queue/unhandled_test.go",
+          "tests": [
+            "TestRetryUnhandledGivesBackWhatAnOlderWorkerCancelled"
+          ],
+          "fuzz": [],
+          "benchmarks": [],
+          "fixtureEntryPoint": false,
+          "dependencyHints": []
         }
       ]
     },

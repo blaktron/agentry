@@ -458,8 +458,8 @@ func (c *RiverClient) sampleBacklog(ctx context.Context, queues []string) {
 	}
 }
 
-// JobSettleRescued is the periodic job that runs SettleRescued, on the core
-// queue.
+// JobSettleRescued is the periodic job that runs SettleRescued and
+// RetryUnhandled, on the core queue.
 const JobSettleRescued = "queue.settle_rescued"
 
 // rescuedMarker is the error River's rescuer records on a job whose worker
@@ -470,7 +470,8 @@ const rescuedMarker = "Stuck job rescued by JobRescuer"
 func (c *RiverClient) RegisterRescueSettling() {
 	c.Register(JobSettleRescued, func(ctx context.Context, _ Job) error {
 		_, err := c.SettleRescued(ctx)
-		return err
+		_, rerr := c.RetryUnhandled(ctx)
+		return errors.Join(err, rerr)
 	})
 }
 

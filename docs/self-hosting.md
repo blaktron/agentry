@@ -240,12 +240,12 @@ reference:
 - `objectStoreCredentials.existingSecret` — object-store credentials
   (`AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`), injected into the api and
   worker pods only; the git role never touches the store. A `v*` tag
-  pushed there is recorded by the git role and its archive is stored by a
-  worker, which rebuilds it from the recorded commit and stores it only if
-  the digest matches. So the worker needs the git volume
-  (`worker.mountGitData`, the default). A tag submission whose archive is
-  not stored within two hours is rejected, and the publisher pushes a new
-  version tag.
+  pushed there is checked by the git role, which tells the pusher when it
+  would be refused, and submitted by a worker, which builds the version from
+  the repository and stores its archive. So the worker needs the git volume
+  (`worker.mountGitData`, the default). A tag that the worker refuses, or
+  cannot submit in eight attempts, does not become a version and is logged as
+  `git.push_refused`.
 - `secret.existingSecret` (or the chart's own Secret) — each role gets only
   the keys it uses. The git role, which takes untrusted
   pushes, gets `AGENTRY_DATABASE_URL` and `AGENTRY_AUTH_SEALING_KEY`. The

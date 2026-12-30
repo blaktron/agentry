@@ -1,6 +1,7 @@
 package registry
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -485,9 +486,12 @@ type SubmitInput struct {
 	// copied, not pushed.
 	shippedVia string
 	// pipeline, when set, is where the version goes once recorded, in place
-	// of the service's own: a fork's first version is submitted by a
-	// worker, whose service keeps no hand-off of its own.
+	// of the service's own: a fork's first version and a pushed tag are
+	// submitted by a worker, whose service keeps no hand-off of its own.
 	pipeline Pipeline
+	// submitterIPHash, when set, is SubmitterIPHash as taken at the door: a
+	// worker submitting a pushed tag has no request to take it from.
+	submitterIPHash string
 }
 
 // skipsPipeline says whether a submission to the agent is admitted
@@ -529,58 +533,60 @@ func (e *ErrValidation) Error() string {
 	return "registry: validation failed: " + strings.Join(msgs, "; ")
 }
 
-// SubmitVersion validates, archives, records, and hands the version to the
-// pipeline: submitted→scanning.
-func (s *Service) SubmitVersion(ctx context.Context, p *auth.Principal, a Agent, in SubmitInput, actorEvent audit.Event) (Version, error) {
+// judged is a submission every gate of the core has passed, and what judging it
+// read.
+type judged struct {
+	manifest  *manifest.Manifest
+	canonical []byte
+	files     []manifest.FileInfo
+	shipped   *shippedKnowledge
+}
+
+// judge runs every gate of the core over a submission and records nothing. ahead
+// is how many submissions of the same agent are certain to come before this
+// one and are not recorded yet, for the daily quota.
+func (s *Service) judge(ctx context.Context, p *auth.Principal, a Agent, in SubmitInput, ahead int) (judged, error) {
 	if p == nil || p.Anonymous {
-		return Version{}, auth.ErrUnauthorized
+		return judged{}, auth.ErrUnauthorized
 	}
 	// A retired agent takes no submission until it is restored,
 	// whichever door the submission came through.
 	if a.RetiredAt != nil {
-		return Version{}, ErrRetired
+		return judged{}, ErrRetired
 	}
-	// A git-tag submission on a role that hands the archive write off
-	// (the git role) builds the archive for its digest and leaves the
-	// store to the worker.
-	deferStore := s.archiveHandOff != nil && in.Source == SourceGitTag
-	if s.blobs == nil && !deferStore {
-		return Version{}, errors.New("registry: no blob store configured")
-	}
-
 	// The quotas for this agent's owner, resolved once and used for both the
 	// publish-velocity check and the archive limits below.
 	lim, err := s.Entitlements().Limits(ctx, subjectFor(a))
 	if err != nil {
-		return Version{}, fmt.Errorf("registry: entitlements: %w", err)
+		return judged{}, fmt.Errorf("registry: entitlements: %w", err)
 	}
 
 	// Publish-velocity quota.
 	today, err := s.st.Queries().CountVersionsToday(ctx, a.ID)
 	if err != nil {
-		return Version{}, err
+		return judged{}, err
 	}
-	if today >= lim.VersionsPerDay {
-		return Version{}, fmt.Errorf("%w: this QuickAgent has reached its quota of %d versions a day. Submit this one tomorrow, or ask the server's administrator to raise the quota",
+	if today+int64(ahead) >= lim.VersionsPerDay {
+		return judged{}, fmt.Errorf("%w: this QuickAgent has reached its quota of %d versions a day. Submit this one tomorrow, or ask the server's administrator to raise the quota",
 			ErrDenied, lim.VersionsPerDay)
 	}
 
 	// Inventory the workspace and validate the manifest against it.
 	files, err := WalkWorkspace(in.Workspace)
 	if err != nil {
-		return Version{}, fmt.Errorf("registry: walk workspace: %w", err)
+		return judged{}, fmt.Errorf("registry: walk workspace: %w", err)
 	}
 	rawManifest, err := os.ReadFile(in.Workspace + "/agent.yaml") //nolint:gosec // server-created workspace
 	if err != nil {
-		return Version{}, &ErrValidation{Issues: []error{errors.New("the submission has no agent.yaml")}}
+		return judged{}, &ErrValidation{Issues: []error{errors.New("the submission has no agent.yaml")}}
 	}
 	m, err := manifest.Parse(rawManifest)
 	if err != nil {
-		return Version{}, &ErrValidation{Issues: []error{err}}
+		return judged{}, &ErrValidation{Issues: []error{err}}
 	}
 	existing, err := s.existingVersions(ctx, a.ID)
 	if err != nil {
-		return Version{}, err
+		return judged{}, err
 	}
 	// V8's archive quotas come from the resolver too, so an org on a larger
 	// plan gets a larger archive without a second source of truth.
@@ -606,19 +612,19 @@ func (s *Service) SubmitVersion(ctx context.Context, p *auth.Principal, a Agent,
 		},
 	})
 	if blocking := manifest.Blocking(issues); len(blocking) > 0 {
-		return Version{}, &ErrValidation{Issues: blocking}
+		return judged{}, &ErrValidation{Issues: blocking}
 	}
 
 	canonical, err := manifest.CanonicalJSON(m)
 	if err != nil {
-		return Version{}, err
+		return judged{}, err
 	}
 
 	// 2FA before public publish. Checked here rather than in a
 	// handler so it covers BOTH sources: the CLI upload and the git-tag
 	// auto-publish that a push triggers without any API call.
 	if err := s.checkPublicPublish2FA(ctx, p, a); err != nil {
-		return Version{}, err
+		return judged{}, err
 	}
 	// Policy knobs that reject at V-validation time: blocked
 	// capabilities, disallowed licenses, missing evals.
@@ -631,7 +637,7 @@ func (s *Service) SubmitVersion(ctx context.Context, p *auth.Principal, a Agent,
 			ManifestJSON:  canonical,
 			Files:         files,
 		}); len(issues) > 0 {
-			return Version{}, &ErrValidation{Issues: issues}
+			return judged{}, &ErrValidation{Issues: issues}
 		}
 	}
 
@@ -639,8 +645,27 @@ func (s *Service) SubmitVersion(ctx context.Context, p *auth.Principal, a Agent,
 	// origin it claims is true, before anything is stored.
 	shipped, err := s.checkKnowledgeShipping(ctx, p, a, m, in, time.Now().UTC())
 	if err != nil {
+		return judged{}, err
+	}
+	return judged{manifest: m, canonical: canonical, files: files, shipped: shipped}, nil
+}
+
+// SubmitVersion validates, archives, records, and hands the version to the
+// pipeline: submitted→scanning.
+func (s *Service) SubmitVersion(ctx context.Context, p *auth.Principal, a Agent, in SubmitInput, actorEvent audit.Event) (Version, error) {
+	// A git-tag submission on a role that hands the archive write off
+	// (the git role) builds the archive for its digest and leaves the
+	// store to the worker.
+	deferStore := s.archiveHandOff != nil && in.Source == SourceGitTag
+	if s.blobs == nil && !deferStore {
+		return Version{}, errors.New("registry: no blob store configured")
+	}
+
+	j, err := s.judge(ctx, p, a, in, 0)
+	if err != nil {
 		return Version{}, err
 	}
+	m, canonical, files, shipped := j.manifest, j.canonical, j.files, j.shipped
 
 	// Admission (admission.go): after every core gate, before anything is
 	// stored. From here on, a failure hands the ticket back.
@@ -729,7 +754,7 @@ func (s *Service) SubmitVersion(ctx context.Context, p *auth.Principal, a Agent,
 		// the middleware resolved it once onto the context, for the API
 		// upload and the git push alike.
 		var ipHash *string
-		if h := IPClusterHash(s.ipClusterSecret, auth.ClientIPFrom(ctx), time.Now()); h != "" {
+		if h := cmp.Or(in.submitterIPHash, s.SubmitterIPHash(ctx)); h != "" {
 			ipHash = &h
 		}
 		v, err := q.CreateAgentVersion(ctx, storegen.CreateAgentVersionParams{
