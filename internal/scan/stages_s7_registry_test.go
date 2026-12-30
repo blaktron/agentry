@@ -51,7 +51,7 @@ func TestS7RefusesAVersionItsRegistryDoesNotPublish(t *testing.T) {
 	if row == nil || row.Status != "not-found" {
 		t.Fatalf("registry row: %+v", row)
 	}
-	if py, _ := cache.Get(context.Background(), "pypi", "mcp-server-fetch", "0.6.2"); py == nil || py.Status != "safe" {
+	if py, _ := cache.Get(context.Background(), "pypi", "mcp-server-fetch", "0.6.2"); py == nil || py.Status != MCPNotAffected {
 		t.Fatalf("the published server was not looked up: %+v", py)
 	}
 	if osv.calls != 1 {
