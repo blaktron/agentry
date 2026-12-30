@@ -1,0 +1,13 @@
+# Names the API description and the server's own pages do not use, one per
+# line, matched as never.txt's words are. The markdown is not read for these:
+# the self-hosting guide configures the parts they name.
+
+# The model-backed stage of the scan has one name for a reader, "AI Review".
+# Its configuration keys, enum values and schema names keep theirs, in code
+# spans.
+judge
+judges
+AI scan
+LLM review
+model review
+Jev

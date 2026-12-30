@@ -169,7 +169,7 @@ One QuickAgent, one job, one container tree, then gone.
 | `--mode autonomous\|interactive` | the run mode (default: the release's only mode; asked on a terminal when it declares autonomous and interactive, autonomous otherwise) |
 | `--input FILE` | task text (else piped stdin, else an empty task) |
 | `--intake id=value` | answer an intake question non-interactively (repeatable; unanswered questions are asked on a terminal, and a `secret` answer is never recorded) |
-| `--file PATH` | provide a file or directory to the run, read-only under `/inputs` (repeatable; basename-rooted; duplicate basenames refused); it is checked for malware and turned into text before the agent starts ([running with files](#running-with-files)) |
+| `--file PATH` | provide a file or directory to the run, read-only under `/inputs` (repeatable; basename-rooted; duplicate basenames refused); it is turned into text before the agent starts, and checked for malware where [the malware check](#the-malware-check) covers it ([running with files](#running-with-files)) |
 | `--knowledge DIR` | attach a knowledge pack read-only at `/knowledge/<name>`, searched with the knowledge tools (repeatable; [below](#knowledge-packs)) |
 | `--voice` / `--no-voice` | attach the [Writing Voice](#a-writing-voice) kept on this computer to this run, or leave it off; with neither, the voice's own flag decides (`agentry voice attach on\|off`) |
 | `--report-theme NAME` | the built-in theme of the [report design](#the-report-design) this run's PDFs take, for this run alone: `plain`, `classic`, `modern`, `editorial`, `technical`, `boardroom`, `studio`, `field`, `civic` or `lumen`; any other name refuses the run (exit 2). Without it or `--report-design`, the design is chosen in [this order](#the-report-design) |
@@ -192,7 +192,7 @@ One QuickAgent, one job, one container tree, then gone.
 | `--allow-screen` | let a QuickAgent whose computer use asks for the whole screen (`capabilities.desktop.computerUse: screen`) see and use it for this run, where the policy's `desktop.allowScreen` does not; the receipt records what allowed it ([the person's computer](#the-persons-computer-capabilitiesdesktop); CLI v0.7.30 or later) |
 | `--pin sha256:…` | require the resolved archive digest to equal this value |
 | `--prepare` | verify, compile, install images, run guided profile setup — then stop |
-| `--dry-run` | print the compiled run plan; touches no docker, never prompts |
+| `--dry-run` | say what the compiled run plan would run, and stop; touches no docker, never prompts. With `--json` it prints the plan itself ([below](#what-a-dry-run-prints)) |
 | `--yes` | accept the capability consent gate non-interactively |
 | `--policy FILE` | operator policy override (tests, fleets) |
 | `--keep-run-dir` | keep the per-run scratch dir for debugging (secrets are still deleted) |
@@ -240,16 +240,67 @@ report is left out: Docker Agent reports no context size.
 The line is never drawn with `--output-format json`, on a pipe or a file,
 under `TERM=dumb`, or with `CI` set. `--quiet` turns it off.
 
+#### What a finished run prints
+
+CLI v0.6.1012 or later. When a run succeeds, the CLI writes a summary to
+stderr, whatever `--output-format` puts on stdout:
+
+```
+run finished in 1m12s ($0.04)
+deliverable: reports/actions.md (Actions)
+receipts: /home/you/agentry-out/acme-meeting-actions-3f9a1c2e/receipts
+```
+
+- The first line has the run's duration, and its cost where the run knows
+  one: dollars as the harness reports them, or the credits Agentry charged.
+- The second names the run's [deliverables](#deliverables), each with the
+  title the agent gave it. A run that lists none names its output files, and
+  one that wrote nothing says that the result is the output above. At most 12
+  files are named, then "and N more".
+- The last is the receipts folder. What each
+  [delivery](#agentry-deliver-run-folder) did follows it, when the run made
+  any.
+
 #### The report of a failed run
 
-CLI v0.7.66 or later. The report of a failed run gives the checklist's
-state, with the last step in progress, and the last tool called. A run
+CLI v0.6.1012 or later. A failed run writes this to stderr instead:
+
+```
+agentry: run failed: gateway: the container engine or the tool gateway could not be started or reached
+  cause: …
+  receipts: /home/you/agentry-out/acme-meeting-actions-3f9a1c2e/receipts
+  running it again with the same inputs may well succeed
+```
+
+The first line names the run's [exit class](#exit-codes-stage-and-reason)
+and what it means. The cause is the error the receipt records. The receipts
+line appears once the run has a receipts folder. The last line says whether
+the same run again is likely to help, which the exit class decides, except
+that a run whose model kept repeating calls is told that another model or a
+narrower task is likelier to finish. The root `--verbose` flag adds the
+error's detail.
+
+From CLI v0.7.66 the report also gives the checklist's state, with the last
+step in progress, and the last tool called. A run
 stopped at its time, turn or cost limit is told the setting that raises it:
 `--timeout` or `budgets.timeoutSeconds`, `--max-turns` or
 `budgets.maxTurns`, `--max-cost` or `budgets.maxCostUsd`. Where this
 computer's [managed settings](#managed-settings) hold the limit lower
 (`run.timeout`, `run.maxTurns`, `run.maxCost`), the report says that only
 their administrator can raise it.
+
+#### What a dry run prints
+
+CLI v0.6.1012 or later. `--dry-run` compiles the plan, says on stdout what it
+would run, and stops. It lists the mode, the harness and its image, the
+model, the tools, the network, the files, the commands, the servers, the
+names of the secrets, the target hosts, the browser and the desktop
+applications, the inputs, the budgets, what the run would leave behind, and
+the plan's hash and folder. A line the plan has nothing for is left out.
+
+With the root `--json` flag, stdout carries the plan as JSON, and the plan's
+hash, its folder and the mode go to stderr. An earlier CLI prints the plan's
+JSON without the flag.
 
 ### Run modes
 
@@ -1044,13 +1095,38 @@ The CLI checks every draft in four steps:
 `agentry runs [--dir DIR] [--json]` lists the runs made from here, newest
 first, read from their output folders under `./agentry-out` (or `--dir`):
 when each started, its outcome (`ok`, or the exit class of a failure), how
-long it took, the QuickAgent and its folder. `--json` prints them as data.
-It changes nothing. The two commands below read one of those runs; `RUN`
-names it in any of three ways: the folder's path, the folder's name under
-`./agentry-out` (or `--dir`), or the run's id, whole or its first
-characters when they name one run, as `agentry runs` lists them. The same
-names work for `agentry open RUN`, which opens the folder in the system's
-file manager.
+long it took, the QuickAgent and its folder. It changes nothing. It needs CLI
+v0.6.1012 or later.
+
+`--json` prints `dir`, the folder read, and `runs[]`. Each run has `dir`,
+`runId`, `ref`, `status`, `exitCode`, `exitClass`, `exitClassMeaning`,
+`retryLikelyHelps`, `started`, `ended` and `wallMs`, with `error` on a failed
+run and `deliverables[]`, by path, on one that listed any.
+
+The commands below read one of those runs. `RUN` names it in any of three
+ways: the folder's path, the folder's name under `./agentry-out` (or
+`--dir`), or the run's id, whole or its first characters when they name one
+run, as `agentry runs` lists them.
+[`agentry deliver`](#agentry-deliver-run-folder) copies or sends a past run's
+files, and takes the folder's path alone.
+
+### `agentry open RUN`
+
+```
+agentry open RUN [--dir DIR] [--print]
+```
+
+Needs CLI v0.6.1012 or later. Prints the absolute path of the run's output
+folder and opens the folder in the system's file manager. `--print` prints
+the path and opens nothing, for a script or a terminal with no desktop:
+
+```bash
+cd "$(agentry open --print 3f9a1c2e)"
+```
+
+A `RUN` that names no run, or an id whose first characters name more than
+one, exits 2. On a system with no program to open a folder with, the path is
+still printed and the command exits 1.
 
 ### `agentry runs show RUN`
 
@@ -1388,14 +1464,15 @@ segment's teardown nor the sweep of a dead run removes them.
 
 **The checks.** For Agentry Helper, the Assistant and every published agent, before each turn the
 runner copies what is new or changed in the share (at most 2,000 files and
-512 MiB a check), runs the decode step's ClamAV check over the copies
-([ClamAV, on every file](#clamav-on-every-file)) and records a verdict per
-file; each is a line of `receipts/share-checks.ndjson`. `fs_read` reads a file
+512 MiB a check), runs the decode step's ClamAV check over the copies when
+`malwareCheck` is on ([the malware check](#the-malware-check)), and records a
+verdict per file; each is a line of `receipts/share-checks.ndjson`. `fs_read` reads a file
 whole (at most 64 MiB) only if its bytes have a verdict that is not a finding,
 or the agent wrote it; `grep` leaves out files whose size and time are not
 those of a checked file. A file ClamAV finds is refused, naming the signature;
 one it cannot check (no signatures, past the limits) is read unchecked and the
-chat says so. A file added mid-turn waits for the next turn. **The Coding agent's
+chat says so. With `malwareCheck` off every file is read unchecked, and the
+chat does not say so. A file added mid-turn waits for the next turn. **The Coding agent's
 share is read as it is, with no check.**
 
 **Refused share folders.** A path that is not clean and absolute, is reached
@@ -2515,7 +2592,8 @@ its digest, so a run record says which file a run obeyed.
 | `desktop.allowCustomServers` | lets a run use an application whose set-up in Agentry Desktop is the person's own: one they added, or a library preset they changed (unset: allowed, since CLI 0.7.35); `false` binds only the library's presets as they are, and refuses any other before the run starts (`desktop-not-granted`) unless Unsafe Mode is on, which the receipt then says |
 | `hosts.allow` / `hosts.deny` | IPv4 networks in CIDR form that narrow the addresses a target host may be at: with `allow` set an address must be in one, and one in `deny` is refused either way ([below](#the-hosts-lists-hosts)) |
 | `images.clamavSignatures` | the ClamAV signature bundle, `<registry>/<repository>:<tag>` (default `ghcr.io/blaktron/agentry-clamav-db:latest`); a mirror must carry the publishing workflow's signature |
-| `hybridAnalysis.apiKeyEnv` / `hybridAnalysis.apiKeySource` | your Hybrid Analysis key for the hash lookup: the variable that holds it (default `HYBRID_API_KEY`), which wins when it is set; with `apiKeySource: keyring`, the keychain entry `provider:hybrid-analysis` when it is not; with no key nothing is looked up |
+| `malwareCheck` | (CLI v0.6.141 or later) `true` checks every file of this computer's runs for malware, as a run in Agentry does; unset or `false`, a run checks only the executables among its files, and only for a QuickAgent that declares commands ([the malware check](#the-malware-check)). Left unset, an organization's managed settings may turn it on |
+| `hybridAnalysis.apiKeyEnv` / `hybridAnalysis.apiKeySource` | your Hybrid Analysis key for the hash lookup of the files the malware check covers: the variable that holds it (default `HYBRID_API_KEY`), which wins when it is set; with `apiKeySource: keyring`, the keychain entry `provider:hybrid-analysis` when it is not; with no key nothing is looked up |
 | `docker.runtime` | the daemon-registered OCI runtime a run's containers are created with: the agent, the session store's one-shot, the MCP server installer, the gateway's health probe, and through the run's docker filter the tools server and the declared MCP servers; the llm-proxy, the install proxy and the relays too with `docker.resolvers` (unset: the daemon's default) — below |
 | `docker.gatewayRuntime` | the daemon-registered runtime the gateway alone is created with: a second registration of gVisor with `--host-uds=open` (unset: the daemon's default; needs `docker.runtime`) — below |
 | `docker.resolvers` | at most three IPv4 name servers of the host's that the built-in Drafter's web tools, and under `docker.runtime` the llm-proxy, the MCP server install proxy and the relays, resolve through (unset: docker's DNS) — below |
@@ -2961,10 +3039,12 @@ literal, or in a plain `for` list, is read.
 A run's files are the ones you give it: `--file PATH` (files or folders,
 repeatable), the answer to an intake question of `type: file`, a file you
 add to a session (`/add PATH`, or a driver's `add`), and on Agentry the
-inputs uploaded with a hosted run. They are copied read-only to `/inputs`.
+inputs uploaded with a hosted run. They are copied read-only to `/inputs`,
+with no execute bit (CLI v0.6.141 or later), so none can be run as it is.
 Before the agent starts, the runner opens every one of them in a container
-of its own, checks each for malware and turns what it can into text, and
-the agent then reads them through three tools. A run with no files does
+of its own, checks for malware what
+[the malware check](#the-malware-check) covers, and turns what it can into
+text. The agent then reads them through three tools. A run with no files does
 none of this and pulls nothing.
 
 ### Before the agent starts
@@ -2976,7 +3056,7 @@ none of this and pulls nothing.
    that installs nothing (`agentry-decode:<hash>`); nothing is installed
    from a package mirror during a run.
    `agentry files ensure` pulls it ahead of time and refreshes the ClamAV
-   signatures (below); a sandbox host runs it at each update.
+   signatures ([below](#clamav)); a sandbox host runs it at each update.
    A pull that fails refuses the run with exit 13, the
    reason `inputs-not-decoded` and the detail `image`.
 2. **One container reads them all.** It has no network, every capability
@@ -2985,8 +3065,8 @@ none of this and pulls nothing.
    and another for unpacked archives, for at most 30 minutes and 2,000
    files. In it each file is identified by its content, not its name, so a
    renamed `.docx` is still read as a document. Each archive is unpacked,
-   every file is checked by ClamAV, and only what ClamAV did not find is
-   turned into text.
+   the files the malware check covers are checked by ClamAV, and a file it
+   finds something in is never turned into text.
 3. **The runner checks what came out.** It reads the container's output
    only as regular files within their caps, each text it made at most
    10 MiB, and only for the files it staged. It hashes each staged file
@@ -2994,8 +3074,9 @@ none of this and pulls nothing.
    never reach the model: a file that could not be read is given one of
    the runner's fixed reasons ("pdftotext could not read it", "not text,
    and no decoder reads this kind of file", …).
-4. **The risky files are looked up on Hybrid Analysis** by their SHA-256,
-   from the CLI process, never from a container ([below](#hybrid-analysis-by-hash)).
+4. **The risky files among those checked are looked up on Hybrid Analysis**
+   by their SHA-256, from the CLI process, never from a container
+   ([below](#hybrid-analysis-by-hash)).
 5. **On Agentry, AI Review reads the inputs' text**
    ([below](#ai-review-of-a-hosted-runs-inputs)).
 
@@ -3021,7 +3102,7 @@ uploaded them. A file nothing reads (an executable, a
 database, an image `tesseract` could not read) is listed as not read, with
 the reason,
 and the agent can still read its original. Files inside a repository's
-`.git` folder are listed, checked by ClamAV and never read as text: a
+`.git` folder are listed and never read as text: a
 QuickAgent that wants a repository's history declares `git` in `exec`.
 
 ### Archives
@@ -3040,13 +3121,13 @@ by its path inside the archive: `bundle.zip/notes/memo.docx`.
 - Links, devices and FIFOs inside an archive are never unpacked, nor is a
   path the archive names twice.
 - An encrypted archive or member is listed as not read: nothing could
-  check it.
+  open it.
 
 ### How the agent reads them
 
 | Tool | Answers |
 |---|---|
-| `list_inputs` | one file a line: its path, type, size, whether it was read (`read`, `unread: <reason>`, `unpacked` or `unpacked in part: <reason>` for an archive), the size of its text, and the views it can be read in, the default first; a long listing stops at [one tool result](#one-tool-result-at-a-time-pages) and says the entry `offset` to read on from |
+| `list_inputs` | one file a line: its path, type, size, whether it was read (`read`, `unread: <reason>`, which for a file the malware check flagged says what flagged it, `unpacked` or `unpacked in part: <reason>` for an archive), the size of its text, and the views it can be read in, the default first; a long listing stops at [one tool result](#one-tool-result-at-a-time-pages) and says the entry `offset` to read on from |
 | `read_input` | one file in one view, a page at a time (`offset`, `maxBytes`), each page within [one tool result](#one-tool-result-at-a-time-pages) and saying where the next begins; for a file with no view, the reason. |
 | `search_inputs` | the lines that hold a word or phrase, regardless of case, as `path:line: excerpt` (20 by default, 100 at most, fewer when they would pass one tool result, with a count of those left out) |
 | `grep`, `glob` (path `/inputs`) | the inputs searched by regular expression, or listed by a path pattern; a search reads each input in the view `read_input` gives it ([searching files](#searching-files-grep-and-glob)) |
@@ -3058,36 +3139,70 @@ its size and detected type. A document's default is its text, and
 everything else's is the original. A release can choose the default
 ([`inputs`](quickagents.md#inputs-what-files-it-takes-and-how-it-reads-them)),
 and the agent can ask for the other view where the file has one. A file decoded out of a
-document inside an archive has only its text, and a file the malware check
-refused, or a `.git` internal, has neither. No QuickAgent needs `exec` to
-read its inputs.
+document inside an archive has only its text. A file the malware check
+flagged has only its original, or neither view when it was inside an archive,
+and a `.git` internal has neither. No QuickAgent needs `exec` to read its
+inputs.
 
 The files reach the agent unchanged, keys and passwords included: an input
 is never masked, and the gateway's secret block does not refuse it, so a
 QuickAgent whose job is to find credentials sees them.
-Only the malware checks and, on Agentry, AI Review refuse a file, before
+Only the malware check and, on Agentry, AI Review refuse a file, before
 the agent starts. Its report must not
 repeat them ([what a run enforces](#what-a-run-enforces)).
 
-### The malware checks
+### The malware check
 
-#### ClamAV, on every file
+The rules here are CLI v0.6.141's or later. An earlier CLI checks every file
+on every run, and refuses the run on any finding.
 
-Every file and every file in an archive is checked by ClamAV's `clamscan`
-in the same container, before its text is extracted, locally and on
-Agentry. The one exception is a repository given as an
-[input source](#input-sources-a-repository-or-a-file-at-a-web-address),
-where only the executable and binary risky files are checked; a file at a
-web address is checked as an upload is. Its arguments are fixed, potentially unwanted
-applications are not flagged, and a file past 256 MiB, or an archive's
-contents past that, is not checked and the receipt says so.
+**Which files are checked** depends on where the run is and on whether the
+QuickAgent declares commands (`exec`), since commands are what could start a
+file:
 
-- **A finding refuses the run** before the agent starts, with exit 11, the
-  reason `input-refused` and the detail `malware`, naming the files and
-  what was found (the first five, then how many more): "the run was refused before the agent started: ClamAV
-  found malware in eicar.com (Eicar-Test-Signature)". On Agentry it costs
-  nothing. In a session, a file you add that ClamAV finds is refused alone:
-  the agent is not told of it, and the session goes on.
+| The run | What is checked |
+|---|---|
+| In Agentry | every upload, and an [input source](#input-sources-a-repository-or-a-file-at-a-web-address)'s executables and binary risky files |
+| On your computer, with the check turned on | the same |
+| On your computer, with the check off, for a QuickAgent that declares commands | the executables among its files, and every archive whole |
+| On your computer, with the check off, for a QuickAgent that declares none | nothing: no signatures are fetched and nothing is looked up |
+
+On your own computer the check is off until you turn it on:
+
+```yaml
+# ~/.agentry/runner/policy.yaml
+malwareCheck: true
+```
+
+The desktop app's switch is Settings → Runs → Malware check, and it writes the
+same line. An organization's [managed settings](#managed-settings) can turn
+the check on for its members, and can require it.
+
+**What a finding does.** A finding is a file ClamAV finds a signature in, or
+one whose verdict on Hybrid Analysis is `malicious`.
+
+- **When the QuickAgent declares commands, it refuses the run** before the
+  agent starts, with exit 11, the reason `input-refused` and the detail
+  `malware`, naming the files and what was found (the first five, then how
+  many more): "the run was refused before the agent started: ClamAV found
+  malware in eicar.com (Eicar-Test-Signature)". On Agentry it costs nothing.
+  In a session, a file you add that is flagged is refused alone: the agent is
+  not told of it, and the session goes on.
+- **When it declares none, the run goes on**, since nothing in it could start
+  the file. The agent gets the flagged file unopened. It was never turned into
+  text, it has no execute bit, and it can be read only as uploaded. A flagged
+  file inside an archive stays in the archive. `list_inputs` names the file
+  and what flagged it, and so does [the receipt](#what-the-receipt-says).
+  A QuickAgent that reviews a codebase can so still report on what it was
+  given.
+
+#### ClamAV
+
+ClamAV's `clamscan` checks each file in the same container, before its text is
+extracted. Its arguments are fixed and potentially unwanted
+applications are not flagged. A file past 256 MiB, or an archive's
+contents past that, is not checked, and the receipt says so.
+
 - **The signatures** are a bundle agentry-dockerimages publishes daily,
   `ghcr.io/blaktron/agentry-clamav-db` (`images.clamavSignatures` may
   name a mirror). The CLI keeps a copy under the runner home and refreshes
@@ -3102,8 +3217,8 @@ contents past that, is not checked and the receipt says so.
 
 #### Hybrid Analysis, by hash
 
-The risky files are also looked up on CrowdStrike's Hybrid Analysis by
-their SHA-256 alone. The CLI process asks, after the
+The risky files among those the check covers are also looked up on
+CrowdStrike's Hybrid Analysis by their SHA-256 alone. The CLI process asks, after the
 container has exited and before the agent starts. No file, file name or
 account detail is sent, and nothing is ever submitted: Hybrid Analysis
 receives the hash and the key, and sees the address the request came from.
@@ -3115,10 +3230,9 @@ receives the hash and the key, and sees the address the request came from.
   disk images (`.lnk`, `.iso`, `.img`); legacy and macro Office (`.docm`,
   `.xlsm`, `.pptm` and their templates); RTF; PDF; CHM. Anything else, a `.txt` or a `.docx`, is not
   asked about.
-- **The verdict.** `malicious` refuses the run as a ClamAV finding does,
-  with exit 11 and the detail `malware`, naming the file and its threat
-  score: "Hybrid Analysis's verdict on eicar.com is malicious (threat
-  score 100)". `suspicious` is noted in the receipt with its threat score,
+- **The verdict.** `malicious` is [a finding](#the-malware-check), as one of
+  ClamAV's is, and is named with its threat score: "Hybrid Analysis's
+  verdict on eicar.com is malicious (threat score 100)". `suspicious` is noted in the receipt with its threat score,
   and the run goes on. Any other verdict, or a hash it has never seen, is
   clean.
 - **When it cannot answer**, the run goes on and the receipt says why:
@@ -3171,7 +3285,7 @@ AI Review costs one credit a run however many calls it takes
 | the text the readers make of one file (a document's text, an archive member's, HTML's Markdown) | 10 MiB | 10 MiB |
 | a text file read as uploaded | served whole; `search_inputs` searches its first 10 MiB | the same |
 | unpacked from archives | 512 MiB, three archives deep | the same |
-| checked by ClamAV | 256 MiB a file | the same |
+| checked by ClamAV, of the files [the check covers](#the-malware-check) | 256 MiB a file | the same |
 | reading them all | 30 minutes | the same |
 | read by AI Review | not reviewed | 16 MiB of text a run |
 
@@ -3200,8 +3314,21 @@ as they are, files not read (naming the first five), files ClamAV found
 or could not check, stale signatures, and each Hybrid Analysis outcome:
 clean, noted and refused with the file, verdict and threat score, and not
 checked with the reason. A session that added files has a second clause
-for them. With no signatures it reads "no file was checked for malware:
-…".
+for them.
+
+The malware clause begins in one of these ways, by how much was checked:
+
+| What was checked | The clause begins |
+|---|---|
+| every file | "each file read and each archive unpacked was checked by ClamAV (clamscan, PUA off) before its text was extracted" |
+| the executables only | "only the executables were checked, the malware check being off on this computer for all but the executables of a run that runs commands, and 3 files that are not executable went unchecked; the rest were checked by ClamAV" |
+| nothing, the check being off | "no file was checked for malware: the malware check is off on this computer (the runner policy's malwareCheck), and the QuickAgent runs no commands" |
+
+With the check on and no signatures to check against, it also reads "no file
+was checked for malware:", followed by why there are none. A run that went on
+with a flagged file ends the line with "1 flagged file was handed to the agent
+anyway, since the QuickAgent runs no commands: never decoded, readable only as
+uploaded, with no execute bit:" and the file, with what flagged it.
 
 A hosted run's `inputReview` line says what AI Review read, for example
 "AI Review (the registry's model-input scan, question set
@@ -4455,9 +4582,9 @@ canonical form is at most 24 KB without its images and custom cover.
 - `cover` is the cover page: `style` from the six built-in layouts or
   `custom`; `shows`, the facts it carries, each at most once, from
   `title`, `subtitle`, `author`, `date`, `brand`, `logo` and
-  `confidentiality`; and `when`: `long` draws it for a titled report past
-  the template's length threshold, `always` for every titled report,
-  `never` for none.
+  `confidentiality`; and `when`: `long` draws it for a titled report of
+  1,500 words or more, `always` for every titled report, `never` for
+  none. A letter and a memo have no cover.
 - Every free text is one line of plain text: no control, line-break,
   bidirectional formatting or other invisible format characters
   (zero-width characters, the soft hyphen, the tag block).
@@ -4478,6 +4605,15 @@ exactly a value of the editors' model: Plain (the default, near-monochrome),
 Classic, Modern, Editorial, Technical, Boardroom, Studio, Field, Civic and
 Lumen. Loading one is one click, and its document round-trips byte for
 byte. None carries a logo, a name, an address or Agentry's branding.
+
+**What each form draws.** The template lays the design out by the form the
+agent picked:
+
+| Form | Title | Running header and footer |
+|---|---|---|
+| `report` | the title block, or a cover page when `cover.when` calls for one | the header from page 2 and the footer on every page, neither of them on a cover page |
+| `letter` | a letterhead, and the lines of the text keep their breaks | no header; the footer, without a page number when the letter is one page |
+| `memo` | the title over a To, From, Cc, Date and Subject block | the header and the footer on every page |
 
 **The images.** A design may carry three, each the person's own upload,
 never the model's and never a URL, each kept only as the core's own
@@ -4510,11 +4646,23 @@ registry's, and it has no shell, no network, no package imports and no file writ
 because the renderer runs under the same confinement as every export
 (offline, the package downloader compiled out, a fixed argument list, an
 empty environment, a time and memory cap). The registry holds the cover to
-its bounds and never reads the code. A custom cover that fails to compile,
-draws more or fewer than one page, leaves an image untagged or runs past
-the cap is passed over for the design's built-in cover style; the agent's
-answer and the receipt say so, naming the kind of failure and never the
-compiler's text, and the export never fails for its cover.
+its bounds and never reads the code. The source defines a function named
+`cover` that takes the facts and the design and returns one page. It sets
+`facts.title` as the page's heading and gives every image a text alternative.
+A custom cover that breaks this contract is passed over: the report is laid out
+again with the built-in `band` cover, the export never fails for its cover, and
+the agent's answer and the receipt name the kind of failure, never the
+compiler's text:
+
+| `coverFailure` | The custom cover |
+|---|---|
+| `compile` | does not compile |
+| `import` | imports a package |
+| `pages` | tries to draw more than one page |
+| `title` | never draws the report's title |
+| `altText` | draws an image with no text alternative |
+| `image` | carries an image that cannot be read |
+| `time`, `memory` | goes past the render's time or memory cap |
 
 **The library.** The registry keeps an account's designs at
 `/api/v1/user/report-designs`, with the `user:profile` scope that the CLI's
@@ -4595,6 +4743,91 @@ the organization's audit log (`org.report_design_create`,
 `org.report_design_update`, naming the image when one changed, and
 `org.report_design_delete`), naming the design and never a byte of it.
 
+**From the command line.** `agentry report-design` keeps the library of the
+signed-in account. The library, the ten themes and design documents of
+version 3 need CLI v0.7.22 or later.
+
+| Command | What it does |
+|---|---|
+| `list` | the library: each design's name, the built-in it started from, its revision, whether it is the default, its images and its id. `--json` prints `registry`, `default` and `designs` |
+| `show [NAME\|ID]` | the design the next run would take and what chose it, or the design you name; `--json` adds its document |
+| `use NAME\|ID` | makes a design the default. `use --none` leaves the account with none |
+| `delete NAME\|ID` | removes a design and its images; removing the default leaves the account with none |
+| `export [NAME\|ID] FILE` | writes the default design, or the one you name, as its canonical document, images included. `--theme NAME` writes a built-in theme instead, `--force` replaces a file that exists, and `-` writes to stdout |
+| `import FILE` | checks a document against every rule of a design, naming the field it refuses, and adds it to the library. `--name` saves it under another name, `--default` makes it the default, and `--replace` puts it in the place of the design of the same name and keeps its id. Without `--replace` a name already taken is refused. `-` reads stdin |
+
+`show` with no name, and `export --theme`, work without signing in. The others
+answer exit 2 until you run `agentry login`. `import` reads back unchanged
+a file that `export` wrote.
+
+```bash
+agentry report-design export --theme technical technical.json   # a built-in theme, to edit
+agentry report-design import technical.json --name "Field notes" --default
+```
+
+**Having one designed.** `agentry report-design design` and `cover` (CLI
+v0.7.23 or later) run the built-in **Report Designer** on your computer,
+against the model your runner policy names. It costs no credits.
+
+```bash
+agentry report-design design --brief "quarterly reports for a lab, calm and plain" --logo logo.png --save
+agentry report-design cover --design "Field notes" --brief "a contour map in the accent colour"
+```
+
+`design` writes a whole design document:
+
+| Flag | What it gives the Designer |
+|---|---|
+| `--brief TEXT` | what the reports are and how they should look; required |
+| `--document FILE` | (CLI v0.7.26 or later) one PDF or Word document (`.docx`) of yours, up to 20 MB, to build the design around |
+| `--from NAME` | a design to start from: one of your library's (name or id), a built-in theme or a design file |
+| `--logo FILE` | your logo, a PNG or a JPEG, kept in the design |
+| `--image FILE` | a reference image, looked at and never kept; up to four |
+| `--url URL` | the https address of a page about you or your brand, up to two. AI Review reads each page first, with your own TypeSafe key |
+
+`cover` writes a custom cover for the design `--design` names, which it
+requires beside `--brief`. Its `--image` files are pictures the cover may draw,
+six at most with the design's own. The design you named is left as it is, and
+the result is a new one that carries the cover.
+
+Both take `--out` (default `./agentry-out/report-designer`), `--policy`,
+`--timeout`, `--max-turns`, `--max-cost` and `--output-format`. The result is
+`design/design.json` in the output folder, whole and with its images, and for a
+custom cover also `cover.typ`, the images it draws and `thumbnail.png`.
+`--save` adds the design to your library under a name that is free, and never
+makes it the default. A library of ten designs is full, and `--save` then
+refuses and keeps the file.
+
+*What the Designer has.* Six tools that no other QuickAgent gets, beside
+`write_report`:
+
+| Tool | What it does | At most, a run |
+|---|---|---|
+| `render_preview` | lays a fixed sample report out in the design, as an export would, and shows the model the cover or the first page after it | 12 |
+| `check_design` | holds a design to the rules above | |
+| `view_reference` | shows the model one of your reference images | 12 |
+| `document_pages` | shows the model a page of your document, or a picture in it, with its text, fonts and colours (CLI v0.7.26 or later) | 12 |
+| `crop_logo` | takes a picture, or a box of a page, as the design's logo (CLI v0.7.26 or later) | 6 |
+| `take_picture` | takes one as the design's cover image, or as an image of a custom cover (CLI v0.7.29 or later) | 12 |
+
+A model that cannot read images designs by `check_design` alone, and the
+command says so.
+
+*Your document* is read as an input is ([running with
+files](#running-with-files)). Of a PDF, the Designer gets the first twelve
+pages as images and the pictures on them. Of a Word document, it gets the
+theme, the header, the footer and the pictures, since no Word layout is
+rendered. The design keeps your logo and your cover page's artwork when the
+Designer takes them. No whole page and none of the text is kept.
+
+With `--output-format json` the command prints the run's envelope with a
+`reportDesign` block: `job` (`design` or `cover`), the design's `name`,
+`sha256` and `cover` style, `looked` (whether the model could look at its
+renders), `previews`, `dir`, and `saved` with the new design's `id`, `name`
+and `registry` when `--save` added it. For a run with a document it also has
+`documentPages`, and says what was taken from it: `logoFromDocument`,
+`coverImageFromDocument`, `coverFromDocument` and `coverPicturesFromDocument`.
+
 **Which design a local run takes.** Report designs need CLI v0.6.88 or later;
 the ten themes, a saved design's name or id and version-3 design documents
 need CLI v0.7.22 or later. The CLI takes the first of these that applies:
@@ -4660,9 +4893,24 @@ its line:
 ```json
 "pdfs": {
   "theme": {"name": "Plain", "basedOn": "plain", "version": "1", "sha256": "…", "from": "the default"},
-  "files": [{"path": "reports/letter.pdf", "sha256": "…", "pages": 2, "bytes": 48213, "form": "letter"}]
+  "files": [{"path": "reports/review.pdf", "sha256": "…", "pages": 14, "bytes": 148213, "form": "report", "cover": "band", "customCover": "passedOver", "coverFailure": "pages"}]
 }
 ```
+
+A file's entry says what became of its cover and its logo, and leaves out what
+does not apply:
+
+| Field | What it says |
+|---|---|
+| `logo` | `true` when the person's logo is in the title block |
+| `cover` | (CLI v0.7.22 or later) the style of the cover page drawn: `band`, `split`, `geometric`, `largeType`, `framed`, `plate` or `custom`. Absent for a PDF with no cover page |
+| `customCover` | (CLI v0.7.23 or later) for a design with a custom cover: `drawn`, or `passedOver` when it failed and `cover` names the built-in style in its place |
+| `coverFailure` | (CLI v0.7.23 or later) why it was passed over, [from the list above](#the-report-design) |
+
+A Report Designer run's envelope has two counts of its own beside the block:
+`previews`, how many pages `render_preview` rendered (CLI v0.7.23 or later),
+and `documentPages`, how many images of the person's document
+`document_pages` showed the model (CLI v0.7.26 or later).
 
 The block is what a reader holds a PDF to before opening it in place:
 
@@ -5502,7 +5750,7 @@ publish:
 ```
 
 `SKILL.md` holds one sentence, "Do the skill task well." `agentry run --local
-full-caps --allow-unsigned --dry-run` prints the plan, whose instruction
+full-caps --allow-unsigned --dry-run --json` prints the plan, whose instruction
 record is:
 
 ```json
@@ -7150,8 +7398,9 @@ runs the image.
 
 ```
 <out>/
-  result.json            the machine-readable envelope (status, exit class,
-                         stage and reason when it failed, digest,
+  result.json            the machine-readable envelope (status, the exit
+                         class with its meaning and retry hint, stage
+                         and reason when it failed, digest,
                          attestation state, capabilities_enforced, usage,
                          run-plan hash, the pdfs block when the run
                          exported a PDF, the deliverables block, and the
@@ -7192,14 +7441,35 @@ is not recognised.
 
 ### Exit codes, stage and reason
 
-Exit codes: `0` ok · `1` other CLI error · `2` usage · `10` verify failed ·
-`11` refused by policy / missing secret · `12` not compilable/runnable ·
-`13` gateway or docker environment · `14` the QuickAgent failed ·
-`15` timeout · `16` budget (a turn or cost limit, your plan's usage limit, or a
-provider out of credits) · `17` output schema · `18` blocked. The
-envelope's `exitClass` names the code (`ok`, `cli`, `usage`, `verify`,
-`policy`, `compile`, `gateway`, `harness`, `timeout`, `budget`,
-`outputSchema`, `blocked`); a client acts on the name, never on the number.
+Every command exits with one of these codes. A run's envelope names the code
+in `exitClass`, says what it means in `exitClassMeaning`, and says in
+`retryLikelyHelps` whether the same run again is likely to help (both from CLI
+v0.6.1012). A client acts on the name, never on the number or the sentence.
+`agentry run --help` prints the same table.
+
+<!-- exit-classes: generated from the CLI's exit-classes.json by scripts/docs/exit-classes.py; do not edit -->
+
+| Code | `exitClass` | What it means | Does the same run again help? |
+|---|---|---|---|
+| `0` | `ok` | the run finished and its result was collected | — |
+| `1` | `cli` | the CLI itself could not finish the run: it was interrupted, or something it needed was missing | no |
+| `2` | `usage` | the command cannot work as asked; change the flags or how it is called | no |
+| `10` | `verify` | the release could not be verified: its digest, signature or installed files do not match | no |
+| `11` | `policy` | refused by the operator policy or a missing secret before the agent started | no |
+| `12` | `compile` | the QuickAgent's manifest and the policy could not be compiled into a run plan | no |
+| `13` | `gateway` | the container engine or the tool gateway could not be started or reached | often |
+| `14` | `harness` | the agent's harness failed or could not reach its model | often |
+| `15` | `timeout` | the run's time budget ran out | no |
+| `16` | `budget` | a turn, cost or usage budget ran out before the agent finished | no |
+| `17` | `outputSchema` | the agent's final answer did not match the declared output schema | often |
+| `18` | `blocked` | the agent could not do the task with what the run had | no |
+
+<!-- /exit-classes -->
+
+`budget` covers a turn or cost limit, your plan's usage limit and a provider
+out of credits. `agentry publish` and `agentry review` add codes of their own
+from `20`, for a version that is held or rejected
+([publishing](quickagents.md#what-agentry-publish-prints-and-exits-with)).
 
 A command used the wrong way exits `2`, the usage code (CLI v0.7.35 or later):
 a flag it does not take, the wrong arguments, a command that does not exist,
@@ -7242,7 +7512,7 @@ model, the author or the person wrote; at most eight), for some codes a
 | `mcp-install-failed` | the install | the server | `pin-changed`, `store-changed`, `image`, `install-proxy`, `builder`, `runtime-check`, `record` |
 | `mcp-start-failed` | the gateway's start of a declared server | the server | — |
 | `secret-missing` | resolving the secrets | the secrets | — |
-| `input-refused` | staging or checking the inputs ([running with files](#running-with-files)) | the input source's question id, for `source-cap`, `source-fetch` and a source's `not-reviewed`; none otherwise | `malware` (ClamAV found it, or Hybrid Analysis called it malicious), `name-clash`, `unreadable`, `ai-review` (AI Review flagged an input's text; hosted, the run settles AI Review's one credit), `not-reviewed` (AI Review could not read it; nothing is charged), `source-cap` (an input source past its cap), `source-fetch` (an input source could not be fetched) |
+| `input-refused` | staging or checking the inputs ([running with files](#running-with-files)) | the input source's question id, for `source-cap`, `source-fetch` and a source's `not-reviewed`; none otherwise | `malware` ([the malware check](#the-malware-check) flagged a file, and the QuickAgent declares commands), `name-clash`, `unreadable`, `ai-review` (AI Review flagged an input's text; hosted, the run settles AI Review's one credit), `not-reviewed` (AI Review could not read it; nothing is charged), `source-cap` (an input source past its cap), `source-fetch` (an input source could not be fetched) |
 | `inputs-not-decoded` | the decode step | none | `image` (the files image could not be made ready: its pull, or the local layer built on it), `run` (its container failed, or its output was refused) |
 | `agent-blocked` | the agent's `end_blocked` | none | — |
 | `runner-blocked` | the runner's evidence | none | `tools-unrecorded`, `inputs-unread`, `report-unwritten` |
@@ -7771,7 +8041,7 @@ key variable's **name** only.
 | `models list --json` | `default` (the default's id), `max` (10), `models[]` (`id`, `name`, `provider`, `model`, `contextWindow`, `compactAt` (CLI v0.7.68 or later), `default`, and, for a model on a server of your own, `endpoint`: what [the check](#the-check-of-a-server-of-your-own) found, with `structuredOutput`; CLI v0.7.66 or later) |
 | `models add\|edit\|default --json` | the saved model as saved (as one entry of `models[]`, with `resolved`, the id a Claude alias resolved to at the check) |
 | `models check <name> --json` | `ok`, `model` (as above, with `resolved`), `contextWindow` (what an endpoint of your own reported), `warning`, and for a server of your own `endpoint` (CLI v0.7.66 or later) |
-| `runs --json` | `dir` (the output directory read) and `runs[]`, each with its outcome, its exit class's meaning and its retry hint |
+| `runs --json` | `dir` (the output directory read) and `runs[]` ([its fields](#agentry-runs)); CLI v0.6.1012 or later |
 | `runs show RUN --json` | one `run-report/v1` document: the model requests, the tools, the repeated calls, the replies with no reasoning, the conversation's growth, each summary, each notice and the ending; a member is absent when the run's events did not hold it; with `--transcript`, `transcript`, the file written (CLI v0.7.65 or later) |
 | `runs export RUN --json` | `path`, `format`, `schemaVersion`, `steps`, `notInRecord[]` (CLI v0.7.66 or later) |
 | `models remove\|providers remove --json` | `removed[]`, `moved[]` (each schedule or agent moved: `kind`, `name`, `id`, and `model`, the id it named), `movedTo`, `default`, and for a provider `provider` and `credential` (what became of its key or sign-in) |
@@ -7781,7 +8051,7 @@ key variable's **name** only.
 | `harness overseer [<saved-model>\|off] --json` | (CLI v0.7.72 or later) `overseer` (the saved model's `model` and `id`, `summaries`, `loopMessages`, `endings`, `checkEvery`, and `active`, true on the Agentry harness; null for none), `policyPath`, and after a change `previous` |
 | `harness --json`, `harness use <name> --json` | (CLI v0.7.57 or later) `harness` (the container harness chosen), `default`, `choices[]`, `runsOn` (the harness a run on the default model takes), `policyPath`, and after a change `previous` |
 | `run ns/name --plan --json` (or `--local DIR`) | the consent-free preview a client shows before a person consents: `ref`, `version`, `digest`, `mode`, `modes`, `plan` (the compiled plan, canonical — what a run would enforce), `planSha256` (the receipt's `runPlanSha256`, over the plan's canonical indented form — match it, do not re-derive it from the compact `plan` bytes), `contract`, `contractDigest`, `model` (the saved model the plan was compiled on: `savedModel` with its `id` and `name`, `model` as `<provider>/<model id>`, and `adapter`), `attestation` verified\|unsigned\|local\|mismatch\|unverifiable, `keyId`, `signed`, `installed`, `diff`, `needsConfirmation`, `reason`, `refusals[]` (every refusal the attestation and vulnerable-server gates would meet, in the order a run meets them: `kind` attestation\|vulnerable_server, `message`, `lift` — the flag that lifts it, `--allow-unsigned`, `--allow-unscanned` or `--allow-vulnerable-mcp`, absent when none does), `refusal` (deprecated: the first refusal's message). Asks nothing, records nothing, materializes into a temp home; exit 0 whether or not a run would be refused (`--dry-run` is the plan for a person who consented on the terminal) |
-| `run … --output-format json` | the result envelope: `agentry` (`run/v1`), `status`, `exitCode` and `exitClass`, `error`, for a failed run `stage` and `reason` ([Exit codes, stage and reason](#exit-codes-stage-and-reason)), `runId`, `ref`, `digest`, `attestation`, `capabilities_enforced`, `harness` (with `savedModel`, the saved model's `id` and `name`, beside `model`, `<provider>/<model id>`), `usage` (tokens, cost, time and turns, and [the counts of what the harness did](#the-envelopes-usage-counts)), `windDown` (an autonomous run with a time limit: [when the model was told its time was running out](#the-envelopes-winddown-block); CLI v0.7.66 or later), `result`, `outDir`, `resultFile`, `receipts` (`dir`, `runPlanSha256`), `pdfs` (when the run exported a PDF: `theme`, the design, with `name`, `basedOn`, `version`, `sha256` and `from`, and `files[]` with `path`, `sha256`, `pages`, `bytes` and `form`; [what the receipt records](#what-the-receipt-records)), `deliverables` (the files the run was for: `files[]` with `path`, `title`, `sha256`, `bytes`, `type` and `marked`; [deliverables](#deliverables)), `deliveries` (each copy `--deliver-to` made and each send to a [destination](#destinations-sending-a-runs-result-somewhere): `destination`, `kind`, `host` and `onMyNetwork` for a send, `object`, `sha256`, `status` and `error`), `fetchSaves` (when `fetch` saved a body into the scratch folder: `files`, `bytes`, `asked` and `ledger`; [the fetch ledger](#the-fetch-ledger-and-fetchsaves)), and `policy` (`path` of the operator policy file the run enforced, absolute; `source` default\|flag\|env — the runner home's file, `--policy`, or a home relocated by `AGENTRY_RUNNER_HOME`; `sha256`, the plan's `policySha256` — the digest of that file) |
+| `run … --output-format json` | the result envelope: `agentry` (`run/v1`), `status`, `exitCode`, `exitClass`, `exitClassMeaning` and `retryLikelyHelps` (the class's meaning, and whether the same run again is likely to help; CLI v0.6.1012 or later), `error`, for a failed run `stage` and `reason` ([Exit codes, stage and reason](#exit-codes-stage-and-reason)), `runId`, `ref`, `digest`, `attestation`, `capabilities_enforced`, `harness` (with `savedModel`, the saved model's `id` and `name`, beside `model`, `<provider>/<model id>`), `usage` (tokens, cost, time and turns, and [the counts of what the harness did](#the-envelopes-usage-counts)), `windDown` (an autonomous run with a time limit: [when the model was told its time was running out](#the-envelopes-winddown-block); CLI v0.7.66 or later), `result`, `outDir`, `resultFile`, `receipts` (`dir`, `runPlanSha256`), `pdfs` (when the run exported a PDF: `theme`, the design, with `name`, `basedOn`, `version`, `sha256` and `from`, and `files[]` with `path`, `sha256`, `pages`, `bytes` and `form`; [what the receipt records](#what-the-receipt-records)), `deliverables` (the files the run was for: `files[]` with `path`, `title`, `sha256`, `bytes`, `type` and `marked`; [deliverables](#deliverables)), `deliveries` (each copy `--deliver-to` made and each send to a [destination](#destinations-sending-a-runs-result-somewhere): `destination`, `kind`, `host` and `onMyNetwork` for a send, `object`, `sha256`, `status` and `error`), `fetchSaves` (when `fetch` saved a body into the scratch folder: `files`, `bytes`, `asked` and `ledger`; [the fetch ledger](#the-fetch-ledger-and-fetchsaves)), and `policy` (`path` of the operator policy file the run enforced, absolute; `source` default\|flag\|env — the runner home's file, `--policy`, or a home relocated by `AGENTRY_RUNNER_HOME`; `sha256`, the plan's `policySha256` — the digest of that file) |
 | `draft … --json` | the draft itself, `draft.json`: `manifest` (the v2 manifest as JSON), `instructions`, `notes`, `matches[]` (`ref`, `why`), `sources[]` (`url`, `used`, `withheld`), `openQuestions[]`, `drafter` (`ref`, `build`, `model`, `runId`), `aiReview` (the description's verdict, the receipt's web counts as its own fields — `scan`, `pages`, `read`, `passed`, `withheld`, … — `withheldSources[]` with `tool`, `url` and `reason`, and `check`, AI Review's check of the finished draft: `rubric` (`verdict` pass, flagged or not_scanned, `scores`, `findings[]` with `id`, `score` and `path`, `rubricHash`, `failure`), `draft` (`verdict`, `score`, `scores`, `flagged[]`, `questionSet`, `failure`), `model`, `requests`, `inputTokens`, `checks` (how many checks were asked, at most 2), or `unanswered`, the reason it has no answer, with no verdicts), `validation` (the `validate --json` report on the rendered package), `manifestError` |
 | `draft … --output-format json` | the Drafter run's result envelope, as `run … --output-format json` writes one (its `usage`, the attestation `builtin`, the `web` counts), with an empty `result` and the draft's report under `draft`: `file` (where `draft.json` is), `rendered`, `passed`, `manifestError` (a flag), `matches`, `openQuestions` and `withheld` (counts), `corrections` (how many slips were corrected), `repaired` (whether the one repair turn ran) and `check` (AI Review's check as one word: `pass`, `flagged`, `not_scanned`, or `unanswered`; absent for a draft that could not be rendered). The envelope's usage is both turns' together. A draft that stops before the Drafter runs still writes one envelope with its class and stage |
 | `knowledge create NAME --json` / `knowledge add DIR --json` | `dir`, `manifest` (the pack's `manifest.json`: `schema`, `name`, `id`, `created`, `updated`, `creator`, `pages`, `bytes`, `sha256`, and `scan`, the string `not scanned` or a registry's record), `documents[]` (what the run was given), `skipped[]` (documents not ingested), `written[]` (the paths the build applied), `dropped[]` (`path`, `reason`, `kept`), `sources[]` (each `--repo` and `--url`: `kind` repository or url, `url` with any query hidden, `ref`, `commit`, `document` it is cited under, `files`, `bytes`, `leftOut` by reason, and `token`, where the token came from (flag, keychain or prompt), never the token itself), `receipts` (the Creator run's receipt directory), `decode` (the decode step's report, when documents were decoded), `stopped` (the budget or error that stopped the run early, when one did) |
@@ -7807,10 +8077,9 @@ are not yet pinned pins them on first use, as `verify` does — the one thing
 mismatch, a refused attestation, a failed download) exits non-zero with the
 reason on stderr and no JSON on stdout — the exit class is the answer then.
 
-**Exit classes.** Every command exits with one of these classes, which
-`run`'s envelope names in `exitClass`: `0` ok, `1` cli, `2` usage, `10`
-verify, `11` policy, `12` compile, `13` gateway, `14` harness, `15` timeout,
-`16` budget, `17` outputSchema. An interrupted run (SIGINT, SIGTERM) tears
+**Exit classes.** Every command exits with one of
+[the exit classes](#exit-codes-stage-and-reason), which `run`'s envelope names
+in `exitClass`. An interrupted run (SIGINT, SIGTERM) tears
 down and writes its envelope with `error: interrupted` under `cli`, receipts
 kept; the unsigned gate asks for `--allow-unsigned` on every run of an
 unsigned or local release, a cached install included.

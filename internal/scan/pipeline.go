@@ -557,7 +557,7 @@ func (c storeMCPScanCache) Put(ctx context.Context, rec MCPScanRecord) error {
 // mcpScanRecordFromRow converts a registry row.
 func mcpScanRecordFromRow(row storegen.McpServerScan) *MCPScanRecord {
 	rec := &MCPScanRecord{
-		Ecosystem: row.Ecosystem, Package: row.Package, Version: row.Version, Status: row.Status,
+		Ecosystem: row.Ecosystem, Package: row.Package, Version: row.Version, Status: MCPScanStatus(row.Status),
 		FirstSeen: row.FirstSeenAt, LastChecked: row.LastCheckedAt,
 	}
 	if row.MaxSeverity != nil {
