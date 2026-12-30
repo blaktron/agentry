@@ -5378,6 +5378,12 @@ Verify the bytes as they arrived, before parsing them. A receiver that answers
 with any `2xx` has taken the delivery; anything else, a redirect included, is a
 failed one.
 
+An organization's webhook, which the registry sends, uses the same header name
+with another form: its `X-Agentry-Signature` is `t=<unix seconds>,v1=<hex>`,
+with no timestamp header. A receiver that takes both tells them apart by how
+the value begins. [Webhooks](api-conventions.md#webhooks) has that form and a
+receiver for it.
+
 ### On my network
 
 A destination reaches public addresses on port 443 over https. One saved with

@@ -28,6 +28,15 @@ func webhookToAPI(row storegen.WebhookEndpoint) WebhookEndpoint {
 	}
 }
 
+// webhookEventNames are the request's events as the store keeps them.
+func webhookEventNames(events []WebhookEventType) []string {
+	names := make([]string, 0, len(events))
+	for _, e := range events {
+		names = append(names, string(e))
+	}
+	return names
+}
+
 // validateWebhookInput checks the URL is a deliverable https address and
 // every event is known.
 func validateWebhookInput(url string, events []string) *FieldError {
@@ -113,7 +122,8 @@ func (s *Server) CreateWebhook(w http.ResponseWriter, r *http.Request, org OrgHa
 	if !readJSON(w, r, &req) {
 		return
 	}
-	if fe := validateWebhookInput(req.Url, req.Events); fe != nil {
+	events := webhookEventNames(req.Events)
+	if fe := validateWebhookInput(req.Url, events); fe != nil {
 		problemValidation(w, r, "The registry rejected the webhook endpoint. Each field error says what to fix.", *fe)
 		return
 	}
@@ -148,7 +158,7 @@ func (s *Server) CreateWebhook(w http.ResponseWriter, r *http.Request, org OrgHa
 	var created storegen.WebhookEndpoint
 	err = s.st.WithTx(r.Context(), func(q *storegen.Queries) error {
 		row, err := q.CreateWebhookEndpoint(r.Context(), storegen.CreateWebhookEndpointParams{
-			ID: id, OrgID: orgRow.ID, Url: req.Url, SecretEnc: sealed, Events: req.Events, Active: true,
+			ID: id, OrgID: orgRow.ID, Url: req.Url, SecretEnc: sealed, Events: events, Active: true,
 		})
 		if err != nil {
 			return err
@@ -157,7 +167,7 @@ func (s *Server) CreateWebhook(w http.ResponseWriter, r *http.Request, org OrgHa
 		e := auditEvent(r, audit.ActionWebhookCreate)
 		e.OrgID = orgRow.ID
 		e.TargetKind, e.TargetID = "webhook", id
-		e.Detail = map[string]any{"host": webhook.EndpointHost(req.Url), "events": req.Events}
+		e.Detail = map[string]any{"host": webhook.EndpointHost(req.Url), "events": events}
 		return s.auditW.Write(r.Context(), q, e)
 	})
 	if err != nil {
@@ -223,7 +233,7 @@ func (s *Server) UpdateWebhook(w http.ResponseWriter, r *http.Request, org OrgHa
 	}
 	events := existing.Events
 	if req.Events != nil {
-		events = *req.Events
+		events = webhookEventNames(*req.Events)
 	}
 	active := existing.Active
 	if req.Active != nil {

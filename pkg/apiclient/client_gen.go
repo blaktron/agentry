@@ -1903,6 +1903,66 @@ func (e WebSearchResultFlagged) Valid() bool {
 	}
 }
 
+// Defines values for WebhookEventType.
+const (
+	AdvisoryPublished    WebhookEventType = "advisory.published"
+	AgentCreated         WebhookEventType = "agent.created"
+	AgentDependencyAlert WebhookEventType = "agent.dependency_alert"
+	AgentQuarantined     WebhookEventType = "agent.quarantined"
+	AgentReinstated      WebhookEventType = "agent.reinstated"
+	ManagedUpdated       WebhookEventType = "managed.updated"
+	MemberAdded          WebhookEventType = "member.added"
+	MemberRemoved        WebhookEventType = "member.removed"
+	PolicyUpdated        WebhookEventType = "policy.updated"
+	RunEnded             WebhookEventType = "run.ended"
+	ScanCompleted        WebhookEventType = "scan.completed"
+	VersionNeedsReview   WebhookEventType = "version.needs_review"
+	VersionPublished     WebhookEventType = "version.published"
+	VersionRejected      WebhookEventType = "version.rejected"
+	VersionSubmitted     WebhookEventType = "version.submitted"
+	VersionYanked        WebhookEventType = "version.yanked"
+)
+
+// Valid indicates whether the value is a known member of the WebhookEventType enum.
+func (e WebhookEventType) Valid() bool {
+	switch e {
+	case AdvisoryPublished:
+		return true
+	case AgentCreated:
+		return true
+	case AgentDependencyAlert:
+		return true
+	case AgentQuarantined:
+		return true
+	case AgentReinstated:
+		return true
+	case ManagedUpdated:
+		return true
+	case MemberAdded:
+		return true
+	case MemberRemoved:
+		return true
+	case PolicyUpdated:
+		return true
+	case RunEnded:
+		return true
+	case ScanCompleted:
+		return true
+	case VersionNeedsReview:
+		return true
+	case VersionPublished:
+		return true
+	case VersionRejected:
+		return true
+	case VersionSubmitted:
+		return true
+	case VersionYanked:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for SocialProvider.
 const (
 	SocialProviderAuthentik SocialProvider = "authentik"
@@ -3507,9 +3567,9 @@ type Problem struct {
 	Status   int     `json:"status"`
 	Title    string  `json:"title"`
 
-	// Type Stable problem type URI.
+	// Type The problem's type. The last segment of the path is its stable name, and the address leads to its entry in the documentation's catalogue of problem types.
 	//
-	// Example: https://agentry.dev/problems/validation
+	// Example: https://docs.secureagentry.net/problems/validation
 	Type string `json:"type"`
 }
 
@@ -4402,10 +4462,13 @@ type WebhookEndpointCreated struct {
 	Url    string `json:"url"`
 }
 
+// WebhookEventType An event an endpoint can subscribe to. `run.ended` (a run of one of the organization's QuickAgents In Agentry ended, in any state) is delivered only where the registry runs QuickAgents, and `managed.updated` (the organization's administrators changed its managed settings) only where it keeps them.
+type WebhookEventType string
+
 // WebhookInput defines model for WebhookInput.
 type WebhookInput struct {
-	// Events The events the endpoint subscribes to, by name, from the closed catalogue: agent.created, version.submitted, version.published, version.rejected, version.needs_review, version.yanked, agent.quarantined, agent.reinstated, advisory.published, agent.dependency_alert, scan.completed, member.added, member.removed, policy.updated, run.ended (a run of one of the organization's QuickAgents In Agentry ended; delivered only where the registry runs QuickAgents) and managed.updated (the organization's admins changed its managed settings; delivered only where the registry keeps them). A name outside the catalogue is refused with 422.
-	Events []string `json:"events"`
+	// Events The events the endpoint subscribes to. Any other name is refused with 422.
+	Events []WebhookEventType `json:"events"`
 
 	// Url An absolute https:// URL with a host, and a port from 1 to 65535 if it names one.
 	Url string `json:"url"`
@@ -4746,8 +4809,8 @@ type CreateTeamJSONBody struct {
 
 // UpdateWebhookJSONBody defines body for UpdateWebhook for application/json ContentType.
 type UpdateWebhookJSONBody struct {
-	Active *bool     `json:"active,omitempty"`
-	Events *[]string `json:"events,omitempty"`
+	Active *bool               `json:"active,omitempty"`
+	Events *[]WebhookEventType `json:"events,omitempty"`
 
 	// Url An absolute https:// URL with a host, and a port from 1 to 65535 if it names one.
 	Url *string `json:"url,omitempty"`

@@ -5,3 +5,6 @@ generate:
   models: true
   client: true
 output: pkg/apiclient/client_gen.go
+output-options:
+  overlay:
+    path: schemas/codegen-overlay.yaml

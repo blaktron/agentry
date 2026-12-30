@@ -38,6 +38,57 @@ type RouteDecl struct {
 	// generic chokepoint cannot express). The matrix test skips outcome
 	// prediction for these; the handlers' own tests cover them.
 	SelfAuthorized bool
+	// Caller names who a self-authorized route admits, and Scopes the token
+	// scopes it asks for, any one of which is enough. The other routes'
+	// follow from their action (Access).
+	Caller Caller
+	Scopes []auth.Scope
+}
+
+// Caller says who an operation is for, as the API description declares it.
+type Caller string
+
+const (
+	// CallerPublic needs no credential.
+	CallerPublic Caller = "public"
+	// CallerPerson is a signed-in person, or a token of theirs.
+	CallerPerson Caller = "person"
+	// CallerSession is a signed-in person's session, never a token.
+	CallerSession Caller = "session"
+	// CallerReviewer is a reviewer: platform staff, or an organization's own
+	// security reviewer for its own queue.
+	CallerReviewer Caller = "reviewer"
+	// CallerStaff is platform staff.
+	CallerStaff Caller = "staff"
+	// CallerJob is a hosted job's credential, or platform staff's session.
+	CallerJob Caller = "job"
+)
+
+// Access is who may call the operation and the scopes that admit a token,
+// any one of which is enough. A public operation with a scope is one that
+// shows a token of that scope what is not public.
+func (d RouteDecl) Access() (Caller, []auth.Scope) {
+	if d.Caller != "" {
+		return d.Caller, d.Scopes
+	}
+	if d.NoAuthz || d.Action == auth.ActPublicRead {
+		return CallerPublic, nil
+	}
+	scopes := auth.ScopesFor(d.Action, d.AgentScoped)
+	switch {
+	case d.Anonymous:
+		return CallerPublic, scopes
+	case d.SessionOnly || len(scopes) == 0:
+		return CallerSession, nil
+	}
+	return CallerPerson, scopes
+}
+
+// RefusesUnactivated reports whether an account whose address is not
+// confirmed is refused the operation. path is the operation's, under
+// /api/v1, its parameters in braces or filled in.
+func RefusesUnactivated(method, path string) bool {
+	return !unactivatedMayWrite(method, apiPrefix+path)
 }
 
 // NormalizeOpID canonicalizes an operationId: the generator capitalizes ids
@@ -123,12 +174,12 @@ var routeAuthz = map[string]RouteDecl{
 	"resolveRef":            {Action: auth.ActAgentRead, AgentScoped: true, Anonymous: true},
 	"getVersionReport":      {Action: auth.ActAgentRead, AgentScoped: true, Anonymous: true},
 	"getVersionAttestation": {Action: auth.ActAgentRead, AgentScoped: true, Anonymous: true},
-	"listReviewQueue":       {Action: auth.ActPublicRead, SelfAuthorized: true},
-	"getReviewItem":         {Action: auth.ActPublicRead, SelfAuthorized: true},
-	"listReviewFiles":       {Action: auth.ActPublicRead, SelfAuthorized: true},
-	"getReviewFile":         {Action: auth.ActPublicRead, SelfAuthorized: true},
-	"decideReviewItem":      {Action: auth.ActPublicRead, SelfAuthorized: true},
-	"setFindingVerdict":     {Action: auth.ActPublicRead, SelfAuthorized: true},
+	"listReviewQueue":       {Action: auth.ActPublicRead, SelfAuthorized: true, Caller: CallerReviewer, Scopes: []auth.Scope{auth.ScopeReviewAct}},
+	"getReviewItem":         {Action: auth.ActPublicRead, SelfAuthorized: true, Caller: CallerReviewer, Scopes: []auth.Scope{auth.ScopeReviewAct}},
+	"listReviewFiles":       {Action: auth.ActPublicRead, SelfAuthorized: true, Caller: CallerReviewer, Scopes: []auth.Scope{auth.ScopeReviewAct}},
+	"getReviewFile":         {Action: auth.ActPublicRead, SelfAuthorized: true, Caller: CallerReviewer, Scopes: []auth.Scope{auth.ScopeReviewAct}},
+	"decideReviewItem":      {Action: auth.ActPublicRead, SelfAuthorized: true, Caller: CallerReviewer, Scopes: []auth.Scope{auth.ScopeReviewAct}},
+	"setFindingVerdict":     {Action: auth.ActPublicRead, SelfAuthorized: true, Caller: CallerReviewer, Scopes: []auth.Scope{auth.ScopeReviewAct}},
 	"getPlatformPolicy":     {Action: auth.ActPublicRead, Anonymous: true},
 	"getOrgPolicy":          {Action: auth.ActOrgUpdate, OrgScoped: true},
 	"setOrgPolicy":          {Action: auth.ActOrgSettingsManage, OrgScoped: true},
@@ -137,17 +188,17 @@ var routeAuthz = map[string]RouteDecl{
 	"getOrgLogo":          {Action: auth.ActPublicRead, Anonymous: true},
 	"putOrgLogo":          {Action: auth.ActOrgBrandingManage, OrgScoped: true},
 	"deleteOrgLogo":       {Action: auth.ActOrgBrandingManage, OrgScoped: true},
-	"platformAgentAction": {Action: auth.ActPublicRead, SelfAuthorized: true},
+	"platformAgentAction": {Action: auth.ActPublicRead, SelfAuthorized: true, Caller: CallerStaff},
 	"listAdvisories":      {Action: auth.ActPublicRead, Anonymous: true},
 	"getMcpServerScan":    {Action: auth.ActPublicRead, Anonymous: true},
 	"searchAgents":        {Action: auth.ActPublicRead, Anonymous: true},
 	"listAgentsByTag":     {Action: auth.ActPublicRead, Anonymous: true},
 	// Platform-staff surfaces: the staff flag is not an org role, so the
 	// generic chokepoint cannot express them (requireStaff does).
-	"createRulesetRelease": {Action: auth.ActPublicRead, SelfAuthorized: true},
-	"listRulesetReleases":  {Action: auth.ActPublicRead, SelfAuthorized: true},
-	"listPlatformAudit":    {Action: auth.ActPublicRead, SelfAuthorized: true},
-	"listRedTeamReports":   {Action: auth.ActPublicRead, SelfAuthorized: true},
+	"createRulesetRelease": {Action: auth.ActPublicRead, SelfAuthorized: true, Caller: CallerStaff},
+	"listRulesetReleases":  {Action: auth.ActPublicRead, SelfAuthorized: true, Caller: CallerStaff},
+	"listPlatformAudit":    {Action: auth.ActPublicRead, SelfAuthorized: true, Caller: CallerStaff},
+	"listRedTeamReports":   {Action: auth.ActPublicRead, SelfAuthorized: true, Caller: CallerStaff},
 	// Sign-in establishes a credential, so it sits outside the chokepoint
 	// and is rate-limited instead.
 	"socialOidcStart":      {NoAuthz: true, Anonymous: true},
@@ -155,21 +206,21 @@ var routeAuthz = map[string]RouteDecl{
 	"getAgentReadme":       {Action: auth.ActAgentRead, AgentScoped: true, Anonymous: true},
 	"deleteCurrentUser":    {Action: auth.ActUserSecurityManage, SessionOnly: true},
 	"clearCurrentUserData": {Action: auth.ActUserSecurityManage, SessionOnly: true},
-	"reportAbuse":          {Action: auth.ActPublicRead, SelfAuthorized: true},
-	"listAbuseReports":     {Action: auth.ActPublicRead, SelfAuthorized: true},
+	"reportAbuse":          {Action: auth.ActPublicRead, SelfAuthorized: true, Caller: CallerPerson},
+	"listAbuseReports":     {Action: auth.ActPublicRead, SelfAuthorized: true, Caller: CallerStaff},
 	// Staff see an account's knowledge packs by name and size, nothing of
 	// their content: requireStaff, and knowledge:read on a
 	// token, inside the handler.
-	"listKnowledgePackSizes": {Action: auth.ActPublicRead, SelfAuthorized: true},
+	"listKnowledgePackSizes": {Action: auth.ActPublicRead, SelfAuthorized: true, Caller: CallerStaff, Scopes: []auth.Scope{auth.ScopeKnowledgeRead}},
 	// The model-input routes spend the deployment's own judge
 	// and search keys: platform staff by session, or a hosted job's
 	// credential that an extension admits, decided in the handler. A token
 	// is refused whatever its scopes, and an ordinary account never reaches
 	// them.
-	"scanModelInput":    {Action: auth.ActPublicRead, SelfAuthorized: true},
-	"checkDraft":        {Action: auth.ActPublicRead, SelfAuthorized: true},
-	"searchModelInput":  {Action: auth.ActPublicRead, SelfAuthorized: true},
-	"triageAbuseReport": {Action: auth.ActPublicRead, SelfAuthorized: true},
+	"scanModelInput":    {Action: auth.ActPublicRead, SelfAuthorized: true, Caller: CallerJob},
+	"checkDraft":        {Action: auth.ActPublicRead, SelfAuthorized: true, Caller: CallerJob},
+	"searchModelInput":  {Action: auth.ActPublicRead, SelfAuthorized: true, Caller: CallerJob},
+	"triageAbuseReport": {Action: auth.ActPublicRead, SelfAuthorized: true, Caller: CallerStaff},
 	// Enterprise: webhooks/domains = admin+ (ActOrgUpdate); audit export =
 	// admin+ (ActOrgAuditRead).
 	"listWebhooks":          {Action: auth.ActOrgUpdate, OrgScoped: true},
@@ -189,8 +240,8 @@ var routeAuthz = map[string]RouteDecl{
 	// session's; suspending and reinstating are platform staff's, which
 	// the chokepoint cannot express (requireStaff does).
 	"decommissionOrg":    {Action: auth.ActOrgDecommission, OrgScoped: true, SessionOnly: true},
-	"suspendOrg":         {Action: auth.ActPublicRead, SelfAuthorized: true},
-	"reinstateOrg":       {Action: auth.ActPublicRead, SelfAuthorized: true},
+	"suspendOrg":         {Action: auth.ActPublicRead, SelfAuthorized: true, Caller: CallerStaff},
+	"reinstateOrg":       {Action: auth.ActPublicRead, SelfAuthorized: true, Caller: CallerStaff},
 	"createTeam":         {Action: auth.ActOrgTeamsManage, OrgScoped: true},
 	"createToken":        {Action: auth.ActUserTokensManage, SessionOnly: true},
 	"createDesktopGrant": {Action: auth.ActUserTokensManage, SessionOnly: true},
@@ -311,8 +362,8 @@ var routeAuthz = map[string]RouteDecl{
 	// the authorization, and who may use it — the session whose verified
 	// address is the invited one — is a per-invitation judgement the
 	// handler makes with the row in hand, like the review surface's.
-	"getInvitation":     {SelfAuthorized: true},
-	"acceptInvitation":  {SelfAuthorized: true},
+	"getInvitation":     {SelfAuthorized: true, Caller: CallerSession},
+	"acceptInvitation":  {SelfAuthorized: true, Caller: CallerSession},
 	"updateCurrentUser": {Action: auth.ActUserSelfUpdate},
 	// A new activation link: the site's Dashboard asks for it
 	// with the session; one of the writes an unactivated account may make.
