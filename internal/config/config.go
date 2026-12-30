@@ -115,11 +115,19 @@ type HTTP struct {
 	ProxyRequestID bool `yaml:"proxyRequestID"`
 }
 
+// maxDatabaseConns is above any connection count a PostgreSQL server gives
+// one client in practice; a larger setting is a typing error.
+const maxDatabaseConns = 10000
+
 // Database configures the PostgreSQL system of record.
 type Database struct {
 	URL string `yaml:"url"`
 	// MigrateOnStart runs goose migrations at boot (self-host convenience).
 	MigrateOnStart bool `yaml:"migrateOnStart"`
+	// MaxConns is the most connections one process opens. 0 leaves it to the
+	// URL's pool_max_conns, and without that to the driver: the number of
+	// CPUs, and at least 4.
+	MaxConns int `yaml:"maxConns"`
 }
 
 // Redis is an optional dependency, and nothing in the core reads the
@@ -861,6 +869,9 @@ func applyEnv(c *Config) error {
 	if err := boolean("AGENTRY_DATABASE_MIGRATE_ON_START", &c.Database.MigrateOnStart); err != nil {
 		return err
 	}
+	if err := integer("AGENTRY_DATABASE_MAX_CONNS", &c.Database.MaxConns); err != nil {
+		return err
+	}
 	if err := boolean("AGENTRY_SIGNING_ROTATE_WITHOUT_HANDOVER", &c.Signing.RotateWithoutHandover); err != nil {
 		return err
 	}
@@ -1020,6 +1031,9 @@ func (c Config) Validate() error {
 		return fmt.Errorf("config: queue.driver pg was removed with its jobs table; use river, the default")
 	default:
 		return fmt.Errorf("config: queue.driver must be river, got %q", c.Queue.Driver)
+	}
+	if c.Database.MaxConns < 0 || c.Database.MaxConns > maxDatabaseConns {
+		return fmt.Errorf("config: database.maxConns must be between 0 (the driver's default) and %d, got %d", maxDatabaseConns, c.Database.MaxConns)
 	}
 	if c.Queue.Workers < 1 {
 		return fmt.Errorf("config: queue.workers must be at least 1, got %d", c.Queue.Workers)

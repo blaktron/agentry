@@ -89,6 +89,7 @@ func (s *Service) Retire(ctx context.Context, a Agent, actorEvent audit.Event) e
 // place under the private-agent cap again, so the cap is checked under the
 // namespace's lock.
 func (s *Service) Restore(ctx context.Context, a Agent, actorEvent audit.Event) error {
+	plan := s.PlanOfNamespace(ctx, a)
 	return s.st.WithTx(ctx, func(q *storegen.Queries) error {
 		locked, err := q.GetAgentForUpdate(ctx, a.ID)
 		if err != nil {
@@ -111,7 +112,7 @@ func (s *Service) Restore(ctx context.Context, a Agent, actorEvent audit.Event) 
 				return &UnscannedStandingError{N: n}
 			}
 		case "private":
-			if err := s.CheckPrivateAgentCapInTx(ctx, q, a); err != nil {
+			if err := s.CheckPrivateAgentCapInTx(ctx, q, a, plan); err != nil {
 				return err
 			}
 		}

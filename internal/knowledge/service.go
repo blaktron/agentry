@@ -374,27 +374,44 @@ func (s *Service) pool(ctx context.Context, owner Owner) (Pool, error) {
 	return Pool{Key: owner.String(), Owners: []Owner{owner}, Cap: f.KnowledgeBytes}, nil
 }
 
-// lockPool reserves owner's pool on q and answers it as it stands under the
-// lock: the pool is resolved, its key locked, and the pool read again, so
-// its owners and cap are the ones the lock serialises. A pool whose key
-// moved in between (an owner joining or leaving) is locked under its new key
-// as well.
-func (s *Service) lockPool(ctx context.Context, q *storegen.Queries, owner Owner) (Pool, error) {
-	locked := map[string]bool{}
-	for {
+// poolWait bounds how long an upload waits for the others on its pool.
+const poolWait = 30 * time.Second
+
+// ErrBusy is an upload that waited for the others on its pool as long as it
+// may, and stored nothing.
+var ErrBusy = errors.New("knowledge: other uploads are using the allocation")
+
+// withPool runs fn in a transaction that holds owner's pool, which it is
+// given as it stood just before the lock was taken. Another transaction's
+// hold is waited for between attempts, not inside one, and the pool is read
+// before each: a waiter keeps no connection, and neither it nor the holder
+// asks for a second one (the resolver may read the database) while it holds
+// its first.
+func (s *Service) withPool(ctx context.Context, owner Owner, fn func(q *storegen.Queries, pool Pool) error) error {
+	wait, cancel := context.WithTimeout(ctx, poolWait)
+	defer cancel()
+	for pause := 10 * time.Millisecond; ; pause = min(2*pause, 250*time.Millisecond) {
 		pool, err := s.pool(ctx, owner)
 		if err != nil {
-			return Pool{}, err
+			return err
 		}
-		if locked[pool.Key] {
-			return pool, nil
+		err = s.st.WithTx(ctx, func(q *storegen.Queries) error {
+			got, err := q.TryLockKey(ctx, "knowledge:"+pool.Key)
+			if err != nil {
+				return fmt.Errorf("knowledge: lock the allocation: %w", err)
+			}
+			if !got {
+				return ErrBusy
+			}
+			return fn(q, pool)
+		})
+		if !errors.Is(err, ErrBusy) {
+			return err
 		}
-		if err := q.LockKey(ctx, "knowledge:"+pool.Key); err != nil {
-			return Pool{}, fmt.Errorf("knowledge: lock the allocation: %w", err)
-		}
-		locked[pool.Key] = true
-		if len(locked) > 3 {
-			return Pool{}, errors.New("knowledge: the allocation kept moving; retry")
+		select {
+		case <-wait.Done():
+			return err
+		case <-time.After(pause):
 		}
 	}
 }
@@ -496,11 +513,7 @@ func (s *Service) upload(ctx context.Context, owner Owner, id uuid.UUID, sealed 
 		return p, fmt.Errorf("knowledge: store tree: %w", err)
 	}
 	var replaced []string
-	err = s.st.WithTx(ctx, func(q *storegen.Queries) error {
-		pool, err := s.lockPool(ctx, q, owner)
-		if err != nil {
-			return err
-		}
+	err = s.withPool(ctx, owner, func(q *storegen.Queries, pool Pool) error {
 		cur, err := q.GetKnowledgePackForUpdate(ctx, storegen.GetKnowledgePackForUpdateParams{ID: id, OwnerKind: string(owner.Kind), OwnerID: owner.ID})
 		if errors.Is(err, pgx.ErrNoRows) {
 			return ErrNotFound

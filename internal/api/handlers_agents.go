@@ -540,13 +540,17 @@ func (s *Server) UpdateAgent(w http.ResponseWriter, r *http.Request, ns Namespac
 	// two requests cannot each pass on a stale row; the table's CHECK is
 	// the wall behind the first.
 	var refuse func()
+	var plan registry.Plan
+	if req.Visibility != nil && string(*req.Visibility) == "private" {
+		plan = s.reg.PlanOfNamespace(r.Context(), a)
+	}
 	err = s.st.WithTx(r.Context(), func(q *storegen.Queries) error {
 		locked, err := q.GetAgentForUpdate(r.Context(), a.ID)
 		if err != nil {
 			return err
 		}
 		if req.Visibility != nil && string(*req.Visibility) == "private" && locked.Visibility != "private" {
-			if err := s.reg.CheckPrivateAgentCapInTx(r.Context(), q, a); err != nil {
+			if err := s.reg.CheckPrivateAgentCapInTx(r.Context(), q, a, plan); err != nil {
 				if errors.Is(err, registry.ErrPrivateAgentCap) {
 					refuse = func() { problemPrivateAgentCap(w, r) }
 					return errRefused

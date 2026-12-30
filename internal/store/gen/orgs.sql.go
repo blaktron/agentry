@@ -1392,6 +1392,19 @@ func (q *Queries) SuspendOrg(ctx context.Context, arg SuspendOrgParams) (int64, 
 	return result.RowsAffected(), nil
 }
 
+const tryLockKey = `-- name: TryLockKey :one
+SELECT pg_try_advisory_xact_lock(hashtext($1::text))
+`
+
+// LockKey for a caller that will not wait holding its connection: false when
+// another transaction holds the name.
+func (q *Queries) TryLockKey(ctx context.Context, key string) (bool, error) {
+	row := q.db.QueryRow(ctx, tryLockKey, key)
+	var pg_try_advisory_xact_lock bool
+	err := row.Scan(&pg_try_advisory_xact_lock)
+	return pg_try_advisory_xact_lock, err
+}
+
 const updateOrgDisplayName = `-- name: UpdateOrgDisplayName :one
 UPDATE orgs SET display_name = $2, updated_at = now() WHERE id = $1 RETURNING id
 `

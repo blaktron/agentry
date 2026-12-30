@@ -25,6 +25,11 @@ LIMIT 1;
 -- for access. Released with the transaction.
 SELECT pg_advisory_xact_lock(hashtext(sqlc.arg(key)::text));
 
+-- name: TryLockKey :one
+-- LockKey for a caller that will not wait holding its connection: false when
+-- another transaction holds the name.
+SELECT pg_try_advisory_xact_lock(hashtext(sqlc.arg(key)::text));
+
 -- name: LockOrg :exec
 -- Serialises the membership changes of one organization inside a
 -- transaction (the last-admin guard counts under this lock).

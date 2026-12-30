@@ -328,9 +328,9 @@ func (s *Service) CreateAgent(ctx context.Context, p *auth.Principal, in CreateA
 // createTarget is a namespace a principal may create an agent in, with the
 // subject its quotas are counted against.
 type createTarget struct {
-	ns      storegen.Handle
-	subject entitlements.Subject
-	lim     entitlements.Limits
+	ns   storegen.Handle
+	plan Plan
+	lim  entitlements.Limits
 }
 
 // createTarget authorizes p to create an agent of the given visibility in
@@ -387,7 +387,11 @@ func (s *Service) createTarget(ctx context.Context, p *auth.Principal, namespace
 		// Fail closed: an unresolvable entitlement is not permission.
 		return createTarget{}, fmt.Errorf("registry: entitlements: %w", err)
 	}
-	return createTarget{ns: ns, subject: subject, lim: lim}, nil
+	t := createTarget{ns: ns, lim: lim}
+	if visibility == "private" {
+		t.plan = s.planOf(ctx, subject)
+	}
+	return t, nil
 }
 
 // checkRoomInTx is the namespace's agent quota and, for a private agent,
@@ -409,9 +413,33 @@ func (s *Service) checkRoomInTx(ctx context.Context, q *storegen.Queries, t crea
 			ErrDenied, t.lim.AgentsPerNamespace)
 	}
 	if visibility == "private" {
-		return s.checkPrivateAgentCapFor(ctx, q, t.subject, t.ns.ID, 1)
+		return checkPrivateAgentCap(ctx, q, t.plan, t.ns.ID, 1)
 	}
 	return nil
+}
+
+// Plan is what a subject's plan includes, read before the transaction whose
+// cap it decides: a resolver may read the database, and a transaction works
+// on its own connection alone. A failed read is kept, and refuses the check
+// that needs the plan; a transaction that never gets to one goes on.
+type Plan struct {
+	features entitlements.Features
+	err      error
+}
+
+func (s *Service) planOf(ctx context.Context, subject entitlements.Subject) Plan {
+	f, err := s.Entitlements().Features(ctx, subject)
+	return Plan{features: f, err: err}
+}
+
+// PlanOfNamespace is the plan of whoever a's namespace belongs to.
+func (s *Service) PlanOfNamespace(ctx context.Context, a Agent) Plan {
+	return s.planOf(ctx, subjectFor(a))
+}
+
+// PlanOfOrg is an organization's plan.
+func (s *Service) PlanOfOrg(ctx context.Context, orgID uuid.UUID) Plan {
+	return s.planOf(ctx, entitlements.ForOrg(orgID))
 }
 
 func newUUID() uuid.UUID {
@@ -431,18 +459,18 @@ var ErrPrivateAgentCap = errors.New("registry: this namespace holds as many priv
 // CheckPrivateAgentCapInTx is the private-agent cap for the handler that
 // flips an agent's visibility, inside that handler's transaction: it takes
 // the namespace's row lock first, so the count and the update commit
-// together.
-func (s *Service) CheckPrivateAgentCapInTx(ctx context.Context, q *storegen.Queries, a Agent) error {
+// together. plan is a's namespace's, read before that transaction.
+func (s *Service) CheckPrivateAgentCapInTx(ctx context.Context, q *storegen.Queries, a Agent, plan Plan) error {
 	if err := q.LockNamespace(ctx, a.NamespaceID); err != nil {
 		return fmt.Errorf("registry: lock namespace: %w", err)
 	}
-	return s.checkPrivateAgentCapFor(ctx, q, subjectFor(a), a.NamespaceID, 1)
+	return checkPrivateAgentCap(ctx, q, plan, a.NamespaceID, 1)
 }
 
-// CheckPrivateAgentCap is checkPrivateAgentCap for the handler that flips
+// CheckPrivateAgentCap is the cap on the pool, for the handler that flips
 // an existing agent to private.
 func (s *Service) CheckPrivateAgentCap(ctx context.Context, a Agent) error {
-	return s.checkPrivateAgentCapFor(ctx, s.st.Queries(), subjectFor(a), a.NamespaceID, 1)
+	return checkPrivateAgentCap(ctx, s.st.Queries(), s.PlanOfNamespace(ctx, a), a.NamespaceID, 1)
 }
 
 // CheckPrivateAgentCapFor refuses adding n more private agents to an
@@ -453,19 +481,19 @@ func (s *Service) CheckPrivateAgentCapFor(ctx context.Context, orgID uuid.UUID, 
 	if n <= 0 {
 		return nil
 	}
-	return s.checkPrivateAgentCapFor(ctx, s.st.Queries(), entitlements.ForOrg(orgID), orgID, n)
+	return checkPrivateAgentCap(ctx, s.st.Queries(), s.PlanOfOrg(ctx, orgID), orgID, n)
 }
 
-// checkPrivateAgentCap refuses one more private agent when the subject's
-// Features cap is reached. An unresolvable entitlement is not permission.
-// checkPrivateAgentCapFor counts on q — the caller's transaction, after
-// LockNamespace, when the count must commit with a write; the pool for a
-// pre-check whose write is elsewhere (the fold-in's bulk count).
-func (s *Service) checkPrivateAgentCapFor(ctx context.Context, q *storegen.Queries, subject entitlements.Subject, nsID uuid.UUID, adding int64) error {
-	f, err := s.Entitlements().Features(ctx, subject)
-	if err != nil {
-		return fmt.Errorf("registry: entitlements: %w", err)
+// checkPrivateAgentCap refuses adding private agents past the plan's cap. An
+// unresolvable entitlement is not permission. It counts on q: the caller's
+// transaction, after LockNamespace, when the count must commit with a write;
+// the pool for a pre-check whose write is elsewhere (the fold-in's bulk
+// count).
+func checkPrivateAgentCap(ctx context.Context, q *storegen.Queries, plan Plan, nsID uuid.UUID, adding int64) error {
+	if plan.err != nil {
+		return fmt.Errorf("registry: entitlements: %w", plan.err)
 	}
+	f := plan.features
 	if !f.PrivateAgents.Enabled {
 		return ErrPrivateAgentCap
 	}
