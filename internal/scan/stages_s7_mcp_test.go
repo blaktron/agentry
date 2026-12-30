@@ -107,7 +107,7 @@ func TestS7LooksUpOnceThenReadsTheRegistry(t *testing.T) {
 		t.Fatalf("registry row: %+v", gh)
 	}
 	py, _ := cache.Get(context.Background(), "pypi", "mcp-server-fetch", "0.6.2")
-	if py == nil || py.Status != "safe" || len(py.Advisories) != 0 {
+	if py == nil || py.Status != MCPNotAffected || len(py.Advisories) != 0 {
 		t.Fatalf("registry row (safe): %+v", py)
 	}
 
@@ -161,8 +161,8 @@ func TestS7LooksUpOnceThenReadsTheRegistry(t *testing.T) {
 		calls int
 	}{{24*time.Hour - time.Minute, 0}, {24 * time.Hour, 1}, {24*time.Hour + time.Minute, 1}} {
 		aged := &MemoryMCPScanCache{}
-		_ = aged.Put(context.Background(), MCPScanRecord{Ecosystem: "npm", Package: "@modelcontextprotocol/server-github", Version: "2026.1.2", Status: "safe", LastChecked: base})
-		_ = aged.Put(context.Background(), MCPScanRecord{Ecosystem: "pypi", Package: "mcp-server-fetch", Version: "0.6.2", Status: "safe", LastChecked: base})
+		_ = aged.Put(context.Background(), MCPScanRecord{Ecosystem: "npm", Package: "@modelcontextprotocol/server-github", Version: "2026.1.2", Status: MCPNotAffected, LastChecked: base})
+		_ = aged.Put(context.Background(), MCPScanRecord{Ecosystem: "pypi", Package: "mcp-server-fetch", Version: "0.6.2", Status: MCPNotAffected, LastChecked: base})
 		fresh := &fakeOSV{}
 		stage := S7MCPServers{now: func() time.Time { return base.Add(tc.age) }}
 		_ = stage.Run(s7ctx(fresh, aged), &Input{ManifestJSON: []byte(s7Manifest)})
@@ -173,7 +173,7 @@ func TestS7LooksUpOnceThenReadsTheRegistry(t *testing.T) {
 
 	// A row put without times is dated now and first seen then.
 	undated := &MemoryMCPScanCache{}
-	_ = undated.Put(context.Background(), MCPScanRecord{Ecosystem: "npm", Package: "x", Version: "1.0.0", Status: "safe"})
+	_ = undated.Put(context.Background(), MCPScanRecord{Ecosystem: "npm", Package: "x", Version: "1.0.0", Status: MCPNotAffected})
 	row, _ := undated.Get(context.Background(), "npm", "x", "1.0.0")
 	if time.Since(row.LastChecked) > time.Minute || row.LastChecked.IsZero() || !row.FirstSeen.Equal(row.LastChecked) {
 		t.Fatalf("an undated row: first seen %v, last checked %v", row.FirstSeen, row.LastChecked)
@@ -224,7 +224,7 @@ func TestS7LookupErrorIsNoData(t *testing.T) {
 		Status: "vulnerable", MaxSeverity: "high", LastChecked: time.Now().Add(-48 * time.Hour),
 		Advisories: []OSVVulnerability{{ID: "GHSA-old", Severity: "high", Summary: "old", Scored: true}}})
 	_ = stale.Put(context.Background(), MCPScanRecord{Ecosystem: "pypi", Package: "mcp-server-fetch", Version: "0.6.2",
-		Status: "safe", LastChecked: time.Now().Add(-48 * time.Hour)})
+		Status: MCPNotAffected, LastChecked: time.Now().Add(-48 * time.Hour)})
 	res = S7MCPServers{}.Run(s7ctx(osv, stale), &Input{ManifestJSON: []byte(s7Manifest)})
 	if len(findScanner(res.Findings, scannerOSVNoData)) != 0 || len(findScanner(res.Findings, "S7/mcp-vuln-ghsa-old")) != 1 {
 		t.Fatalf("stale-row findings: %+v", res.Findings)
@@ -234,7 +234,7 @@ func TestS7LookupErrorIsNoData(t *testing.T) {
 	// the second is unchecked.
 	mixed := &MemoryMCPScanCache{}
 	_ = mixed.Put(context.Background(), MCPScanRecord{Ecosystem: "npm", Package: "@modelcontextprotocol/server-github", Version: "2026.1.2",
-		Status: "safe", LastChecked: time.Now().Add(-48 * time.Hour)})
+		Status: MCPNotAffected, LastChecked: time.Now().Add(-48 * time.Hour)})
 	_ = mixed.Put(context.Background(), MCPScanRecord{Ecosystem: "pypi", Package: "mcp-server-fetch", Version: "0.6.2",
 		Status: "error", LastChecked: time.Now().Add(-time.Hour), LastError: "earlier outage"})
 	res = S7MCPServers{}.Run(s7ctx(osv, mixed), &Input{ManifestJSON: []byte(s7Manifest)})
@@ -253,7 +253,7 @@ func TestS7LookupErrorIsNoData(t *testing.T) {
 	_ = nf.Put(context.Background(), MCPScanRecord{Ecosystem: "npm", Package: "@modelcontextprotocol/server-github", Version: "2026.1.2",
 		Status: "not-found", LastChecked: time.Now().Add(-time.Hour)})
 	_ = nf.Put(context.Background(), MCPScanRecord{Ecosystem: "pypi", Package: "mcp-server-fetch", Version: "0.6.2",
-		Status: "safe", LastChecked: time.Now().Add(-48 * time.Hour), Advisories: nil})
+		Status: MCPNotAffected, LastChecked: time.Now().Add(-48 * time.Hour), Advisories: nil})
 	res = S7MCPServers{}.Run(s7ctx(osv, nf), &Input{ManifestJSON: []byte(s7Manifest)})
 	errs = findScanner(res.Findings, scannerOSVNoData)
 	if len(errs) != 1 {
@@ -352,7 +352,7 @@ func TestS7AsksAgainAboutAnUnscoredRow(t *testing.T) {
 		Status: "vulnerable", MaxSeverity: "high", LastChecked: time.Now().Add(-time.Hour),
 		Advisories: []OSVVulnerability{{ID: "GHSA-pre", Severity: "high", Summary: "read before scoring"}}})
 	_ = cache.Put(context.Background(), MCPScanRecord{Ecosystem: "pypi", Package: "mcp-server-fetch", Version: "0.6.2",
-		Status: "safe", LastChecked: time.Now().Add(-time.Hour)})
+		Status: MCPNotAffected, LastChecked: time.Now().Add(-time.Hour)})
 
 	down := &fakeOSV{err: errors.New("timeout")}
 	res := S7MCPServers{}.Run(s7ctx(down, cache), &Input{ManifestJSON: []byte(s7Manifest)})

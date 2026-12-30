@@ -296,7 +296,9 @@ func (s *Server) SocialOidcCallback(w http.ResponseWriter, r *http.Request, prov
 	userID, created, err := s.resolveSocialUser(r, id)
 	if err != nil {
 		if errors.Is(err, errExplicitLinkRequired) {
-			linkMsg := "An account already uses this email address. Sign in, then link " + name + " from account settings."
+			// There is no page or route that links a sign-in by hand: it
+			// happens by itself once both sides vouch for the address.
+			linkMsg := "An account already uses this email address, and the address is not confirmed on both sides. Sign in the way you did before, confirm the address there and with " + name + ", then sign in with " + name + " again."
 			if st.Next != "" {
 				browserFail(linkMsg)
 				return

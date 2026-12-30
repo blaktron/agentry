@@ -30,12 +30,26 @@ import (
 // S7 asks the database again; the daily sweep refreshes rows sooner.
 const mcpScanTTL = 24 * time.Hour
 
+// MCPNotAffected is the status of a server version no known advisory named
+// when it was last checked. It claims nothing else about the server.
+const MCPNotAffected = "not_affected"
+
+// MCPScanStatus is a stored status in today's words. A server of an earlier
+// release wrote "safe" for MCPNotAffected, and may still write it while a
+// deployment replaces its processes one at a time.
+func MCPScanStatus(stored string) string {
+	if stored == "safe" {
+		return MCPNotAffected
+	}
+	return stored
+}
+
 // MCPScanRecord is one row of the scanned-server registry.
 type MCPScanRecord struct {
 	Ecosystem string
 	Package   string
 	Version   string
-	// Status is "safe" (no known advisories at LastChecked), "vulnerable",
+	// Status is MCPNotAffected (no known advisories at LastChecked), "vulnerable",
 	// "error" (a lookup failed before any answer: no Advisories, and S7
 	// counts it as no answer) or "not-found" (the server's package registry
 	// does not publish this version: OSV is not asked, and the
@@ -129,13 +143,13 @@ const scannerRemoteServer = "S7/remote-server"
 // run can install it, so the version is refused: the finding is critical,
 // which the gate rejects. OSV answers "no
 // advisories" for a version that does not exist, so without this finding
-// such a release would publish with its server recorded as safe.
+// such a release would publish with its server recorded as not affected.
 const scannerVersionNotPublished = "S7/version-not-published"
 
 // scannerVersionNotChecked is the finding for declared servers whose
 // registry gave no answer: medium, and it publishes, as S7/osv-no-data does
 // (a registry that cannot be reached is "not
-// checked", never "safe").
+// checked", never "not affected").
 const scannerVersionNotChecked = "S7/version-not-checked"
 
 // The reasons S7/osv-no-data names per server.
@@ -351,7 +365,7 @@ func (s S7MCPServers) Run(sc stageContext, in *Input) StageResult {
 				d := servers[i]
 				advs := scoredAdvisories(vulns[p.Key()])
 				rec := MCPScanRecord{Ecosystem: d.Ecosystem, Package: d.Package, Version: d.Version,
-					Status: "safe", Advisories: advs, LastChecked: now()}
+					Status: MCPNotAffected, Advisories: advs, LastChecked: now()}
 				if len(advs) > 0 {
 					rec.Status = "vulnerable"
 					rec.MaxSeverity = worstSeverity(advs)
