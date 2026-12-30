@@ -508,6 +508,9 @@ func TestExtractPlainTarIsDefensive(t *testing.T) {
 	}{
 		{"parent directory", tarEntry{name: "../evil.txt", typ: tar.TypeReg, body: "x"}, "path traversal"},
 		{"parent directory in the middle", tarEntry{name: "a/../../evil.txt", typ: tar.TypeReg, body: "x"}, "path traversal"},
+		{"parent directory that stays inside", tarEntry{name: "a/../evil.txt", typ: tar.TypeReg, body: "x"}, "path traversal"},
+		{"parent directory alone", tarEntry{name: "..", typ: tar.TypeReg, body: "x"}, "path traversal"},
+		{"parent directory last", tarEntry{name: "a/..", typ: tar.TypeDir}, "path traversal"},
 		{"absolute path", tarEntry{name: "/etc/evil.txt", typ: tar.TypeReg, body: "x"}, "path traversal"},
 		{"symbolic link", tarEntry{name: "link", typ: tar.TypeSymlink, link: "/etc/passwd"}, "unsupported tar entry"},
 		{"hard link", tarEntry{name: "link", typ: tar.TypeLink, link: "other"}, "unsupported tar entry"},
@@ -531,6 +534,23 @@ func TestExtractPlainTarIsDefensive(t *testing.T) {
 			}
 		})
 	}
+	// Two dots inside a name step nowhere: the file is an ordinary one.
+	t.Run("two dots inside a name", func(t *testing.T) {
+		dst := t.TempDir()
+		names := []string{"release..notes.md", "a/b..c/d", "..x", "x..", "..."}
+		var entries []tarEntry
+		for _, n := range names {
+			entries = append(entries, tarEntry{name: n, typ: tar.TypeReg, body: "body of " + n})
+		}
+		if err := extractPlainTar(bytes.NewReader(tarBytes(t, entries...)), dst); err != nil {
+			t.Fatal(err)
+		}
+		for _, n := range names {
+			if got, err := os.ReadFile(filepath.Join(dst, filepath.FromSlash(n))); err != nil || string(got) != "body of "+n {
+				t.Errorf("%s = %q, %v", n, got, err)
+			}
+		}
+	})
 	t.Run("a file is not written over another", func(t *testing.T) {
 		dst := t.TempDir()
 		err := extractPlainTar(bytes.NewReader(tarBytes(t,

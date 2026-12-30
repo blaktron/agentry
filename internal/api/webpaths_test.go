@@ -52,7 +52,7 @@ func TestWebPaths(t *testing.T) {
 			loginE:     "https://site.example/login?error=nope+%26+no",
 			dashPath:   "/dashboard",
 			dashURL:    "https://site.example/dashboard",
-			settings:   "https://site.example/settings",
+			settings:   "https://site.example/settings/profile#notifications",
 			invitation: "https://site.example/invitations/tok",
 			orgConsole: "https://site.example/orgs/acme/admin",
 			home:       "https://site.example/",

@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	"github.com/blaktron/agentry/internal/registry"
+	"github.com/blaktron/agentry/internal/scan"
 )
 
 func TestSentence(t *testing.T) {
@@ -62,5 +63,36 @@ func TestSentenceStripsWhateverErrDeniedSays(t *testing.T) {
 	other := fmt.Errorf("%w: published → yanked", errors.New("registry: illegal state transition"))
 	if got, want := sentence(other.Error()), "Registry: illegal state transition: published → yanked."; got != want {
 		t.Fatalf("sentence(%q) = %q, want %q", other, got, want)
+	}
+}
+
+// refusalSentence takes the label off the errors the handlers hand it: the
+// message is the package's own, so a package that changes its label fails
+// here rather than on the wire.
+func TestRefusalSentenceDropsThePackageLabel(t *testing.T) {
+	_, badRef := registry.ParseRef("no-slash")
+	policy := func(doc string) error {
+		_, err := scan.ParsePolicy([]byte(doc))
+		return err
+	}
+	for _, c := range []struct {
+		name, label string
+		err         error
+		want        string
+	}{
+		{"a reference that is not one", "manifest: ", badRef, `Invalid ref "no-slash" (want ns/name[@range]).`},
+		{"an unknown severity", "scan: policy: ", policy(`{"maxAutoPublishSeverity":"bogus"}`), `Bad maxAutoPublishSeverity "bogus".`},
+		{"an unknown review mode", "scan: policy: ", policy(`{"requireHumanReview":"sometimes"}`), `Bad requireHumanReview "sometimes".`},
+		{"a blocklist entry with no ecosystem", "scan: policy: ", policy(`{"blockedMcpServers":["server-github"]}`),
+			`The blockedMcpServers entry "server-github" must be prefixed with npm, pypi or url.`},
+		{"a document that is not one", "scan: policy: ", policy(`{`), "The document does not parse: unexpected end of JSON input."},
+	} {
+		if c.err == nil {
+			t.Errorf("%s: no error", c.name)
+			continue
+		}
+		if got := refusalSentence(c.err, c.label); got != c.want {
+			t.Errorf("%s: %q, want %q", c.name, got, c.want)
+		}
 	}
 }

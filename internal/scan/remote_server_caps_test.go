@@ -1,6 +1,7 @@
 package scan
 
 import (
+	"slices"
 	"strings"
 	"testing"
 
@@ -49,6 +50,41 @@ func TestARemoteServerIsNetwork(t *testing.T) {
 	for _, f := range s9ManifestDiff(in) {
 		if f.Scanner == "S9/new-egress" {
 			t.Fatalf("an unchanged host is new: %+v", f)
+		}
+	}
+}
+
+// A host name's case means nothing, so S9 compares a remote server's host
+// without it, whichever way the previous release reached the host: a remote
+// server, network.egress or a package server's own egress.
+func TestS9ComparesARemoteServersHostWithoutCase(t *testing.T) {
+	remote := func(host string) string {
+		return "  network:\n    egress: none\n  mcpServers:\n    - url: https://" + host + "/mcp\n      auth: none\n"
+	}
+	server := func(host string) string {
+		return "  network:\n    egress: none\n  mcpServers:\n    - npm: some-server\n      version: 1.0.0\n      egress: [" + host + "]\n"
+	}
+	egress := func(host string) string { return "  network:\n    egress: [" + host + "]\n" }
+	for _, tc := range []struct {
+		name, prev, cur string
+		want            []string
+	}{
+		{"a remote server written in capitals before", remote("RS.Invalid.Example"), remote("rs.invalid.example"), nil},
+		{"a remote server written in capitals now", remote("rs.invalid.example"), remote("RS.Invalid.Example"), nil},
+		{"egress before, a remote server in capitals now", egress("rs.invalid.example"), remote("RS.Invalid.Example"), nil},
+		{"a package server's egress before", server("rs.invalid.example"), remote("RS.Invalid.Example"), nil},
+		{"a remote server in capitals before, a package server's egress now", remote("RS.Invalid.Example"), server("rs.invalid.example"), nil},
+		{"another host in capitals", remote("rs.invalid.example"), remote("Other.Invalid.Example"), []string{"other.invalid.example"}},
+	} {
+		in := &Input{PrevManifestJSON: canonicalManifest(t, tc.prev), ManifestJSON: canonicalManifest(t, tc.cur)}
+		var hosts []string
+		for _, f := range s9ManifestDiff(in) {
+			if f.Scanner == "S9/new-egress" {
+				hosts = append(hosts, f.Detail["host"].(string))
+			}
+		}
+		if !slices.Equal(hosts, tc.want) {
+			t.Errorf("%s: new hosts %v, want %v", tc.name, hosts, tc.want)
 		}
 	}
 }

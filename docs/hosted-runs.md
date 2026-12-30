@@ -1,4 +1,4 @@
-# Hosted runs
+# How hosted runs work
 
 A hosted run is `agentry run` on the platform's machine instead of yours.
 An account asks the registry to run a published release, the registry queues
@@ -278,7 +278,9 @@ later:
 - **Public scope only where the deployment allows it.** A release whose
   browser may open any public site is refused (`409 browser-public-web`)
   unless `AGENTRY_RUNS_BROWSER_PUBLIC_WEB` is on, which also renders that
-  job's `browser.allowPublicWeb`.
+  job's `browser.allowPublicWeb`. `GET /api/v1/x/runs/status` says which as
+  `browser.publicWeb`, so a client can refuse such a release before it
+  uploads an input.
 - **Its secrets come from the vault**, refused, carried or left out exactly
   as the release's other declared secrets are ([below](#a-runs-secrets)).
   On the host they reach the browser's container alone.
@@ -300,13 +302,17 @@ proxy refused.
 A run's inputs are the files uploaded with it: at most twenty, each at most
 10 MB (above). The sandbox host's CLI reads them as it reads a local run's
 ([running with files](runner.md#running-with-files)): before the agent
-starts, every file and every file in an archive is checked by ClamAV and
+starts, every upload and every file in an archive is checked by ClamAV and
 turned into text where it can be, in a container with no network, and the
 risky ones are looked up on Hybrid Analysis by their SHA-256 with
-Agentry's key ([the host's settings](#the-hosts-settings)). A file either
-check refuses ends the run `refused` before the agent starts, with the
-receipt's reason `input-refused` and the detail `malware`, and the hold is
-refunded in full.
+Agentry's key ([the host's settings](#the-hosts-settings)). Of an input
+source's files, only the executables and the binary risky types are checked.
+
+A file either check flags ends the run `refused` before the agent starts when
+the QuickAgent declares commands, with the receipt's reason `input-refused`
+and the detail `malware`, and the hold is refunded in full. A QuickAgent that
+declares none runs, and is given the flagged file unopened
+([the malware check](runner.md#the-malware-check)).
 
 ### AI Review of a run's inputs
 
@@ -1357,12 +1363,15 @@ and a host is taking runs.
   either changes;
 - `frame`: one display event, its `id` the frame's sequence number from 1.
   The kinds are `user_turn` (the CLI's own notices marked `synthetic`),
-  `assistant_text` (a streamed chunk), `assistant_turn` (the whole reply),
-  `tool_call` and `permission_denied` (by the tool's name), `input_added`
-  (by the file's name), `session_end` (with the reason) and `error`,
-  which carries a fixed `class` and never text the harness wrote. The
-  host's `usage` frames, the session's token counts, are taken in order
-  and not sent ([in credits, never in tokens](#in-credits-never-in-tokens));
+  `assistant_text` (a streamed chunk), `assistant_text_withdrawn` (the end
+  of the text streamed so far, which belongs to no reply because its model
+  request failed part way and is sent again: a client drops it from what it
+  shows), `assistant_turn` (the whole reply), `tool_call` and
+  `permission_denied` (by the tool's name), `input_added` (by the file's
+  name), `session_end` (with the reason) and `error`, which carries a fixed
+  `class` and never text the harness wrote. The host's `usage` frames, the
+  session's token counts, are taken in order and not sent
+  ([in credits, never in tokens](#in-credits-never-in-tokens));
 - `dropped`: the host's memory guard (16 MiB of frames for one session) let
   go of frames before `before`; they are in the transcript only;
 - a comment every 20 seconds, which keeps a quiet stream open through

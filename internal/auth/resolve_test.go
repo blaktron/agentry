@@ -230,14 +230,7 @@ func TestResolvePAT(t *testing.T) {
 				t.Errorf("an unknown PAT went on to %v", st.asked)
 			}
 		})
-		t.Run("store failure on the PAT lookup", func(t *testing.T) {
-			st, _, _, _ := activeStore()
-			st.patErr = errors.New("connection reset")
-			if _, err := ResolvePAT(context.Background(), storegen.New(st), "agy_x"); !errors.Is(err, ErrUnauthorized) {
-				t.Fatalf("got %v, want ErrUnauthorized (the caller must not see the store's error)", err)
-			}
-		})
-		t.Run("owner lookup fails", func(t *testing.T) {
+		t.Run("owner gone", func(t *testing.T) {
 			st, _, _, _ := activeStore()
 			st.userErr = pgx.ErrNoRows
 			if p, err := ResolvePAT(context.Background(), storegen.New(st), "agy_x"); !errors.Is(err, ErrUnauthorized) || p != nil {
@@ -259,13 +252,19 @@ func TestResolvePAT(t *testing.T) {
 		}
 	})
 
-	t.Run("reports a membership failure as itself", func(t *testing.T) {
-		st, _, _, _ := activeStore()
-		boom := errors.New("memberships unavailable")
-		st.memErr = boom
-		p, err := ResolvePAT(context.Background(), storegen.New(st), "agy_x")
-		if p != nil || !errors.Is(err, boom) || errors.Is(err, ErrUnauthorized) {
-			t.Fatalf("got %v, %v; want the store's own error and no principal (a roleless principal must not be handed out)", p, err)
+	t.Run("reports a failed lookup as itself", func(t *testing.T) {
+		boom := errors.New("connection reset")
+		for name, fail := range map[string]func(*fakeStore){
+			"the PAT":         func(st *fakeStore) { st.patErr = boom },
+			"its owner":       func(st *fakeStore) { st.userErr = boom },
+			"the memberships": func(st *fakeStore) { st.memErr = boom },
+		} {
+			st, _, _, _ := activeStore()
+			fail(st)
+			p, err := ResolvePAT(context.Background(), storegen.New(st), "agy_x")
+			if p != nil || !errors.Is(err, boom) || errors.Is(err, ErrUnauthorized) {
+				t.Errorf("%s: got %v, %v; want the store's own error and no principal (a valid token must not be called invalid, nor a roleless principal handed out)", name, p, err)
+			}
 		}
 	})
 
@@ -342,7 +341,7 @@ func TestResolveSSHKey(t *testing.T) {
 				t.Errorf("an unknown key went on to %v", st.asked)
 			}
 		})
-		t.Run("owner lookup fails", func(t *testing.T) {
+		t.Run("owner gone", func(t *testing.T) {
 			st, _, _, _ := activeStore()
 			st.userErr = pgx.ErrNoRows
 			if p, err := ResolveSSHKey(context.Background(), storegen.New(st), "SHA256:abc"); !errors.Is(err, ErrUnauthorized) || p != nil {
@@ -362,13 +361,19 @@ func TestResolveSSHKey(t *testing.T) {
 				}
 			})
 		}
-		t.Run("membership failure", func(t *testing.T) {
-			st, _, _, _ := activeStore()
-			boom := errors.New("memberships unavailable")
-			st.memErr = boom
-			p, err := ResolveSSHKey(context.Background(), storegen.New(st), "SHA256:abc")
-			if p != nil || !errors.Is(err, boom) || errors.Is(err, ErrUnauthorized) {
-				t.Fatalf("got %v, %v; want the store's own error and no principal", p, err)
+		t.Run("failed lookup", func(t *testing.T) {
+			boom := errors.New("connection reset")
+			for name, fail := range map[string]func(*fakeStore){
+				"the key":         func(st *fakeStore) { st.keyErr = boom },
+				"its owner":       func(st *fakeStore) { st.userErr = boom },
+				"the memberships": func(st *fakeStore) { st.memErr = boom },
+			} {
+				st, _, _, _ := activeStore()
+				fail(st)
+				p, err := ResolveSSHKey(context.Background(), storegen.New(st), "SHA256:abc")
+				if p != nil || !errors.Is(err, boom) || errors.Is(err, ErrUnauthorized) {
+					t.Errorf("%s: got %v, %v; want the store's own error and no principal", name, p, err)
+				}
 			}
 		})
 		t.Run("failed last-use update", func(t *testing.T) {

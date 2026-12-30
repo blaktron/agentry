@@ -158,6 +158,9 @@ check "api gets no proxy" "$(count "$api" 'PROXY')" 0
 check "worker NetworkPolicy renders" "$(count "$np" 'kind: NetworkPolicy')" 1
 check "worker NetworkPolicy is egress-typed" "$(count "$np" 'policyTypes: \["Egress"\]')" 1
 check "worker NetworkPolicy allows the listed address" "$(count "$np" 'cidr: "10.40.0.0/20"')" 1
+check "a single port renders no range" "$(count "$np" 'endPort')" 0
+render np_range networkpolicy-worker.yaml --set 'worker.networkPolicy.egress[0].ports[0].port=8443' --set 'worker.networkPolicy.egress[0].ports[0].endPort=8542'
+check "a port range renders its first and last port" "$(printf '%s\n' "$np_range" | grep -A2 'port: 8443' | grep -cE 'endPort: 8542|protocol: TCP' || true)" 2
 check "worker NetworkPolicy allows DNS" "$(count "$np" 'kubernetes.io/metadata.name: kube-system')" 1
 np_off=$(helm template acc "$HELM_DIR" "${BASE[@]}" "${KMS[@]}" | grep -c 'kind: NetworkPolicy' || true)
 check "no NetworkPolicy unless enabled" "$np_off" 0
@@ -181,7 +184,7 @@ render api_app deployment-api.yaml "${APP[@]}"
 render worker_app deployment-worker.yaml "${APP[@]}"
 render git_app deployment-git.yaml "${APP[@]}"
 check "api holds every app key" "$(secretKeys "$api_app")" \
-  "AGENTRY_AUTH_OIDC_CLIENT_SECRET AGENTRY_AUTH_SEALING_KEY AGENTRY_DATABASE_URL AGENTRY_KNOWLEDGE_SEALING_KEY AGENTRY_REDIS_URL AGENTRY_SMTP_PASS"
+  "AGENTRY_AUTH_OIDC_CLIENT_SECRET AGENTRY_AUTH_SEALING_KEY AGENTRY_DATABASE_URL AGENTRY_KNOWLEDGE_SEALING_KEY AGENTRY_SMTP_PASS"
 check "worker holds the database, sealing, knowledge and mail keys" "$(secretKeys "$worker_app")" \
   "AGENTRY_AUTH_SEALING_KEY AGENTRY_DATABASE_URL AGENTRY_KNOWLEDGE_SEALING_KEY AGENTRY_SMTP_PASS"
 check "git holds the database URL and the sealing key alone" "$(secretKeys "$git_app")" \

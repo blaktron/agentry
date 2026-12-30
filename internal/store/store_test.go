@@ -530,3 +530,37 @@ func TestMigrateConcurrentFreshDatabase(t *testing.T) {
 		t.Fatalf("Migrate once the lock was free: %v", err)
 	}
 }
+
+// TestConnectMaxSizesThePool: the size asked for wins over the URL's, the
+// URL's over the driver's default, and 0 asks for none.
+func TestConnectMaxSizesThePool(t *testing.T) {
+	base := testDatabaseURL(t)
+	sized, err := url.Parse(base)
+	if err != nil {
+		t.Fatal(err)
+	}
+	q := sized.Query()
+	q.Set("pool_max_conns", "3")
+	sized.RawQuery = q.Encode()
+	for _, c := range []struct {
+		name string
+		url  string
+		ask  int32
+		want int32
+	}{
+		{"asked for", base, 7, 7},
+		{"in the URL", sized.String(), 0, 3},
+		{"asked for over the URL", sized.String(), 7, 7},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			st, err := ConnectMax(context.Background(), c.url, c.ask)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer closeStore(st)
+			if got := st.Pool().Config().MaxConns; got != c.want {
+				t.Fatalf("the pool holds up to %d connections, want %d", got, c.want)
+			}
+		})
+	}
+}

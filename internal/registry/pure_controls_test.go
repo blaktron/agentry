@@ -143,7 +143,7 @@ func (f *fakeResolver) Features(_ context.Context, s entitlements.Subject) (enti
 func TestSkipsPipelineOnlyForAFlaggedPrivateOrgAgentOnATierThatAllowsIt(t *testing.T) {
 	org := uuid.New()
 	agent := func(mod func(a *Agent)) Agent {
-		a := Agent{PipelineSkip: true, Visibility: "private", NamespaceKind: "org", NamespaceID: org, Namespace: "acme", Name: "x"}
+		a := Agent{PipelineSkip: true, Visibility: "private", NamespaceKind: "org", NamespaceID: org, Namespace: "acme", Name: "x", QuarantineState: "none"}
 		mod(&a)
 		return a
 	}
@@ -159,6 +159,7 @@ func TestSkipsPipelineOnlyForAFlaggedPrivateOrgAgentOnATierThatAllowsIt(t *testi
 		{"flagged, private, organization's", agent(func(*Agent) {}), true},
 		{"not flagged", agent(func(a *Agent) { a.PipelineSkip = false }), false},
 		{"public", agent(func(a *Agent) { a.Visibility = "public" }), false},
+		{"quarantined", agent(func(a *Agent) { a.QuarantineState = "quarantined" }), false},
 		{"personal namespace", agent(func(a *Agent) { a.NamespaceKind = "user" }), false},
 	} {
 		if got := s.skipsPipeline(t.Context(), tc.a); got != tc.want {
@@ -364,12 +365,12 @@ func TestForkRefusalsAreRecognisedAndPutInWords(t *testing.T) {
 		fmt.Errorf("submit: %w", auth.ErrUnauthorized),
 	}
 	for _, err := range refusals {
-		if !isForkSubmitRefusal(err) {
+		if !IsSubmitRefusal(err) {
 			t.Errorf("%v is a refusal and was not recognised", err)
 		}
 	}
 	for _, err := range []error{nil, ErrAdmissionUnavailable, errors.New("disk full"), context.DeadlineExceeded, ErrNotRetired} {
-		if isForkSubmitRefusal(err) {
+		if IsSubmitRefusal(err) {
 			t.Errorf("%v is not a refusal and was recognised as one", err)
 		}
 	}

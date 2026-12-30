@@ -10,8 +10,10 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 
 	"github.com/blaktron/agentry/internal/auth"
+	"github.com/blaktron/agentry/internal/ratelimit"
 )
 
 const (
@@ -71,8 +73,12 @@ func (s *Server) principalMiddlewareOpts(next http.Handler, opts principalOpts) 
 			tok := strings.TrimSpace(strings.TrimPrefix(h, "Bearer "))
 			if auth.IsPAT(tok) {
 				pp, err := s.resolvePAT(r, tok)
+				if err != nil && !errors.Is(err, auth.ErrUnauthorized) {
+					s.credentialLookupFailed(w, r, "token", err)
+					return
+				}
 				if err != nil {
-					problemUnauthorized(w, r, "This token is invalid or expired. Create a new token in account settings.")
+					problemUnauthorized(w, r, "This token is invalid or expired. Sign in again from the program that sent it, or create a new token for it.")
 					return
 				}
 				p = pp
@@ -94,6 +100,10 @@ func (s *Server) principalMiddlewareOpts(next http.Handler, opts principalOpts) 
 			}
 		} else if c, err := r.Cookie(sessionCookieName); err == nil && c.Value != "" {
 			pp, csrf, err := s.resolveSession(r, c.Value)
+			if err != nil && !errors.Is(err, auth.ErrUnauthorized) {
+				s.credentialLookupFailed(w, r, "session", err)
+				return
+			}
 			if err == nil {
 				// CSRF: cookie-authenticated mutations must echo the token.
 				// GET/HEAD/OPTIONS are exempt.
@@ -127,19 +137,19 @@ func (s *Server) principalMiddlewareOpts(next http.Handler, opts principalOpts) 
 			// one instead (handlers_model_input.go).
 			res = limitResult{OK: true}
 		case p.Anonymous:
-			res = s.limits.Allow("anon", clientIP(r), s.classes.anon, s.classes.anonBurst)
+			res = s.limits.Allow(ratelimit.Anon, clientIP(r), s.classes.anon, s.classes.anonBurst)
 		default:
-			res = s.limits.Allow("authed", p.UserID.String(), s.classes.authed, s.classes.authedBurst)
+			res = s.limits.Allow(ratelimit.Authed, p.UserID.String(), s.classes.authed, s.classes.authedBurst)
 		}
 		if res.Limit > 0 {
 			writeRateLimitHeaders(w, res)
 		}
 		if !res.OK {
 			if p.Anonymous {
-				s.rateLimited(r, "anon")
+				s.rateLimited(r, ratelimit.Anon.Attr())
 				problemTooManyClass(w, r, rateClassAnonymous, "Anonymous requests have used up their rate limit. Wait for the Retry-After interval, or sign in.")
 			} else {
-				s.rateLimited(r, "authed")
+				s.rateLimited(r, ratelimit.Authed.Attr())
 				problemTooManyClass(w, r, rateClassAuthed, "This account has used up its rate limit. Wait for the Retry-After interval.")
 			}
 			return
@@ -175,6 +185,17 @@ func (s *Server) principalMiddlewareOpts(next http.Handler, opts principalOpts) 
 	})
 }
 
+// credentialLookupFailed answers a request whose credential could not be looked
+// up: 503, since nothing is known against the credential and a client that is
+// told it is invalid throws it away.
+func (s *Server) credentialLookupFailed(w http.ResponseWriter, r *http.Request, kind string, err error) {
+	if r.Context().Err() == nil { // else the client left, and the lookup with it
+		s.log.ErrorContext(r.Context(), "credential lookup", "credential", kind, "path", r.URL.Path, "err", err)
+	}
+	w.Header().Set("Retry-After", "5")
+	problemUnavailable(w, r, "The server could not check this sign-in just now. Try again in a moment.")
+}
+
 // resolvePAT loads and validates a PAT credential.
 func (s *Server) resolvePAT(r *http.Request, token string) (*auth.Principal, error) {
 	if s.st == nil {
@@ -183,7 +204,9 @@ func (s *Server) resolvePAT(r *http.Request, token string) (*auth.Principal, err
 	return auth.ResolvePAT(r.Context(), s.q(), token)
 }
 
-// resolveSession loads a session principal and returns its CSRF token.
+// resolveSession loads a session principal and returns its CSRF token. The
+// error is auth.ErrUnauthorized for a session that is not valid, and anything
+// else when that could not be found out.
 func (s *Server) resolveSession(r *http.Request, token string) (*auth.Principal, string, error) {
 	if s.st == nil {
 		return nil, "", auth.ErrUnauthorized
@@ -191,12 +214,18 @@ func (s *Server) resolveSession(r *http.Request, token string) (*auth.Principal,
 	ctx := r.Context()
 	q := s.q()
 	sess, err := q.GetSessionByHash(ctx, auth.HashToken(token))
-	if err != nil {
+	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, "", auth.ErrUnauthorized
 	}
+	if err != nil {
+		return nil, "", fmt.Errorf("look up the session: %w", err)
+	}
 	u, err := q.GetUserByID(ctx, sess.UserID)
-	if err != nil || u.State != "active" {
+	if errors.Is(err, pgx.ErrNoRows) || err == nil && u.State != "active" {
 		return nil, "", auth.ErrUnauthorized
+	}
+	if err != nil {
+		return nil, "", fmt.Errorf("look up the session's account: %w", err)
 	}
 	_ = q.TouchSession(ctx, sess.ID)
 	roles, err := s.loadOrgRoles(ctx, sess.UserID)
@@ -271,10 +300,19 @@ func (s *Server) authorize(w http.ResponseWriter, r *http.Request, act auth.Acti
 		problemForbidden(w, r, forbiddenDetail(err))
 		return false
 	}
-	if orgID != uuid.Nil && !p.Anonymous && !s.enforceSSO(r.Context(), p, orgID) {
-		writeProblem(w, r, http.StatusForbidden, "sso-required",
-			"SSO required", "This organization requires a fresh SSO session or an org-bound token. Sign in through SSO again.")
-		return false
+	// Without a database (dev only) there is no policy to read.
+	if orgID != uuid.Nil && !p.Anonymous && s.st != nil {
+		allowed, err := s.OrgSSOAllows(r.Context(), p, orgID)
+		if err != nil {
+			s.log.ErrorContext(r.Context(), "sso gate", "org", orgID, "err", err)
+			problemInternal(w, r)
+			return false
+		}
+		if !allowed {
+			writeProblem(w, r, http.StatusForbidden, "sso-required",
+				"SSO required", "This organization requires a fresh SSO session or an org-bound token. Sign in through SSO again.")
+			return false
+		}
 	}
 	// The organization's state: a suspended organization
 	// answers as absent, one in its decommission hold takes reads only.
@@ -301,32 +339,6 @@ func (s *Server) orgHandleOf(ctx context.Context, orgID uuid.UUID) string {
 		return ""
 	}
 	return row.Handle
-}
-
-// enforceSSO returns true when the caller may act on orgID's resources under
-// the org's enforced-SSO policy. Non-enforcing orgs always pass. The
-// gate is skipped without a database (dev-only) since it cannot be evaluated.
-//
-// The organization's subscription is not read: the flag is the
-// organization's own policy, which only its administrators clear, and a
-// billing change or an entitlement outage must never be what switches it
-// off. A session satisfies it through a sign-in the organization's single
-// sign-on asserted (the core's own SSO, or SignIn.AssertSSO from an
-// extension's sign-in); a token, by being bound to the organization. The
-// git transport reads the flag the same way, tier-blind, for the pushes and
-// publishes it covers (gitsrv's ssoAllows).
-func (s *Server) enforceSSO(ctx context.Context, p *auth.Principal, orgID uuid.UUID) bool {
-	if s.st == nil {
-		return true
-	}
-	org, err := s.q().GetOrgByID(ctx, orgID)
-	if err != nil {
-		return true // org lookup failure surfaces as a 404 in the handler
-	}
-	if !org.SsoRequired {
-		return true
-	}
-	return p.SSOSatisfied(orgID, s.cfg.Auth.SSOMaxAge)
 }
 
 // revokeOwnTokenPath reports whether r revokes the very token p presented.

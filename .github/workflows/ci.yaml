@@ -29,8 +29,8 @@ env:
   GOVULNCHECK_VERSION: v1.11.0
   GITLEAKS_VERSION: 8.30.1
   GITLEAKS_SHA256: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
-  SQLC_VERSION: v1.31.1
-  OSV_SCANNER_VERSION: v2.8.0
+  SQLC_VERSION: v1.32.0
+  OSV_SCANNER_VERSION: v2.8.1
   OASDIFF_VERSION: v1.46.0
   # COSIGN_SHA256 is the checksum of cosign-linux-amd64 from the release's own
   # cosign_checksums.txt.
@@ -88,7 +88,7 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.15"
-      - run: python3 -m pip install --quiet --disable-pip-version-check pyyaml==6.0.4
+      - run: python3 -m pip install --quiet --disable-pip-version-check pyyaml==6.0.5
       - name: no fork-reachable job on a self-hosted runner
         run: make workflows-check
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
@@ -182,6 +182,8 @@ jobs:
         run: scripts/prose/check.sh
       - name: the gate fails when it should
         run: scripts/prose/check.sh --self-test
+      - name: the runner page's exit classes are the CLI's
+        run: make docs-check
 
   govulncheck:
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository

@@ -48,10 +48,19 @@ type Handler struct {
 	sem       chan struct{}
 	perRepo   *repoSemaphores
 	perClient *clientSemaphores
+	// perShare bounds what one address holds of one repository's slots; nil
+	// (tests) leaves it out.
+	perShare *shareSemaphores
+	// stallTimeout is how long a client may send or take nothing before its
+	// git operation ends.
+	stallTimeout time.Duration
 	// opTimeout bounds one git operation; postReceiveTimeout bounds the
 	// bookkeeping that outlives the request (afterReceive).
 	opTimeout          time.Duration
 	postReceiveTimeout time.Duration
+	// tagCheckBudget is the constant of that name; a field so tests can spend
+	// it.
+	tagCheckBudget time.Duration
 	// diskUsage measures a repo; a field so tests can force its failure path.
 	diskUsage func(uuid.UUID) (int64, error)
 	// queue, when set, receives one repo.pushed job per accepted push and
@@ -102,8 +111,11 @@ func NewHandler(cfg config.Config, st *store.Store, repos *RepoStore, reg *regis
 		sem:                make(chan struct{}, globalGitConcurrency),
 		perRepo:            newRepoSemaphores(perRepoGitConcurrency),
 		perClient:          newClientSemaphores(gitConcurrentPerIP(cfg)),
+		perShare:           newShareSemaphores(perRepoGitConcurrency),
+		stallTimeout:       time.Minute,
 		opTimeout:          5 * time.Minute,
 		postReceiveTimeout: 2 * time.Minute,
+		tagCheckBudget:     tagCheckBudget,
 		diskUsage:          repos.DiskUsage,
 		// The idle TTL must exceed the one-hour push window: a bucket evicted
 		// sooner comes back full, which would let a repo at its limit reset
@@ -161,6 +173,10 @@ func (h *Handler) Mount(mux httpmux.Mux) {
 	mux.HandleFunc("POST /{ns}/{repo}/git-receive-pack", h.receivePack)
 }
 
+// credentialLookupFailed is what a git client is told when its token or key
+// could not be looked up, which says nothing about the credential.
+const credentialLookupFailed = "the server could not check this credential just now; try again in a moment"
+
 // resolve parses {ns}/{name}.git, loads the agent, resolves the principal
 // (Basic PAT only), and authorizes the operation.
 func (h *Handler) resolve(w http.ResponseWriter, r *http.Request, act auth.Action) (registry.Agent, *auth.Principal, auth.AgentRole, refView, bool) {
@@ -179,6 +195,15 @@ func (h *Handler) resolve(w http.ResponseWriter, r *http.Request, act auth.Actio
 			return registry.Agent{}, nil, auth.AgentRoleNone, refView{}, false
 		}
 		p, err := auth.ResolvePAT(r.Context(), h.st.Queries(), pass)
+		if err != nil && !errors.Is(err, auth.ErrUnauthorized) {
+			// Not a 401: git would throw the stored credential away.
+			if r.Context().Err() == nil { // else the client left, and the lookup with it
+				h.log.ErrorContext(r.Context(), "git credential lookup", "err", err)
+			}
+			w.Header().Set("Retry-After", "5")
+			http.Error(w, credentialLookupFailed, http.StatusServiceUnavailable)
+			return registry.Agent{}, nil, auth.AgentRoleNone, refView{}, false
+		}
 		if err != nil {
 			h.unauthorized(w)
 			return registry.Agent{}, nil, auth.AgentRoleNone, refView{}, false
@@ -190,7 +215,15 @@ func (h *Handler) resolve(w http.ResponseWriter, r *http.Request, act auth.Actio
 		principal = p
 	}
 
+	// Deciding runs git too: the tags of a public repository, and the
+	// reviewed copy when it is not built yet.
+	release, err := h.admitClient(r.Context(), gitClient(r))
+	if err != nil {
+		refuseClientBusy(w)
+		return registry.Agent{}, nil, auth.AgentRoleNone, refView{}, false
+	}
 	agent, role, view, denial := h.authorizeGit(r.Context(), ns, name, principal, act)
+	release()
 	if denial != nil {
 		switch denial.status {
 		case http.StatusUnauthorized:
@@ -538,13 +571,13 @@ func (h *Handler) receivePack(w http.ResponseWriter, r *http.Request) {
 // Burst is the full hourly budget: the limit is "60 pushes/h", not "one per
 // minute", and a developer landing a run of commits should not be paced.
 func (h *Handler) admitPush(ctx context.Context, agent registry.Agent) (retry time.Duration, ok bool) {
-	res := h.pushes.Allow("push", agent.RepoID.String(),
+	res := h.pushes.Allow(ratelimit.Push, agent.RepoID.String(),
 		ratelimit.PerHour(h.pushesPerHour()), h.pushesPerHour())
 	if res.OK {
 		return 0, true
 	}
 	h.mx.RecordGitOp(ctx, "receive-pack", "throttled", 0)
-	h.log.InfoContext(ctx, "rate limited", logevent.HTTPRateLimited.Attr(), "class", "push", "agent", agent.ID)
+	h.log.InfoContext(ctx, "rate limited", logevent.HTTPRateLimited.Attr(), ratelimit.Push.Attr(), "agent", agent.ID)
 	return res.Reset, false
 }
 
@@ -580,10 +613,22 @@ func (h *Handler) rpc(w http.ResponseWriter, r *http.Request, agent registry.Age
 		h.mx.RecordGitOp(ctx, service, outcome, time.Since(start))
 	}()
 
-	body := r.Body
+	client := gitClient(r)
+	releaseClient, err := h.admitClient(ctx, client)
+	if err != nil {
+		outcome = "throttled"
+		refuseClientBusy(w)
+		return
+	}
+	defer releaseClient()
+
+	conn := &paced{ctx: ctx, rc: http.NewResponseController(w), stall: h.stallTimeout}
+	defer conn.done()
+	body := conn.reader(r.Body)
 	if r.Header.Get("Content-Encoding") == "gzip" {
 		gz, err := gzip.NewReader(body)
 		if err != nil {
+			outcome = "error"
 			http.Error(w, "bad gzip body", http.StatusBadRequest)
 			return
 		}
@@ -591,9 +636,33 @@ func (h *Handler) rpc(w http.ResponseWriter, r *http.Request, agent registry.Age
 		body = gz
 	}
 
-	var stdin io.Reader = body
+	var stdin io.Reader
 	if cmdCapture != nil {
 		stdin = io.TeeReader(body, newCommandCapture(cmdCapture))
+	} else {
+		// A fetch's request is what the client wants and has, and is small:
+		// it is read before a slot is asked for, so a client that is slow to
+		// send it keeps nobody else waiting. A push's is its pack, which
+		// streams to git.
+		var asked bytes.Buffer
+		if _, err := io.Copy(&asked, io.LimitReader(body, fetchRequestBuffer)); err != nil {
+			if errors.Is(err, os.ErrDeadlineExceeded) {
+				outcome = "error"
+				w.Header().Set("Connection", "close")
+				http.Error(w, "the request did not arrive in time", http.StatusRequestTimeout)
+				return
+			}
+			if ctx.Err() != nil {
+				outcome = "busy"
+				http.Error(w, "git busy", http.StatusServiceUnavailable)
+				return
+			}
+			outcome = "error"
+			w.Header().Set("Connection", "close")
+			http.Error(w, "the request did not arrive in full", http.StatusBadRequest)
+			return
+		}
+		stdin = io.MultiReader(&asked, body)
 	}
 
 	cmd, done, err := h.repos.Command(ctx, service, "--stateless-rpc", view.repoPath(h.repos, agent))
@@ -618,12 +687,7 @@ func (h *Handler) rpc(w http.ResponseWriter, r *http.Request, agent registry.Age
 		http.Error(w, "git error", http.StatusInternalServerError)
 		return
 	}
-	release, err := h.acquireGit(ctx, agent.RepoID, gitClient(r))
-	if errors.Is(err, errClientBusy) {
-		outcome = "throttled"
-		refuseClientBusy(w)
-		return
-	}
+	release, err := h.acquireSlots(ctx, agent.RepoID, client)
 	if err != nil {
 		outcome = "busy"
 		http.Error(w, "git busy", http.StatusServiceUnavailable)
@@ -646,9 +710,28 @@ func (h *Handler) rpc(w http.ResponseWriter, r *http.Request, agent registry.Age
 			h.mx.RecordGitCloneFirstByte(ctx, d)
 		}}
 	}
-	_, _ = io.Copy(w, packOut)
+	// A push's answer is held open at its last packet, for what the registry
+	// has to say once it knows which refs landed.
+	var answer *tailHold
+	out := conn.writer(w)
+	if service == "receive-pack" {
+		answer = &tailHold{w: out}
+		out = answer
+	}
+	if _, err := io.Copy(out, packOut); err != nil {
+		// Nobody takes the rest. A fetch ends here; a push is let finish, so
+		// that what it changed is recorded.
+		if answer == nil {
+			cancel()
+		} else {
+			_, _ = io.Copy(io.Discard, packOut)
+		}
+	}
 	err = cmd.Wait()
 	if err != nil {
+		if answer != nil {
+			answer.finish(nil, nil)
+		}
 		outcome = "error"
 		// Headers are already sent; the pkt-line stream carries the error
 		// report to the client. Log for operators.
@@ -662,10 +745,15 @@ func (h *Handler) rpc(w http.ResponseWriter, r *http.Request, agent registry.Age
 		h.log.WarnContext(r.Context(), "git rpc stderr", "service", service, "stderr", stderr.String())
 	}
 
-	if service == "receive-pack" {
-		h.afterReceive(r.Context(), agent, principal, cmdCapture)
+	if answer != nil {
+		remarks := h.afterReceive(r.Context(), agent, principal, cmdCapture)
+		answer.finish(cmdCapture.Bytes(), remarks)
 	}
 }
+
+// fetchRequestBuffer is how much of a fetch's request is read before its git
+// starts. A request longer than this is served too, the rest of it streamed.
+const fetchRequestBuffer = 1 << 20
 
 // firstByteTimer records how long the first byte of pack data took to arrive.
 // It wraps the git subprocess's stdout rather than the ResponseWriter because
@@ -688,7 +776,8 @@ func (f *firstByteTimer) Read(p []byte) (int, error) {
 }
 
 // afterReceive updates repo bookkeeping and audit for the ref updates a push
-// actually landed, and hands them to the publication trigger.
+// actually landed, and hands them to the publication trigger. It returns what
+// the pusher is to be told, for the transport to print in the push's output.
 //
 // Two properties this function owns:
 //
@@ -704,13 +793,13 @@ func (f *firstByteTimer) Read(p []byte) (int, error) {
 //     cancellation dropped) and given a deadline of its own. Detaching inside
 //     afterReceive — not at the call site — keeps the property from being
 //     lost by a future caller.
-func (h *Handler) afterReceive(ctx context.Context, agent registry.Agent, principal *auth.Principal, cmds *bytes.Buffer) {
+func (h *Handler) afterReceive(ctx context.Context, agent registry.Agent, principal *auth.Principal, cmds *bytes.Buffer) (remarks []string) {
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), h.postReceiveTimeout)
 	defer cancel()
 
 	refs := h.acceptedRefs(ctx, agent, parseReceiveCommands(cmds.Bytes()))
 	if len(refs) == 0 {
-		return
+		return nil
 	}
 
 	refNames := make([]string, 0, len(refs))
@@ -746,27 +835,111 @@ func (h *Handler) afterReceive(ctx context.Context, agent registry.Agent, princi
 		h.PostReceive(ctx, agent, refs, principal)
 	}
 
-	// A new v* tag with auto-publish enabled submits the version: the
-	// archive is built here and the scan is handed to the worker's sandbox
-	// queue. The push already succeeded; submission failures
-	// surface via the version (or its absence) in the API, and in logs.
 	if agent.AutoPublishTags && agent.QuarantineState == "none" {
-		for _, ru := range refs {
-			tag, ok := strings.CutPrefix(ru.Ref, "refs/tags/")
-			if !ok || !strings.HasPrefix(tag, "v") || ru.New == zeroOID {
-				continue
-			}
-			e := audit.Event{Actor: principal.UserID, ActorKind: audit.ActorPAT}
-			if _, err := h.reg.SubmitTag(ctx, principal, agent, tag, e); err != nil {
-				// This includes an admission refusal (registry.ErrAdmissionRefused):
-				// receive-pack has already answered the client, so the pusher
-				// learns of it from the absent version, as with every other
-				// submission failure here.
-				h.log.WarnContext(ctx, "auto-publish refused", logevent.GitPushRefused.Attr(),
-					"agent", agent.ID, "tag", tag, "err", err)
-			}
+		return h.submitReleaseTags(ctx, agent, principal, refs)
+	}
+	return nil
+}
+
+// submitReleaseTags submits a push's new v* tags and returns what the pusher is
+// to be told of them. The push already succeeded: a refused submission is told
+// and logged, and shows as an absent version. The tags are judged here, while
+// there is a pusher to tell, and submitted by a worker: building their archives
+// here would hold the push open, and the post-receive deadline would cut off
+// the last of many. Without a queue, or when the job cannot be recorded, they
+// are submitted here.
+func (h *Handler) submitReleaseTags(ctx context.Context, agent registry.Agent, principal *auth.Principal, refs []RefUpdate) (remarks []string) {
+	var tags []registry.PushedTag
+	objects := map[string]string{} // a tag's own object, as pushed
+	for _, ru := range refs {
+		if tag, ok := strings.CutPrefix(ru.Ref, "refs/tags/"); ok && strings.HasPrefix(tag, "v") && ru.New != zeroOID {
+			tags = append(tags, registry.PushedTag{Tag: tag})
+			objects[tag] = ru.New
 		}
 	}
+	if len(tags) == 0 {
+		return nil
+	}
+	registry.ReleaseTagOrder(tags)
+	refused := func(tag string, err error) {
+		remarks = append(remarks, submissionRemarks(tag, err)...)
+		h.log.WarnContext(ctx, "auto-publish refused", logevent.GitPushRefused.Attr(),
+			"agent", agent.ID, "tag", tag, "err", err)
+	}
+	if h.queue != nil {
+		err := h.queueReleaseTags(ctx, agent, principal, tags, objects, refused, func(n int) {
+			remarks = append(remarks, fmt.Sprintf("%d of the pushed version tags could not be checked during the push. The registry checks and submits them now.", n))
+		})
+		if err == nil {
+			return remarks
+		}
+		h.log.ErrorContext(ctx, "post-receive tags enqueue", "err", err)
+		remarks = nil
+	}
+	for _, t := range tags {
+		e := audit.Event{Actor: principal.UserID, ActorKind: audit.ActorPAT}
+		if _, err := h.reg.SubmitTag(ctx, principal, agent, t.Tag, e); err != nil {
+			refused(t.Tag, err)
+		}
+	}
+	return remarks
+}
+
+// tagCheckBudget is how long a push's tags are judged while the pusher waits.
+// It is under the grace a stopping server gives an open request, so that an
+// answered push always has its tags recorded.
+const tagCheckBudget = 10 * time.Second
+
+// queueReleaseTags records tags as one registry.submit_tags job, each with the
+// commit the push put it at. A tag the registry would refuse is handed to
+// refused and left out. One that could not be judged, in time or at all, is
+// the worker's to judge: it is in the job, and counted to unchecked.
+func (h *Handler) queueReleaseTags(ctx context.Context, agent registry.Agent, principal *auth.Principal, tags []registry.PushedTag, objects map[string]string,
+	refused func(tag string, err error), unchecked func(n int),
+) error {
+	have, err := h.repos.Tags(ctx, agent.RepoID)
+	if err != nil {
+		return err
+	}
+	budget, cancel := context.WithTimeout(ctx, h.tagCheckBudget)
+	defer cancel()
+	args := registry.SubmitTagsArgs{AgentID: agent.ID, ActorID: principal.UserID, SubmitterIPHash: h.reg.SubmitterIPHash(ctx)}
+	late := 0
+	for _, t := range tags {
+		now, ok := have["refs/tags/"+t.Tag]
+		if !ok {
+			refused(t.Tag, &registry.ErrValidation{Issues: []error{errors.New("the tag does not point at a commit")}})
+			continue
+		}
+		if now.Object != objects[t.Tag] {
+			refused(t.Tag, fmt.Errorf("%w: another push has moved the tag since", registry.ErrDenied))
+			continue
+		}
+		t.Commit = now.Commit
+		err := budget.Err()
+		if err == nil {
+			err = h.reg.CheckTag(budget, principal, agent, t, len(args.Tags))
+		}
+		if registry.IsSubmitRefusal(err) {
+			refused(t.Tag, err)
+			continue
+		}
+		if err != nil {
+			late++
+			h.log.WarnContext(ctx, "pushed tag not checked during the push", "agent", agent.ID, "tag", t.Tag, "err", err)
+		}
+		args.Tags = append(args.Tags, t)
+	}
+	if len(args.Tags) == 0 {
+		return nil
+	}
+	if _, err := h.queue.Enqueue(ctx, registry.JobSubmitTags, "sandbox", args, queue.WithMaxAttempts(registry.SubmitTagsAttempts)); err != nil {
+		return err
+	}
+	if late > 0 {
+		unchecked(late)
+	}
+	return nil
 }
 
 // acceptedRefs narrows the ref updates a client asked for to the ones the

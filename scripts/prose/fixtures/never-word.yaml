@@ -1,0 +1,21 @@
+openapi: 3.0.3
+info:
+  title: A fixture
+paths:
+  /things:
+    get:
+      description: >-
+        Lists things. `safe` in a code span is a value, and
+        "safe" in quotes is a mention, but this server is
+        safe to install.
+      responses:
+        "200":
+          description: What the judge answered.
+components:
+  schemas:
+    Thing:
+      properties:
+        # A property that is called description, not prose.
+        description:
+          type: string
+          enum: [safe]

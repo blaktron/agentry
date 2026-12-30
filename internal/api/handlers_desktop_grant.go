@@ -33,6 +33,9 @@ var desktopScopes = auth.SignInGrantScopes()
 
 var desktopStateRE = regexp.MustCompile(`^[A-Za-z0-9_-]{8,128}$`)
 
+// desktopStateRule is desktopStateRE as its refusal says it.
+const desktopStateRule = "The state must be 8-128 ASCII letters, digits, hyphens and underscores."
+
 // runhostNameRE is a remote runhost's name as the clients spell it.
 var runhostNameRE = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]{0,30}[a-z0-9])?$`)
 
@@ -49,7 +52,7 @@ func (s *Server) CreateDesktopGrant(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !desktopStateRE.MatchString(req.State) {
-		problemValidation(w, r, "The registry rejected the desktop grant. Each field error says what to fix.", FieldError{Field: "state", Message: "Must match [A-Za-z0-9_-]{8,128} (letters, digits, hyphen and underscore)."})
+		problemValidation(w, r, "The registry rejected the desktop grant. Each field error says what to fix.", FieldError{Field: "state", Message: desktopStateRule})
 		return
 	}
 	// A runhost's grant mints a token that can only open a credits

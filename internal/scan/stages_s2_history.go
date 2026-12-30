@@ -34,7 +34,10 @@ const (
 	// report is full: past it, a secret that is not listed is no longer
 	// remembered, and a repeat of it may be counted again as not shown.
 	historyMaxSeen = 1 << 16
-	historyMaxLine = 16 << 10
+	// historyMaxLine is the longest patch line the scan reads, its leading
+	// "+", "-" or space counted and its newline not. A longer one ends the
+	// scan with an error, which sends the version to a person.
+	historyMaxLine = 64 << 10
 )
 
 var historyCommitRe = regexp.MustCompile(`^\x01([0-9a-f]{7,64})$`)
@@ -223,7 +226,9 @@ func scanHistoryPatch(r io.Reader) (findings []Finding, truncated bool, err erro
 	}
 
 	sc := bufio.NewScanner(r)
-	sc.Buffer(make([]byte, 0, 64<<10), historyMaxLine)
+	// The buffer holds a line and its newline, and never grows: a Scanner
+	// gives up once a full buffer of the maximum size holds no line end.
+	sc.Buffer(make([]byte, 0, historyMaxLine+1), historyMaxLine+1)
 	var commit, file string
 	inHunk := false // past a file's "@@" line: every line is content until the next file or commit
 	var read int64

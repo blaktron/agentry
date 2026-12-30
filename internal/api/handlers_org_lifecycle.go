@@ -126,7 +126,7 @@ func (s *Server) SuspendOrg(w http.ResponseWriter, r *http.Request, org OrgHandl
 	if !s.requireDB(w, r) {
 		return
 	}
-	if !s.requireStaff(w, r) {
+	if !s.requireStaffAct(w, r) {
 		return
 	}
 	orgRow, err := s.q().GetOrgByHandle(r.Context(), org)
@@ -178,7 +178,7 @@ func (s *Server) ReinstateOrg(w http.ResponseWriter, r *http.Request, org OrgHan
 	if !s.requireDB(w, r) {
 		return
 	}
-	if !s.requireStaff(w, r) {
+	if !s.requireStaffAct(w, r) {
 		return
 	}
 	orgRow, err := s.q().GetOrgByHandle(r.Context(), org)

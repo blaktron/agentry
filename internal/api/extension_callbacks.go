@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/blaktron/agentry/internal/httpmux"
+	"github.com/blaktron/agentry/internal/ratelimit"
 )
 
 // Extension callbacks: the mount an extension serves calls from a service
@@ -111,10 +112,10 @@ func (s *Server) extensionCallbackGate(cb ExtensionCallbacks, next http.Handler)
 		// The class is spent before the secret is read, so it bounds the
 		// guesses at the secret as well as the calls that present it.
 		if cb.Class == RateAnon {
-			res := s.limits.Allow(RateAnon, clientIP(r), s.classes.anon, s.classes.anonBurst)
+			res := s.limits.Allow(ratelimit.Anon, clientIP(r), s.classes.anon, s.classes.anonBurst)
 			writeRateLimitHeaders(w, res)
 			if !res.OK {
-				s.rateLimited(r, RateAnon)
+				s.rateLimited(r, ratelimit.Anon.Attr())
 				problemTooMany(w, r, "This caller has used up its rate limit. Wait for the Retry-After interval.")
 				return
 			}

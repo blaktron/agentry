@@ -22,10 +22,16 @@ follows, so a client reading a v1 snapshot applies the v1 mapping
 ## Errors are problem+json
 
 Every error response is `application/problem+json` (RFC 9457) with `type`,
-`title` and `status`; most also carry a `detail`. Read `detail` for the
-human-facing reason; do not parse `title`. A `422` carries field-level
-validation errors; a `409` means the request conflicts with current state
-and the `detail` says how.
+`title` and `status`; most also carry a `detail`. Act on the last segment of
+`type`, which is stable: its address leads to the type's entry in
+[Problem types](problems.md), and the API reference lists the types each
+operation can answer with. Read `detail` for the human-facing reason; do not
+parse `title`. A `422` carries field-level validation errors; a `409` means
+the request conflicts with current state and the `detail` says how.
+
+A `401` means the token or session you sent is not valid. When the server
+cannot find that out, it answers **`503 unavailable`** with a `Retry-After`
+in seconds: keep the credential and try again.
 
 Three problems exist only where a deployment runs an admission extension
 (the hosted product's subscription tiers); a core registry never answers
@@ -172,7 +178,11 @@ Semantics:
   some other request's answer would be worse than an error.
 - **A retry while the first attempt is still running gets `409`** rather than
   racing it. Back off and retry.
-- **Records live 24 hours**, then the key is reusable.
+- **An answer is recorded even if you disconnect before it arrives**, so the
+  retry gets it.
+- **Records live 24 hours**, then the key is reusable, whether or not its
+  request finished. The recorded answer rests encrypted with the registry's
+  sealing key.
 - **A claim whose request failed is released**, so one bad attempt cannot
   lock a key out for a day.
 
@@ -420,9 +430,8 @@ forks there are.
 
 ## Personal access tokens and their scopes
 
-A personal access token (`POST /user/tokens`, or the Tokens page under the
-account) is a least-privilege credential: it can do only what its scopes
-allow, and the list is flat — no scope implies another. A browser session
+A personal access token is a least-privilege credential: it can do only
+what its scopes allow, and the list is flat — no scope implies another. A browser session
 carries the account's full authority instead and is gated by CSRF. The
 scopes:
 
@@ -505,15 +514,16 @@ takes a signed-in session.
 `GET /user/dependency-alerts` lists the open dependency alerts on published
 versions the caller submitted — a version that declares an MCP server
 version which the daily sweep found to carry a newly known high or critical
-vulnerability. The web app's sign-in banner and dashboard read it. An alert
+vulnerability. The registry has no page for them: a client that manages the
+account shows them. An alert
 closes on its own when the version is yanked, quarantined or blocked, or
 the advisory is withdrawn; publishing a fixed version does not close the old
 version's alert. The same alerts appear publicly as `dependencyAlerts` on
 `GET /agents/{ns}/{name}`.
 
 `GET /mcp-servers/scan?ecosystem=npm|pypi&package=…&version=…` is the
-registry's last vulnerability check of one exact package version (`safe`
-means "no known advisories at `lastCheckedAt`", never "safe"); `404` means
+registry's last vulnerability check of one exact package version
+(`not_affected` means "no known advisories at `lastCheckedAt`", never "safe"); `404` means
 no manifest has ever declared that version. The runner asks here before it
 installs a declared server.
 
@@ -602,6 +612,28 @@ Deliveries carry an HMAC signature and travel through an SSRF guard that
 re-resolves per attempt, requires every resolved address to be public
 unicast, dials the verified IP to defeat DNS rebinding, and follows no
 redirects.
+
+A delivery's `X-Agentry-Signature` is `t=<unix seconds>,v1=<hex>`, where `v1`
+is the HMAC-SHA256 of `t`, a dot and the body's bytes, keyed with the
+endpoint's whole secret, `whsec_` included. A receiver computes it over the
+bytes as they arrived, compares in constant time and refuses a `t` more than
+five minutes from its own clock:
+
+```python
+import hashlib, hmac, time
+
+def verify(secret: bytes, header: str, raw_body: bytes) -> bool:
+    parts = dict(p.split("=", 1) for p in header.split(",") if "=" in p)
+    t, v1 = parts.get("t", ""), parts.get("v1", "")
+    if not t.isdigit() or abs(time.time() - int(t)) > 300:
+        return False
+    mac = hmac.new(secret, t.encode() + b"." + raw_body, hashlib.sha256)
+    return hmac.compare_digest(mac.hexdigest(), v1)
+```
+
+A run's delivery to a destination of yours uses the same header name with
+another form:
+[Verifying the signature](runner.md#verifying-the-signature).
 
 An endpoint subscribes to events by name, from a closed catalogue:
 `agent.created`, `version.submitted`, `version.published`,

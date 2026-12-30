@@ -24,6 +24,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"net/url"
 	"time"
 
 	"go.opentelemetry.io/otel/attribute"
@@ -133,6 +134,9 @@ func New(ctx context.Context, cfg Config) (*Metrics, error) {
 	}
 
 	if cfg.OTLPEndpoint != "" {
+		if err := checkEndpoint(cfg.OTLPEndpoint); err != nil {
+			return nil, err
+		}
 		exp, err := otlpmetrichttp.New(ctx, otlpmetrichttp.WithEndpointURL(cfg.OTLPEndpoint))
 		if err != nil {
 			return nil, fmt.Errorf("metrics: otlp exporter: %w", err)
@@ -152,6 +156,18 @@ func New(ctx context.Context, cfg Config) (*Metrics, error) {
 		return nil, err
 	}
 	return m, nil
+}
+
+// checkEndpoint refuses an address the exporter cannot send to. The exporter
+// itself refuses nothing: given one, it logs a line at most and sends to its
+// own default or nowhere. The address is not in the error, since a URL can
+// carry a password.
+func checkEndpoint(endpoint string) error {
+	u, err := url.Parse(endpoint)
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Hostname() == "" {
+		return errors.New("metrics: the OTLP endpoint is not an http or https URL with a host, such as http://localhost:4318")
+	}
+	return nil
 }
 
 func resourceFor(cfg Config) *resource.Resource {

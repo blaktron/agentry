@@ -150,8 +150,10 @@ func (c *Checker) QuestionSet() string { return c.draft.QuestionSet() }
 
 // Read turns a package into what the check reads. It refuses a package
 // past the bounds (ErrTooLarge), one that is not a draft (ErrNotADraft),
-// and one with a path that is not relative and clean, named twice, or a
-// file that is not UTF-8.
+// one with a path named twice or a file that is not UTF-8, and one with a
+// path publishing would refuse (archivePath), so a draft the check reads is
+// not turned away at publish for its paths. Two paths that differ only in
+// case are two files, as they are in the release archive.
 func Read(p Package) (Reading, error) {
 	if len(p.Files) > MaxFiles {
 		return Reading{}, fmt.Errorf("%w: %d files, at most %d", ErrTooLarge, len(p.Files), MaxFiles)
@@ -159,18 +161,24 @@ func Read(p Package) (Reading, error) {
 	total := 0
 	byPath := make(map[string]string, len(p.Files))
 	for _, f := range p.Files {
-		clean := path.Clean(f.Path)
-		if f.Path == "" || clean != f.Path || path.IsAbs(clean) || strings.HasPrefix(clean, "../") || clean == ".." {
+		if !archivePath(f.Path) {
 			return Reading{}, errors.New("draftcheck: a file path must be relative and clean")
 		}
-		if _, dup := byPath[clean]; dup {
+		if _, dup := byPath[f.Path]; dup {
 			return Reading{}, errors.New("draftcheck: a file path is named twice")
 		}
 		if !utf8.ValidString(f.Content) {
 			return Reading{}, errors.New("draftcheck: a file is not UTF-8 text")
 		}
 		total += len(f.Content)
-		byPath[clean] = f.Content
+		byPath[f.Path] = f.Content
+	}
+	for file := range byPath { // at most MaxFiles, so every pair is few
+		for p := range byPath {
+			if strings.HasPrefix(p, file) && strings.HasPrefix(p[len(file):], "/") {
+				return Reading{}, errors.New("draftcheck: a file path is another file's folder")
+			}
+		}
 	}
 	if total > MaxBytes {
 		return Reading{}, fmt.Errorf("%w: %d bytes of text, at most %d", ErrTooLarge, total, MaxBytes)
@@ -204,6 +212,14 @@ func Read(p Package) (Reading, error) {
 		ManifestJSON: canonical, Ships: manifest.ShippedPacksOf(canonical), Instruction: instruction, Files: files,
 		Ungranted: toolgrant.CheckRelease(m, instruction),
 	}, nil
+}
+
+// archivePath says a path is one a release archive can hold: relative and
+// clean, with forward slashes, and with no NUL and no ".." anywhere in it,
+// which the archive's builder and its extractor refuse even inside a name.
+func archivePath(p string) bool {
+	return p != "" && p != "." && path.Clean(p) == p && !path.IsAbs(p) &&
+		!strings.Contains(p, "..") && !strings.ContainsAny(p, "\\\x00")
 }
 
 // Check reads a finished draft with the release rubric and the draft set.

@@ -73,11 +73,11 @@ func (p webPaths) dashboardURL() string {
 }
 
 // settingsURL is the page where a person switches the registry's mails on
-// and off: the site's settings page, "" without a site (the switches are
-// the API's, PUT /user/notifications).
+// and off: the Notifications part of the site's profile settings, "" without
+// a site (the switches are the API's, PUT /user/notifications).
 func (p webPaths) settingsURL() string {
 	if p.site() {
-		return p.web + "/settings"
+		return p.web + "/settings/profile#notifications"
 	}
 	return ""
 }

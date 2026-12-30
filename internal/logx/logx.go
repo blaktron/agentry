@@ -17,6 +17,7 @@ import (
 	"os"
 	"reflect"
 	"regexp"
+	"slices"
 	"strings"
 	"unicode/utf8"
 )
@@ -117,7 +118,7 @@ func New(o Options) *slog.Logger {
 		w = os.Stderr
 	}
 	h := slog.NewJSONHandler(w, &slog.HandlerOptions{Level: ParseLevel(o.Level), ReplaceAttr: Sanitize})
-	log := slog.New(Handler{h})
+	log := slog.New(Handler{Handler: h})
 	var attrs []any
 	if o.Service != "" {
 		attrs = append(attrs, "service", o.Service)
@@ -149,26 +150,61 @@ func ParseLevel(level string) slog.Level {
 	}
 }
 
-// Handler stamps the context's request id on every record it handles. It
-// wraps any slog.Handler; the wrapped handler's ReplaceAttr still sees the
-// stamped attribute, so a request id is sanitised like everything else.
-type Handler struct{ slog.Handler }
+// Handler stamps the context's request id on every record it handles, at the
+// line's top level even when a group is open. It wraps any slog.Handler; the
+// wrapped handler's ReplaceAttr still sees the stamped attribute, so a
+// request id is sanitised like everything else.
+type Handler struct {
+	slog.Handler
+	// Once a group is open, an attribute added to a record lands inside it.
+	// So the handler from before the first group is kept, with what was done
+	// to it since, and the id is added there.
+	ungrouped slog.Handler
+	since     []func(slog.Handler) slog.Handler
+}
 
 // Handle implements slog.Handler.
 func (h Handler) Handle(ctx context.Context, r slog.Record) error {
-	if id := RequestIDFrom(ctx); id != "" {
-		r.AddAttrs(slog.String(RequestIDKey, id))
+	id := RequestIDFrom(ctx)
+	if id == "" {
+		return h.Handler.Handle(ctx, r)
 	}
-	return h.Handler.Handle(ctx, r)
+	if h.ungrouped == nil {
+		r.AddAttrs(slog.String(RequestIDKey, id))
+		return h.Handler.Handle(ctx, r)
+	}
+	out := h.ungrouped.WithAttrs([]slog.Attr{slog.String(RequestIDKey, id)})
+	for _, apply := range h.since {
+		out = apply(out)
+	}
+	return out.Handle(ctx, r)
 }
 
 // WithAttrs implements slog.Handler.
 func (h Handler) WithAttrs(attrs []slog.Attr) slog.Handler {
-	return Handler{h.Handler.WithAttrs(attrs)}
+	with := func(in slog.Handler) slog.Handler { return in.WithAttrs(attrs) }
+	if h.ungrouped == nil {
+		return Handler{Handler: with(h.Handler)}
+	}
+	return h.apply(with)
 }
 
 // WithGroup implements slog.Handler.
-func (h Handler) WithGroup(name string) slog.Handler { return Handler{h.Handler.WithGroup(name)} }
+func (h Handler) WithGroup(name string) slog.Handler {
+	if name == "" {
+		return h
+	}
+	if h.ungrouped == nil {
+		h.ungrouped = h.Handler
+	}
+	return h.apply(func(in slog.Handler) slog.Handler { return in.WithGroup(name) })
+}
+
+// apply is h with one more step after its first group. The steps are copied,
+// so two handlers made from one never share them.
+func (h Handler) apply(step func(slog.Handler) slog.Handler) Handler {
+	return Handler{Handler: step(h.Handler), ungrouped: h.ungrouped, since: append(slices.Clone(h.since), step)}
+}
 
 // Sanitize is the ReplaceAttr of the contract's handler: a value under a
 // secret-named key is replaced, every string is masked of token-shaped
@@ -321,7 +357,8 @@ func MaskEmail(addr string) string {
 	if at <= 0 {
 		return "…"
 	}
-	return addr[:1] + "…" + addr[at:]
+	first, _ := utf8.DecodeRuneInString(addr)
+	return string(first) + "…" + addr[at:]
 }
 
 // MaskTokens replaces every token-shaped substring with its display prefix

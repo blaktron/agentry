@@ -102,6 +102,7 @@ func TestLoadRejectsUnknownNestedKeys(t *testing.T) {
 		"social:\n  authentik:\n    clientId: c\n",
 		"social:\n  google:\n    clientId: c\n",
 		"auth:\n  externalOnly: true\n",
+		"redis:\n  url: redis://cache:6379/0\n",
 	} {
 		path := filepath.Join(t.TempDir(), "agentry.yaml")
 		if err := os.WriteFile(path, []byte(doc), 0o644); err != nil {
@@ -145,6 +146,8 @@ func TestValidateGuards(t *testing.T) {
 		{"no sealing key outside dev mode", "auth.sealingKey", func(c *Config) { c.DevMode = false; c.Auth.SealingKey = "" }},
 		{"prod unsigned", "signing.kind none is not allowed in prod", func(c *Config) { nonDev(c); c.Env = "prod"; c.Signing.Kind = "none" }},
 		{"bad env", "env must be", func(c *Config) { c.Env = "yolo" }},
+		{"fewer than no database connections", "database.maxConns", func(c *Config) { c.Database.MaxConns = -1 }},
+		{"a mistyped database connection count", "database.maxConns", func(c *Config) { c.Database.MaxConns = 1 << 33 }},
 		{"bad storage", "storage.kind", func(c *Config) { c.Storage.Kind = "ftp" }},
 		{"bad judge", "judge.provider", func(c *Config) { c.Judge.Provider = "gpt" }},
 		// Honouring an inbound request id needs a hop that sets it; the flag
@@ -370,6 +373,7 @@ func TestDefaultLimits(t *testing.T) {
 func TestNewEnvOverridesApply(t *testing.T) {
 	t.Setenv("AGENTRY_OTEL_ENDPOINT", "http://collector:4318")
 	t.Setenv("AGENTRY_TRUSTED_PROXIES", "2")
+	t.Setenv("AGENTRY_DATABASE_MAX_CONNS", "24")
 	t.Setenv("AGENTRY_NOTIFY_KIND", "smtp")
 	t.Setenv("AGENTRY_SMTP_HOST", "relay.example")
 	t.Setenv("AGENTRY_SMTP_PORT", "2525")
@@ -395,6 +399,9 @@ func TestNewEnvOverridesApply(t *testing.T) {
 	}
 	if cfg.HTTP.TrustedProxies != 2 {
 		t.Errorf("trustedProxies = %d", cfg.HTTP.TrustedProxies)
+	}
+	if cfg.Database.MaxConns != 24 {
+		t.Errorf("database maxConns = %d, want 24", cfg.Database.MaxConns)
 	}
 	if cfg.Notify.Kind != "smtp" || cfg.SMTP.Port != 2525 || !cfg.SMTP.StartTLS {
 		t.Errorf("smtp config = %+v", cfg.SMTP)

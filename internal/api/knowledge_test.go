@@ -1150,11 +1150,12 @@ func ownerOf(t *testing.T, env *testEnv, o knowledgeOwner) knowledge.Owner {
 }
 
 type meter struct {
-	Bytes  int64 `json:"bytes"`
-	Packs  int   `json:"packs"`
-	Used   int64 `json:"used"`
-	Max    int64 `json:"max"`
-	Pooled bool  `json:"pooled"`
+	Bytes   int64 `json:"bytes"`
+	Packs   int   `json:"packs"`
+	Used    int64 `json:"used"`
+	Max     int64 `json:"max"`
+	Enabled bool  `json:"enabled"`
+	Pooled  bool  `json:"pooled"`
 }
 
 // TestKnowledgePoolIsCountedAndLocked: two owners in one pool
@@ -1251,11 +1252,12 @@ func TestKnowledgePoolIsCountedAndLocked(t *testing.T) {
 	larger, _, _ := sealedPack(t, sizedPack(250, 'l'), took.key)
 	st, _, body := env.raw(took.o.pat, http.MethodPut, "/api/v1/knowledge/packs/"+took.id+"/tree", larger)
 	var refusal struct {
-		Bytes int64 `json:"bytes"`
-		Max   int64 `json:"max"`
+		Bytes   int64 `json:"bytes"`
+		Max     int64 `json:"max"`
+		Enabled bool  `json:"enabled"`
 	}
 	_ = json.Unmarshal(body, &refusal)
-	if st != http.StatusRequestEntityTooLarge || problemTypeOf(body) != "knowledge-allocation" || refusal.Bytes != 250 || refusal.Max != 100 {
+	if st != http.StatusRequestEntityTooLarge || problemTypeOf(body) != "knowledge-allocation" || refusal.Bytes != 250 || refusal.Max != 100 || !refusal.Enabled {
 		t.Fatalf("a larger tree over a shrunk pool: %d %s", st, body)
 	}
 
@@ -1266,7 +1268,7 @@ func TestKnowledgePoolIsCountedAndLocked(t *testing.T) {
 	// meter does not call shared.
 	var solo meter
 	env.doJSON(c.pat, http.MethodGet, "/api/v1/knowledge/usage", nil, &solo, http.StatusOK)
-	if solo.Pooled || solo.Used != 0 || solo.Packs != 0 {
+	if solo.Pooled || !solo.Enabled || solo.Used != 0 || solo.Packs != 0 {
 		t.Fatalf("an owner outside the pool reads %+v", solo)
 	}
 	id, key := newPack(t, env, c, "refused")
@@ -1291,6 +1293,19 @@ func TestKnowledgePoolIsCountedAndLocked(t *testing.T) {
 	st, _, body = env.raw(c.pat, http.MethodPut, "/api/v1/knowledge/packs/"+id+"/tree", sealed)
 	if st != http.StatusRequestEntityTooLarge || problemTypeOf(body) != "knowledge-allocation" {
 		t.Fatalf("an upload into a pool whose allocation is off: %d %s, want 413 knowledge-allocation", st, body)
+	}
+	// It names the allocation as off, never as a cap of 0, which means none.
+	var off map[string]any
+	if err := json.Unmarshal(body, &off); err != nil {
+		t.Fatal(err)
+	}
+	if _, named := off["max"]; named || off["enabled"] != false || off["bytes"] != float64(10) || !strings.Contains(off["detail"].(string), "not in force") {
+		t.Fatalf("the refusal of an allocation that is off reads %s, want enabled false, no max, and a sentence that says so", body)
+	}
+	var offMeter meter
+	env.doJSON(c.pat, http.MethodGet, "/api/v1/knowledge/usage", nil, &offMeter, http.StatusOK)
+	if offMeter.Enabled {
+		t.Fatalf("the meter of an allocation that is off reads %+v, want enabled false", offMeter)
 	}
 	// So is a resolver that cannot say what the allocation is: unknown is not
 	// permission.

@@ -248,7 +248,7 @@ func (s *Server) SubmitVersion(w http.ResponseWriter, r *http.Request, ns Namesp
 		// The same answer whether the record is missing or private and out
 		// of this caller's sight, so it says nothing about which.
 		writeProblem(w, r, http.StatusNotFound, "not-found", "Not found",
-			fmt.Sprintf("There is no QuickAgent %s/%s this credential can publish to. A version is published into a QuickAgent's record, so create it first: POST /api/v1/agents with its namespace and name, or New QuickAgent on the registry's site. A token publishing to a private QuickAgent also needs the agent:read scope.", ns, name))
+			fmt.Sprintf("There is no QuickAgent %s/%s this credential can publish to. A version is published into a QuickAgent's record, so create it first: POST /api/v1/agents with its namespace and name, or New QuickAgent on the site in front of the registry, where there is one. A token publishing to a private QuickAgent also needs the agent:read scope.", ns, name))
 		return
 	}
 	if !s.agentAccess(w, r, ns, name, a, err) {
@@ -541,7 +541,7 @@ func (s *Server) ResolveRef(w http.ResponseWriter, r *http.Request, params Resol
 	}
 	ref, err := registry.ParseRef(params.Ref)
 	if err != nil {
-		problemValidation(w, r, sentence(err.Error()))
+		problemValidation(w, r, refusalSentence(err, "manifest: "))
 		return
 	}
 	a, _, ok := s.resolveAgentForAction(w, r, ref.Namespace, ref.Name, auth.ActAgentRead)
@@ -563,7 +563,12 @@ func (s *Server) ResolveRef(w http.ResponseWriter, r *http.Request, params Resol
 			problemNotFound(w, r)
 			return
 		}
-		problemValidation(w, r, sentence(err.Error()))
+		if errors.Is(err, registry.ErrInvalidRange) {
+			problemValidation(w, r, refusalSentence(err, "registry: "))
+			return
+		}
+		s.log.ErrorContext(r.Context(), "resolve version", "agent", a.ID, "err", err)
+		problemInternal(w, r)
 		return
 	}
 	v := res.Version

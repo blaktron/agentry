@@ -16,6 +16,11 @@
 // UnrestrictedNetwork), which the registry's scanner itself calls, and the
 // table carries derivation cases for a client that reads them another way.
 //
+// The table's ratings are the step before the gate for AI Review: the finding
+// the review stage records for each rubric question at each score. The core's
+// test of that stage runs them, so a client that names the outcome from the
+// review's scores is held to the same severities and confidence.
+//
 // The table carries no other code of the pipeline. Its baseline is the
 // platform baseline compiled into the registry; an operator may store
 // another one, which GET /api/v1/platform/policy answers.
@@ -55,6 +60,19 @@ type Table struct {
 	// Derivations are manifests and the two gate inputs the registry
 	// derives from each.
 	Derivations []Derivation `json:"derivations"`
+	// Ratings are every rubric question at every score, and the finding the
+	// review stage records for it.
+	Ratings []Rating `json:"ratings"`
+}
+
+// Rating is a rubric question's score and the finding it is recorded as.
+type Rating struct {
+	// Question is the question's id, one of judge.RubricQuestions.
+	Question string `json:"question"`
+	// Score is 0 to 3.
+	Score int `json:"score"`
+	// Finding is what the gate weighs; nil when the score records none.
+	Finding *Finding `json:"finding,omitempty"`
 }
 
 // Derivation is a manifest and what the registry derives from it for the
@@ -190,7 +208,44 @@ func parse(doc []byte) (Table, error) {
 			return Table{}, fmt.Errorf("gatecases: derivation %q: names no manifest", d.Name)
 		}
 	}
+	if err := checkRatings(t.Ratings); err != nil {
+		return Table{}, fmt.Errorf("gatecases: %w", err)
+	}
 	return t, nil
+}
+
+func checkRatings(ratings []Rating) error {
+	type key struct {
+		question string
+		score    int
+	}
+	seen := map[key]bool{}
+	for i, r := range ratings {
+		k := key{r.Question, r.Score}
+		if r.Question == "" || r.Score < 0 || r.Score > 3 || seen[k] {
+			return fmt.Errorf("rating %d: missing or repeated question and score %q %d", i, r.Question, r.Score)
+		}
+		seen[k] = true
+		if r.Finding == nil {
+			continue
+		}
+		if err := checkFinding(*r.Finding); err != nil {
+			return fmt.Errorf("rating %q at %d: %w", r.Question, r.Score, err)
+		}
+	}
+	return nil
+}
+
+func checkFinding(f Finding) error {
+	switch {
+	case f.Scanner == "":
+		return errors.New("names no scanner")
+	case !severities[f.Severity]:
+		return fmt.Errorf("bad severity %q", f.Severity)
+	case !confidences[f.Confidence]:
+		return fmt.Errorf("bad confidence %q", f.Confidence)
+	}
+	return nil
 }
 
 func checkCase(c Case) error {
@@ -203,13 +258,8 @@ func checkCase(c Case) error {
 		}
 	}
 	for i, f := range c.Findings {
-		switch {
-		case f.Scanner == "":
-			return fmt.Errorf("finding %d names no scanner", i)
-		case !severities[f.Severity]:
-			return fmt.Errorf("finding %d: bad severity %q", i, f.Severity)
-		case !confidences[f.Confidence]:
-			return fmt.Errorf("finding %d: bad confidence %q", i, f.Confidence)
+		if err := checkFinding(f); err != nil {
+			return fmt.Errorf("finding %d: %w", i, err)
 		}
 	}
 	switch c.Want.Outcome {

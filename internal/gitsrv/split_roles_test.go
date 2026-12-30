@@ -157,7 +157,7 @@ func TestSplitGitRoleStuckSubmissionIsRejected(t *testing.T) {
 	// every stuck submission in the database, and the test packages share
 	// one, so the count of rows it moved is not this test's to assert: the
 	// version's own row is.
-	if _, err := env.reg.ReconcileStuckSubmissions(ctx); err != nil {
+	if _, err := env.reg.ReconcileStuckSubmissions(ctx, nil); err != nil {
 		t.Fatalf("watchdog inside the cap: %v", err)
 	}
 	if _, status, _, _ = env.versionRow("splitstuck"); status != "submitted" {
@@ -167,7 +167,7 @@ func TestSplitGitRoleStuckSubmissionIsRejected(t *testing.T) {
 		`UPDATE agent_versions SET updated_at = now() - interval '121 minutes' WHERE id = $1::uuid`, id); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := env.reg.ReconcileStuckSubmissions(ctx); err != nil {
+	if _, err := env.reg.ReconcileStuckSubmissions(ctx, nil); err != nil {
 		t.Fatal(err)
 	}
 	var reason string

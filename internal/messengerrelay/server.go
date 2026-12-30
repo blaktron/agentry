@@ -269,7 +269,7 @@ func (s *Server) Serve(ctx context.Context) error {
 func (s *Server) webhook(h func(w http.ResponseWriter, r *http.Request, body []byte)) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		ip := s.clientIP(r)
-		if !s.allow("webhook", ip, relayRate(s.cfg.Limits.WebhookPerMinutePerIP), s.cfg.Limits.WebhookPerMinutePerIP) {
+		if !s.allow(ratelimit.RelayWebhook, ip, relayRate(s.cfg.Limits.WebhookPerMinutePerIP), s.cfg.Limits.WebhookPerMinutePerIP) {
 			http.Error(w, "slow down", http.StatusTooManyRequests)
 			return
 		}
@@ -295,7 +295,7 @@ func (s *Server) webhook(h func(w http.ResponseWriter, r *http.Request, body []b
 }
 
 // allow takes one token from the bucket (class, key).
-func (s *Server) allow(class, key string, lim rate.Limit, burst int) bool {
+func (s *Server) allow(class ratelimit.Class, key string, lim rate.Limit, burst int) bool {
 	return s.rl.Allow(class, key, lim, burst).OK
 }
 

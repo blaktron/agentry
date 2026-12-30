@@ -373,7 +373,9 @@ func (p *Pipeline) runOrchestrator(
 	}
 	_ = blob.Close()
 
-	// S9's baseline. Absence is normal (first-ever publish); a
+	// S9's baseline: the release before this one, yanked since or not, so
+	// that what a publisher does with an old release changes nothing in how
+	// the next is read. Absence is normal (first-ever publish); a
 	// database error is NOT, and treating the two alike would silently skip
 	// the rug-pull diff — the single most documented real-world attack shape.
 	//
@@ -443,8 +445,24 @@ func (p *Pipeline) runOrchestrator(
 	if v.ArchiveDigest != nil {
 		digest = *v.ArchiveDigest
 	}
+	in := Input{
+		Dir: extractDir, ManifestJSON: v.Manifest,
+		Version: v.Version, Summary: agent.Summary,
+		PrevManifestJSON: prevManifest, PrevVersion: prevVersion,
+		PrevArchiveDir: prevDir, AccountAgeDays: accountAge,
+		RecentPublishCount: int(recent),
+		IPClusterAccounts:  clusterAccounts, IPClusterVersions: clusterVersions,
+		SubmitterIsStaff: u.PlatformStaff,
+		Source:           v.Source,
+		DraftRevision:    revision,
+		History:          p.historyReader(agent.RepoID, v.CommitSha),
+		Subagents:        subagents,
+	}
 	if useCache && digest != "" {
-		resume = p.mergeCachedStages(ctx, digest, resume)
+		resume, err = p.mergeCachedStages(ctx, runID, digest, &in, resume)
+		if err != nil {
+			return RunResult{}, err
+		}
 	}
 
 	// Persisting per stage (rather than in one bulk write at the end) is what
@@ -464,19 +482,7 @@ func (p *Pipeline) runOrchestrator(
 	}
 
 	result := p.orch.Run(ctx, RunParams{
-		Input: Input{
-			Dir: extractDir, ManifestJSON: v.Manifest,
-			Version: v.Version, Summary: agent.Summary,
-			PrevManifestJSON: prevManifest, PrevVersion: prevVersion,
-			PrevArchiveDir: prevDir, AccountAgeDays: accountAge,
-			RecentPublishCount: int(recent),
-			IPClusterAccounts:  clusterAccounts, IPClusterVersions: clusterVersions,
-			SubmitterIsStaff: u.PlatformStaff,
-			Source:           v.Source,
-			DraftRevision:    revision,
-			History:          p.historyReader(agent.RepoID, v.CommitSha),
-			Subagents:        subagents,
-		},
+		Input:  in,
 		Policy: pol, Public: agent.Visibility == "public", AgentName: agent.Name,
 		PopularAgentNames: popular,
 		NamespaceIsOrg:    agent.NamespaceKind == "org",
@@ -555,7 +561,7 @@ func (c storeMCPScanCache) Put(ctx context.Context, rec MCPScanRecord) error {
 // mcpScanRecordFromRow converts a registry row.
 func mcpScanRecordFromRow(row storegen.McpServerScan) *MCPScanRecord {
 	rec := &MCPScanRecord{
-		Ecosystem: row.Ecosystem, Package: row.Package, Version: row.Version, Status: row.Status,
+		Ecosystem: row.Ecosystem, Package: row.Package, Version: row.Version, Status: MCPScanStatus(row.Status),
 		FirstSeen: row.FirstSeenAt, LastChecked: row.LastCheckedAt,
 	}
 	if row.MaxSeverity != nil {
@@ -738,6 +744,20 @@ func (p *Pipeline) finishRun(ctx context.Context, runID uuid.UUID, result RunRes
 // applyDecision maps the gate outcome onto version transitions and, on publish,
 // signs the attestation.
 func (p *Pipeline) applyDecision(ctx context.Context, agent storegen.GetAgentByIDRow, v storegen.AgentVersion, runID uuid.UUID, result RunResult, policyVer int) error {
+	// A clean scan does not lift what trust & safety decided about the
+	// QuickAgent: while it is quarantined or blocked, a person decides its new
+	// versions. Read now, not when the scan began; publishUnderLock reads it
+	// once more under the lock.
+	if result.Decision.Outcome == OutcomePublish {
+		now, err := p.st.Queries().GetAgentByID(ctx, agent.ID)
+		if err != nil {
+			return fmt.Errorf("scan: load agent: %w", err)
+		}
+		if now.QuarantineState != "none" {
+			result.Decision.Outcome, result.Decision.Queue = OutcomeNeedsReview, "platform"
+			result.Decision.Reason = "This QuickAgent is " + now.QuarantineState + " by trust & safety, so a person decides its new versions."
+		}
+	}
 	// Event catalog: the scan finished, whatever the gate says
 	// next; subscribers that want the outcome also get the version.* event.
 	counts := map[string]int{}
@@ -792,19 +812,21 @@ func (p *Pipeline) applyDecision(ctx context.Context, agent storegen.GetAgentByI
 		// (registry.TransitionCause), which is what an extension that
 		// charged for the submission refunds on.
 		cause := registry.TransitionCause{PipelineError: len(result.Report.StageErrors) > 0, ScanRunID: runID}
-		if err := p.reg.TransitionFrom(ctx, v.ID, registry.StatusScanning, registry.StatusNeedsReview, result.Decision.Reason, sysEvent, cause); err != nil {
+		if err := p.reg.TransitionAlong(ctx, v.ID, registry.StatusScanning, registry.StatusNeedsReview, result.Decision.Reason, sysEvent, cause,
+			func(q *storegen.Queries) error {
+				return createReviewItem(ctx, q, v.ID, agent, result.Decision.Queue)
+			}); err != nil {
 			return moved(err)
-		}
-		if err := p.st.WithTx(ctx, func(q *storegen.Queries) error {
-			return createReviewItem(ctx, q, v.ID, agent, result.Decision.Queue)
-		}); err != nil {
-			return err
 		}
 		p.notifyHeldForReview(ctx, agent, v, result.Decision.Reason)
 		return nil
 	}
 	return nil
 }
+
+// errAgentWithheld is publishUnderLock finding the QuickAgent quarantined or
+// blocked. A submission's retry then holds the version for a person.
+var errAgentWithheld = errors.New("scan: trust & safety has withheld this QuickAgent")
 
 // errNotAPublishVerdict is publishUnderLock refusing a result whose verdict
 // is not publish.
@@ -820,7 +842,8 @@ var errNotAPublishVerdict = errors.New("scan: not a publish verdict")
 // before the transition, outside a transaction, would sign a version the
 // watchdog had meanwhile held for review. So: lock the row, refuse a version
 // no longer in `from` (registry.ErrVersionMoved), run the route's own step
-// (inTx, nil for a submission), sign, transition, commit — a failure
+// (inTx, nil for a submission), refuse a QuickAgent trust & safety has
+// withheld (errAgentWithheld), sign, transition, commit — a failure
 // anywhere leaves the version where it was with no attestation, and the
 // queue's retry finishes the job. The attest sweep backfills anything that
 // still slips through. A submission publishes from `scanning`; a new
@@ -847,6 +870,13 @@ func (p *Pipeline) publishUnderLock(ctx context.Context, agent storegen.GetAgent
 			if err := inTx(q); err != nil {
 				return err
 			}
+		}
+		a, err := q.GetAgentForUpdate(ctx, v.AgentID)
+		if err != nil {
+			return fmt.Errorf("scan: lock agent: %w", err)
+		}
+		if a.QuarantineState != "none" {
+			return fmt.Errorf("%w: it is %s", errAgentWithheld, a.QuarantineState)
 		}
 		if err := p.sign(ctx, q, agent, v, runID, result.ReportDigest, result.JudgeModel, policyVer); err != nil {
 			return err
@@ -983,7 +1013,7 @@ func (p *Pipeline) FailToReview(ctx context.Context, v storegen.AgentVersion, ag
 		"version", v.ID, "agent", agent.ID, "run", runID, "kind", kind, "trigger", trigger, "err", cause)
 	finding := Finding{
 		Scanner: "S0/pipeline-error", Severity: SevMedium, Confidence: ConfHigh,
-		Title:  "Pipeline could not complete — routed to human review",
+		Title:  "Incomplete pipeline run",
 		Detail: map[string]any{"stage": kind, "error": cause.Error()},
 	}
 	if err := p.st.WithTx(ctx, func(tx *storegen.Queries) error {
@@ -1002,10 +1032,15 @@ func (p *Pipeline) FailToReview(ctx context.Context, v storegen.AgentVersion, ag
 	// while this was under way — stays where that route put it, and this
 	// call still files the run's finding.
 	held := false
+	queue := "platform"
+	if agent.NamespaceKind == "org" {
+		queue = "org"
+	}
+	fileItem := func(tx *storegen.Queries) error { return createReviewItem(ctx, tx, v.ID, agent, queue) }
 	if registry.Status(v.Status) == registry.StatusScanning {
-		err := p.reg.TransitionFrom(ctx, v.ID, registry.StatusScanning, registry.StatusNeedsReview, reason,
+		err := p.reg.TransitionAlong(ctx, v.ID, registry.StatusScanning, registry.StatusNeedsReview, reason,
 			audit.Event{ActorKind: audit.ActorSystem},
-			registry.TransitionCause{PipelineError: true, ScanRunID: runID})
+			registry.TransitionCause{PipelineError: true, ScanRunID: runID}, fileItem)
 		switch {
 		case errors.Is(err, registry.ErrVersionMoved):
 			p.log.WarnContext(ctx, "gate: pipeline failure reached a version that had moved; not re-routed",
@@ -1016,19 +1051,66 @@ func (p *Pipeline) FailToReview(ctx context.Context, v storegen.AgentVersion, ag
 			held = true
 		}
 	}
-	queue := "platform"
-	if agent.NamespaceKind == "org" {
-		queue = "org"
-	}
-	if err := p.st.WithTx(ctx, func(tx *storegen.Queries) error {
-		return createReviewItem(ctx, tx, v.ID, agent, queue)
-	}); err != nil {
-		return err
-	}
 	if held {
 		p.notifyHeldForReview(ctx, agent, v, reason)
+		return nil
 	}
-	return nil
+	return p.st.WithTx(ctx, fileItem)
+}
+
+// missingItemGrace is how long a held version may lack its review item before
+// the watchdog files one. The two are written together, so this only keeps the
+// watchdog off a version another process is still working on.
+const missingItemGrace = 10 * time.Minute
+
+// ReconcileMissingReviewItems is the watchdog for versions that are held and
+// that no one is asked about: only a decision takes a version out of review or
+// quarantine, and a decision needs an item. The gate's own choice of queue is
+// not on record, so a public QuickAgent's version goes to the platform queue,
+// the stricter of the two. Returns how many items it filed.
+func (p *Pipeline) ReconcileMissingReviewItems(ctx context.Context) (int, error) {
+	rows, err := p.st.Queries().ListHeldVersionsWithoutReview(ctx, storegen.ListHeldVersionsWithoutReviewParams{
+		Cutoff: time.Now().Add(-missingItemGrace), TransitionAction: string(audit.ActionVersionTransition), RowLimit: 200,
+	})
+	if err != nil {
+		return 0, fmt.Errorf("scan: list held versions without a review item: %w", err)
+	}
+	filed := 0
+	for _, row := range rows {
+		v := row.AgentVersion
+		agent, err := p.st.Queries().GetAgentByID(ctx, v.AgentID)
+		if err != nil {
+			p.log.ErrorContext(ctx, "scan: watchdog agent lookup", "version", v.ID, "err", err)
+			continue
+		}
+		queue := "platform"
+		if v.Status == string(registry.StatusNeedsReview) && agent.NamespaceKind == "org" && agent.Visibility != "public" {
+			queue = "org"
+		}
+		err = p.st.WithTx(ctx, func(q *storegen.Queries) error {
+			now, err := q.GetVersionForUpdate(ctx, v.ID)
+			if err != nil {
+				return err
+			}
+			if now.Status != v.Status {
+				return registry.ErrVersionMoved
+			}
+			return createReviewItem(ctx, q, v.ID, agent, queue)
+		})
+		if errors.Is(err, registry.ErrVersionMoved) {
+			continue
+		}
+		if err != nil {
+			p.log.ErrorContext(ctx, "scan: watchdog could not file a review item", "version", v.ID, "err", err)
+			continue
+		}
+		p.log.WarnContext(ctx, "scan: a held version had no review item; filed one", "version", v.ID, "status", v.Status, "queue", queue)
+		if v.Status == string(registry.StatusNeedsReview) && v.StatusReason != nil {
+			p.notifyHeldForReview(ctx, agent, v, *v.StatusReason)
+		}
+		filed++
+	}
+	return filed, nil
 }
 
 // ReconcileStuckScans is the watchdog: versions that entered `scanning`

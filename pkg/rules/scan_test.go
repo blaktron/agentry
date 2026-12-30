@@ -694,7 +694,19 @@ func TestDigestChangesWithContent(t *testing.T) {
 	if again.Digest() != a.Digest() || len(a.Digest()) != 64 || a.Digest() != strings.ToLower(a.Digest()) {
 		t.Errorf("digest %q is not a reproducible lower-case sha256", a.Digest())
 	}
-	// Path and content boundaries are framed: moving bytes from one file's
+	// Where the files are loaded from is no part of it.
+	flat := fstest.MapFS{}
+	for name, f := range testBundleFS(minimalRule) {
+		flat[strings.TrimPrefix(name, "rules/")] = f
+	}
+	root, err := LoadBundle(flat, ".")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if root.Digest() != a.Digest() {
+		t.Errorf("the same files loaded from . and from rules have the digests %s and %s", root.Digest(), a.Digest())
+	}
+	// Name and content boundaries are framed: moving bytes from one file's
 	// name into its content must not give the same digest.
 	f1 := testBundleFS(minimalRule)
 	f2 := fstest.MapFS{"rules/bundle.yaml": f1["rules/bundle.yaml"], "rules/tes.yaml": &fstest.MapFile{Data: []byte(minimalRule)}}

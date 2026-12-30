@@ -12,6 +12,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/blaktron/agentry/internal/ratelimit"
 	"github.com/blaktron/agentry/pkg/relayproto"
 	"github.com/coder/websocket"
 	"golang.org/x/time/rate"
@@ -53,7 +54,7 @@ func (c *devConn) notify(f *relayproto.Frame) bool {
 // serveDevice is the handler of the device connection.
 func (s *Server) serveDevice(w http.ResponseWriter, r *http.Request) {
 	ip := s.clientIP(r)
-	if !s.allow("device-dial", ip, relayRate(60), 20) {
+	if !s.allow(ratelimit.RelayDeviceDial, ip, relayRate(60), 20) {
 		http.Error(w, "slow down", http.StatusTooManyRequests)
 		return
 	}
@@ -95,7 +96,7 @@ func (s *Server) serveDevice(w http.ResponseWriter, r *http.Request) {
 		s.fail(ctx, ws, relayproto.CodeBadFrame)
 		return
 	}
-	if !s.allow("device-auth", ip, relayRate(30), 10) {
+	if !s.allow(ratelimit.RelayDeviceAuth, ip, relayRate(30), 10) {
 		s.fail(ctx, ws, relayproto.CodeRate)
 		return
 	}
@@ -198,7 +199,7 @@ func (s *Server) serveDevice(w http.ResponseWriter, r *http.Request) {
 // and refusing would make every device pair again whenever a messenger is
 // down at a restart. An undeliverable notice is logged.
 func (s *Server) noticeRestored(c *devConn, b bindingData) {
-	if !s.allow("restore-notice", b.key(), rate.Every(10*time.Minute), 1) {
+	if !s.allow(ratelimit.RelayRestoreNotice, b.key(), rate.Every(10*time.Minute), 1) {
 		return
 	}
 	var last error
@@ -211,7 +212,7 @@ func (s *Server) noticeRestored(c *devConn, b bindingData) {
 		if s.hub.binding(c, b.ID) == nil {
 			return
 		}
-		if !s.allow("restore-notice-all", "*", 20, 50) {
+		if !s.allow(ratelimit.RelayRestoreNoticeAll, "*", 20, 50) {
 			last = failed("limiter")
 			continue
 		}
@@ -325,7 +326,7 @@ func (s *Server) writer(ctx context.Context, c *devConn) {
 func (s *Server) handleFrame(ctx context.Context, c *devConn, f *relayproto.Frame) bool {
 	switch f.Type {
 	case relayproto.TypePairOffer:
-		if !s.allow("offer", c.device, rate.Every(10*time.Second), 6) {
+		if !s.allow(ratelimit.RelayOffer, c.device, rate.Every(10*time.Second), 6) {
 			c.notify(&relayproto.Frame{Type: relayproto.TypeError, Ref: f.ID, Code: relayproto.CodeRate, RetryAfterSeconds: 10})
 			break
 		}
@@ -385,7 +386,7 @@ func (s *Server) handleSend(ctx context.Context, c *devConn, f *relayproto.Frame
 		return
 	}
 	lim := s.cfg.Limits
-	if !s.allow("send-min", c.device, relayRate(lim.SendPerMinute), lim.SendPerMinute) || !s.allow("send-hour", c.device, perHour(lim.SendPerHour), lim.SendPerHour) {
+	if !s.allow(ratelimit.RelaySendMinute, c.device, relayRate(lim.SendPerMinute), lim.SendPerMinute) || !s.allow(ratelimit.RelaySendHour, c.device, perHour(lim.SendPerHour), lim.SendPerHour) {
 		r := &relayproto.Frame{Type: relayproto.TypeError, Ref: f.ID, Code: relayproto.CodeRate, RetryAfterSeconds: 30}
 		c.notify(r)
 		return

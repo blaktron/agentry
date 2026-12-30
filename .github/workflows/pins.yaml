@@ -27,15 +27,16 @@ jobs:
       - name: Are the action and tool pins current?
         run: ./scripts/pins-check.sh
 
-  # The headless compose stack's images, each pinned by tag and digest: the
-  # pinned digest must still be served and the tag must still be that
-  # digest. A tag that moved is a rebuild or a release; `make bump-pins`
-  # moves the pin.
+  # The headless compose stack's images and the ones the Dockerfiles build
+  # from, each pinned by tag and digest, and every image a workflow pins that
+  # way: the pinned digest must still be served and the tag must still be that
+  # digest. A tag that moved is a rebuild or a release; `make bump-pins` moves
+  # the pin.
   compose-images:
     runs-on: [self-hosted, linux, x64]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Are the compose image pins current?
+      - name: Are the image pins current?
         run: ./scripts/compose-pins.sh check --online

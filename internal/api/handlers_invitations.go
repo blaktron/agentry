@@ -137,6 +137,7 @@ func (s *Server) CreateInvitation(w http.ResponseWriter, r *http.Request, org Or
 	}
 	p := principalFrom(r.Context())
 	var row storegen.OrgInvitation
+	plan := s.reg.PlanOfOrg(r.Context(), orgRow.ID)
 	err = s.st.WithTx(r.Context(), func(q *storegen.Queries) error {
 		// The seat count and the insert are one transaction under the
 		// organization's row lock, so two admins inviting at once cannot
@@ -156,7 +157,7 @@ func (s *Server) CreateInvitation(w http.ResponseWriter, r *http.Request, org Or
 		if _, err := q.DeleteUnacceptedInvitationsFor(r.Context(), storegen.DeleteUnacceptedInvitationsForParams{OrgID: orgRow.ID, Email: email}); err != nil {
 			return err
 		}
-		if err := s.reg.CheckSeatAllowanceIn(r.Context(), q, orgRow.ID); err != nil {
+		if err := s.reg.CheckSeatAllowanceIn(r.Context(), q, orgRow.ID, plan); err != nil {
 			return err
 		}
 		created, err := q.CreateInvitation(r.Context(), storegen.CreateInvitationParams{

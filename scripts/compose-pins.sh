@@ -1,14 +1,21 @@
 #!/usr/bin/env bash
-# The headless compose stack's image pins.
+# The image pins of the headless compose stack, of every Dockerfile and of the
+# workflows.
 #
 #   scripts/compose-pins.sh check [--online]   the form of every pin (default)
 #   scripts/compose-pins.sh bump               rewrite each digest to its tag's current one
 #   scripts/compose-pins.sh --self-test        the script's own cases
 #
-# Every `image:` in deploy/compose/docker-compose.yaml is `name:tag@sha256:<64 hex>`,
-# the digest of the multi-architecture index, so a pull fetches the image that
-# was tested and not whatever a tag points at that day. A YAML alias
+# Every `image:` in deploy/compose/docker-compose.yaml, and every image a
+# tracked Dockerfile builds from (`FROM`, or `COPY --from=` naming an image and
+# not a stage), is `name:tag@sha256:<64 hex>`, the digest of the
+# multi-architecture index, so a pull or a build fetches the image that was
+# tested and not whatever a tag points at that day. A YAML alias
 # (`image: *name`) repeats an anchored image and is not read again.
+#
+# In .github/workflows, every image named that way is read too, wherever it
+# stands. One without a digest is not an error there: a workflow says itself
+# which of its images it pins.
 #
 # `check` fails when an image has no tag, no digest or a malformed one. With
 # `--online` it also asks the registry (run daily by .github/workflows/pins.yaml):
@@ -27,23 +34,55 @@
 # reference it is given to use another reader: exit 0 with the digest, exit 1
 # when the registry has no such manifest, any other exit when it could not be
 # read (the first line it writes to stderr is the reason). COMPOSE_PINS_FILE
-# names another compose file.
+# names one file to read in place of all of them. The files are those of the
+# repository the script is run in, so another repository's Dockerfiles are
+# checked by running it from there.
 set -euo pipefail
 
 cd "$(git rev-parse --show-toplevel)"
-file=${COMPOSE_PINS_FILE:-deploy/compose/docker-compose.yaml}
+if [ -n "${COMPOSE_PINS_FILE:-}" ]; then
+  files=("$COMPOSE_PINS_FILE")
+else
+  mapfile -t files < <(git ls-files -- deploy/compose/docker-compose.yaml ':(glob)**/Dockerfile*' ':(glob).github/workflows/*.yaml' ':(glob).github/workflows/*.yml')
+fi
+[ "${#files[@]}" -gt 0 ] || { echo "::error::no compose file, Dockerfile or workflow found"; exit 1; }
 
-pin_re='^[a-z0-9][a-z0-9./_-]*:[A-Za-z0-9._-]+@sha256:[0-9a-f]{64}$'
+pin='[a-z0-9][a-z0-9./_-]*:[A-Za-z0-9._-]+@sha256:[0-9a-f]{64}'
+pin_re="^$pin\$"
 
 errors=0
 err() { echo "::error::$*"; errors=$((errors + 1)); }
 unread=0
 warn() { echo "::warning::$*"; unread=$((unread + 1)); }
 
-# images <file>: each distinct image reference, in file order. The
-# `image:` key at any depth, its optional anchor (`&name`) dropped, a
+# images <file>: each distinct image reference, in file order. In a compose
+# file, the `image:` key at any depth, its optional anchor (`&name`) dropped, a
 # trailing comment dropped, an alias (`*name`) skipped, a comment line skipped.
+# In a Dockerfile, what each FROM and COPY --from names, unless it is
+# `scratch`, an earlier stage or a stage's number. In a workflow, each pinned
+# image outside a comment line.
+is_workflow() { [[ $1 == *.github/workflows/* ]]; }
 images() {
+  if is_workflow "$1"; then
+    sed '/^[[:space:]]*#/d' "$1" | { grep -oE "$pin" || true; } | awk '!seen[$0]++'
+    return
+  fi
+  if [[ ${1##*/} == Dockerfile* ]]; then
+    awk '
+      function image(ref) {
+        if (ref != "scratch" && ref !~ /^[0-9]+$/ && !(tolower(ref) in stage) && !seen[ref]++) print ref
+      }
+      toupper($1) == "FROM" {
+        i = 2
+        while ($i ~ /^--/) i++
+        image($i)
+        if (toupper($(i + 1)) == "AS") stage[tolower($(i + 2))] = 1
+      }
+      toupper($1) == "COPY" {
+        for (i = 2; $i ~ /^--/; i++) if ($i ~ /^--from=/) image(substr($i, 8))
+      }' "$1"
+    return
+  fi
   sed -nE 's/^[[:space:]]+image:[[:space:]]+(&[^[:space:]]+[[:space:]]+)?([^[:space:]#]+).*$/\2/p' "$1" |
     awk '!/^\*/ && !seen[$0]++'
 }
@@ -121,10 +160,13 @@ registry_digest() {
   fi
 }
 
+# check <online 0|1> <file>
 check() {
-  local online=$1 ref name_tag pinned now served
+  local online=$1 file=$2 ref name_tag pinned now served
   mapfile -t refs < <(images "$file")
-  [ "${#refs[@]}" -gt 0 ] || { err "$file: no image found"; return; }
+  # A Dockerfile may build from scratch alone, and a workflow may pin no image;
+  # a compose file names images.
+  [ "${#refs[@]}" -gt 0 ] || [[ ${file##*/} == Dockerfile* ]] || is_workflow "$file" || { err "$file: no image found"; return; }
   for ref in "${refs[@]}"; do
     if [[ ! $ref =~ $pin_re ]]; then
       err "$file: image '$ref' is not name:tag@sha256:<digest>"
@@ -154,8 +196,9 @@ check() {
   done
 }
 
+# bump <file>
 bump() {
-  local ref name_tag pinned now
+  local file=$1 ref name_tag pinned now
   mapfile -t refs < <(images "$file")
   for ref in "${refs[@]}"; do
     [[ $ref =~ ^[a-z0-9][a-z0-9./_-]*:[A-Za-z0-9._-]+(@sha256:[0-9a-f]{64})?$ ]] || { err "$file: image '$ref' has no tag"; continue; }
@@ -168,9 +211,9 @@ bump() {
     fi
     if [ "$now" != "$pinned" ]; then
       # '%' cannot occur in a reference, so it delimits the substitution; the
-      # dots of the reference are literal.
-      sed -i "s%${ref//./\\.}\([[:space:]#]\|\$\)%$name_tag@$now\1%" "$file"
-      echo "$name_tag: ${pinned:-(unpinned)} -> $now"
+      # dots of the reference are literal. A comment line is left as it is.
+      sed -i "/^[[:space:]]*#/!s%\(^\|[^a-z0-9./_-]\)${ref//./\\.}\([^A-Za-z0-9._-]\|\$\)%\1$name_tag@$now\2%g" "$file"
+      echo "$file: $name_tag: ${pinned:-(unpinned)} -> $now"
     fi
   done
 }
@@ -276,6 +319,70 @@ EOF
   INSPECT="$dir/stub-b"
   t "bumped file passes online" 0 run "$script" check --online
 
+  # A Dockerfile: the images it builds from, never its own stages, scratch, a
+  # comment or a copy from the build context.
+  # shellcheck disable=SC2329 # called through t
+  run_df() { COMPOSE_PINS_FILE="$dir/Dockerfile.x" COMPOSE_PINS_INSPECT="$INSPECT" COMPOSE_PINS_RETRY_WAIT=0 "$@"; }
+  cat >"$dir/Dockerfile.x" <<EOF
+# FROM not-an-image:1 is a comment, and so is golang:1.2 here
+FROM scratch AS ctx
+FROM --platform=linux/amd64 golang:1.2@sha256:$sha_b AS Build
+COPY --from=ctx / /ctx
+COPY go.mod ./
+FROM build AS test
+FROM o/base:slim@sha256:$sha_b
+COPY --chown=1:1 --from=ghcr.io/o/tool:v1@sha256:$sha_b /t /t
+COPY --from=0 /a /a
+COPY --from=build /b /b
+EOF
+  t "a pinned Dockerfile passes" 0 run_df "$script" check
+  t "a pinned Dockerfile passes online" 0 run_df "$script" check --online
+  sed -i "s|@sha256:$sha_b||" "$dir/Dockerfile.x"
+  t "a Dockerfile's bare tags fail" 1 run_df "$script" check
+  for want in "golang:1.2" "o/base:slim" "ghcr.io/o/tool:v1"; do
+    grep -qF "image '$want' is not name:tag@sha256" "$dir/out" || { echo "FAIL a Dockerfile's bare tag '$want' is not reported"; fails=$((fails + 1)); }
+  done
+  [ "$(grep -c '::error::' "$dir/out")" = 3 ] || { echo "FAIL a Dockerfile's stages are read as images"; sed 's/^/    /' "$dir/out"; fails=$((fails + 1)); }
+  t "bump pins a Dockerfile" 0 run_df "$script" bump
+  out=$(cat "$dir/Dockerfile.x")
+  for want in "and so is golang:1.2 here" "FROM --platform=linux/amd64 golang:1.2@sha256:$sha_b AS Build" "FROM o/base:slim@sha256:$sha_b" "--from=ghcr.io/o/tool:v1@sha256:$sha_b /t"; do
+    case "$out" in *"$want"*) ;; *) echo "FAIL bump of a Dockerfile: missing '$want'"; fails=$((fails + 1)) ;; esac
+  done
+  t "a bumped Dockerfile passes" 0 run_df "$script" check
+  sed -i "s|^FROM o/base:slim.*|FROM \${BASE}|" "$dir/Dockerfile.x"
+  t "a base named by a build argument fails" 1 run_df "$script" check
+
+  # A workflow: every image it pins, quoted or not, and nothing else.
+  mkdir -p "$dir/.github/workflows"
+  # shellcheck disable=SC2329 # called through t
+  run_wf() { COMPOSE_PINS_FILE="$dir/.github/workflows/w.yaml" COMPOSE_PINS_INSPECT="$INSPECT" COMPOSE_PINS_RETRY_WAIT=0 "$@"; }
+  cat >"$dir/.github/workflows/w.yaml" <<EOF
+env:
+  # was o/scan:1.0@sha256:$sha_a
+  SCANNER: o/scan:1.0@sha256:$sha_a
+jobs:
+  a:
+    services:
+      db:
+        image: postgres:19
+    steps:
+      - uses: o/action@v1
+      - run: docker run --rm "ghcr.io/o/lint:v2@sha256:$sha_a" . && docker run ghcr.io/o/lint:v2@sha256:$sha_a
+EOF
+  t "a workflow's pins pass, and its bare tags are its own business" 0 run_wf "$script" check
+  t "a workflow's moved pin fails online" 1 run_wf "$script" check --online
+  for want in "o/scan:1.0: the tag is now" "ghcr.io/o/lint:v2: the tag is now"; do
+    grep -qF "$want" "$dir/out" || { echo "FAIL a workflow's pin is not read: '$want'"; fails=$((fails + 1)); }
+  done
+  t "bump moves a workflow's pins" 0 run_wf "$script" bump
+  out=$(cat "$dir/.github/workflows/w.yaml")
+  for want in "# was o/scan:1.0@sha256:$sha_a" "SCANNER: o/scan:1.0@sha256:$sha_b" "\"ghcr.io/o/lint:v2@sha256:$sha_b\" . && docker run ghcr.io/o/lint:v2@sha256:$sha_b" "image: postgres:19"; do
+    case "$out" in *"$want"*) ;; *) echo "FAIL bump of a workflow: missing '$want'"; fails=$((fails + 1)) ;; esac
+  done
+  t "a bumped workflow passes online" 0 run_wf "$script" check --online
+  printf 'on: push\n' >"$dir/.github/workflows/w.yaml"
+  t "a workflow without a pin passes" 0 run_wf "$script" check
+
   [ "$fails" = 0 ] || { echo "compose-pins self-test: $fails failure(s)"; return 1; }
   echo "compose-pins self-test: ok"
 }
@@ -285,9 +392,9 @@ case "${1:-check}" in
   check)
     online=0
     [ "${2:-}" != "--online" ] || online=1
-    check "$online"
+    for f in "${files[@]}"; do check "$online" "$f"; done
     ;;
-  bump) bump ;;
+  bump) for f in "${files[@]}"; do bump "$f"; done ;;
   *) echo "usage: $0 [check [--online] | bump | --self-test]" >&2; exit 2 ;;
 esac
 
@@ -296,7 +403,7 @@ if [ "$errors" -gt 0 ]; then
   exit 1
 fi
 if [ "$unread" -gt 0 ]; then
-  echo "compose-pins: every image in $file is pinned by tag and digest; $unread online check(s) not made, the registry could not be read"
+  echo "compose-pins: ${#files[@]} files read, every image pin in order; $unread online check(s) not made, the registry could not be read"
 else
-  echo "compose-pins: every image in $file is pinned by tag and digest"
+  echo "compose-pins: ${#files[@]} files read, every image pin in order"
 fi

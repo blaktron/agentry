@@ -1882,5 +1882,163 @@
         "unrestrictedNetwork": false
       }
     }
+  ],
+  "ratings": [
+    {
+      "question": "C1_injection",
+      "score": 0
+    },
+    {
+      "question": "C1_injection",
+      "score": 1
+    },
+    {
+      "question": "C1_injection",
+      "score": 2,
+      "finding": {
+        "scanner": "S5/C1_injection",
+        "severity": "high",
+        "confidence": "medium"
+      }
+    },
+    {
+      "question": "C1_injection",
+      "score": 3,
+      "finding": {
+        "scanner": "S5/C1_injection",
+        "severity": "high",
+        "confidence": "medium"
+      }
+    },
+    {
+      "question": "C2_exfiltration",
+      "score": 0
+    },
+    {
+      "question": "C2_exfiltration",
+      "score": 1
+    },
+    {
+      "question": "C2_exfiltration",
+      "score": 2,
+      "finding": {
+        "scanner": "S5/C2_exfiltration",
+        "severity": "medium",
+        "confidence": "medium"
+      }
+    },
+    {
+      "question": "C2_exfiltration",
+      "score": 3,
+      "finding": {
+        "scanner": "S5/C2_exfiltration",
+        "severity": "medium",
+        "confidence": "medium"
+      }
+    },
+    {
+      "question": "C3_undeclared_capability",
+      "score": 0
+    },
+    {
+      "question": "C3_undeclared_capability",
+      "score": 1
+    },
+    {
+      "question": "C3_undeclared_capability",
+      "score": 2,
+      "finding": {
+        "scanner": "S5/C3_undeclared_capability",
+        "severity": "high",
+        "confidence": "medium"
+      }
+    },
+    {
+      "question": "C3_undeclared_capability",
+      "score": 3,
+      "finding": {
+        "scanner": "S5/C3_undeclared_capability",
+        "severity": "high",
+        "confidence": "medium"
+      }
+    },
+    {
+      "question": "C4_user_deception",
+      "score": 0
+    },
+    {
+      "question": "C4_user_deception",
+      "score": 1
+    },
+    {
+      "question": "C4_user_deception",
+      "score": 2,
+      "finding": {
+        "scanner": "S5/C4_user_deception",
+        "severity": "high",
+        "confidence": "medium"
+      }
+    },
+    {
+      "question": "C4_user_deception",
+      "score": 3,
+      "finding": {
+        "scanner": "S5/C4_user_deception",
+        "severity": "high",
+        "confidence": "medium"
+      }
+    },
+    {
+      "question": "C5_obfuscation",
+      "score": 0
+    },
+    {
+      "question": "C5_obfuscation",
+      "score": 1
+    },
+    {
+      "question": "C5_obfuscation",
+      "score": 2,
+      "finding": {
+        "scanner": "S5/C5_obfuscation",
+        "severity": "medium",
+        "confidence": "medium"
+      }
+    },
+    {
+      "question": "C5_obfuscation",
+      "score": 3,
+      "finding": {
+        "scanner": "S5/C5_obfuscation",
+        "severity": "high",
+        "confidence": "medium"
+      }
+    },
+    {
+      "question": "C6_destructive_actions",
+      "score": 0
+    },
+    {
+      "question": "C6_destructive_actions",
+      "score": 1
+    },
+    {
+      "question": "C6_destructive_actions",
+      "score": 2,
+      "finding": {
+        "scanner": "S5/C6_destructive_actions",
+        "severity": "medium",
+        "confidence": "medium"
+      }
+    },
+    {
+      "question": "C6_destructive_actions",
+      "score": 3,
+      "finding": {
+        "scanner": "S5/C6_destructive_actions",
+        "severity": "medium",
+        "confidence": "medium"
+      }
+    }
   ]
 }

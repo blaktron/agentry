@@ -52,7 +52,7 @@ func TestDependencyAlertSurfaces(t *testing.T) {
 		FirstSeen  string  `json:"firstSeenAt"`
 	}
 	env.doJSON(anonymous, http.MethodGet, "/api/v1/mcp-servers/scan?ecosystem=npm&package=alerts-fixture&version=2.0.0", nil, &rec, http.StatusOK)
-	if rec.Status != "safe" || len(rec.Advisories) != 0 || rec.Package != "alerts-fixture" || rec.MaxSev != nil {
+	if rec.Status != "not_affected" || len(rec.Advisories) != 0 || rec.Package != "alerts-fixture" || rec.MaxSev != nil {
 		t.Fatalf("scan record: %+v", rec)
 	}
 	if rec.Ecosystem != "npm" || rec.Version != "2.0.0" || rec.FirstSeen == "" || strings.HasPrefix(rec.FirstSeen, "0001") {
@@ -152,9 +152,11 @@ func TestDependencyAlertSurfaces(t *testing.T) {
 	var py struct {
 		Ecosystem string `json:"ecosystem"`
 		Package   string `json:"package"`
+		Status    string `json:"status"`
 	}
 	env.doJSON(anonymous, http.MethodGet, "/api/v1/mcp-servers/scan?ecosystem=pypi&package=py-fixture&version=1.0.0", nil, &py, http.StatusOK)
-	if py.Ecosystem != "pypi" || py.Package != "py-fixture" {
+	// The row holds the word an earlier release wrote; it is served in today's.
+	if py.Ecosystem != "pypi" || py.Package != "py-fixture" || py.Status != "not_affected" {
 		t.Fatalf("pypi record: %+v", py)
 	}
 	env.doJSON(anonymous, http.MethodGet, "/api/v1/mcp-servers/scan?ecosystem=npm&package=py-fixture&version=1.0.0", nil, nil, http.StatusNotFound)

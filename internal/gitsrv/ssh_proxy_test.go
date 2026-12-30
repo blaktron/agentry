@@ -9,7 +9,6 @@ import (
 	"context"
 	"crypto/ed25519"
 	"crypto/rand"
-	"errors"
 	"log/slog"
 	"net"
 	"path/filepath"
@@ -42,7 +41,7 @@ func proxyTestServer(t *testing.T, budget int, proxyFrom []string) (*SSHServer, 
 	lookups := &atomic.Int32{}
 	srv.resolveKey = func(context.Context, string) (*auth.Principal, error) {
 		lookups.Add(1)
-		return nil, errors.New("unknown key")
+		return nil, auth.ErrUnauthorized
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)

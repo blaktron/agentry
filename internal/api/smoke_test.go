@@ -40,9 +40,9 @@ func TestSmoke(t *testing.T) {
 	if _, ok := resp.JSON200.Features["signing"]; !ok {
 		t.Fatalf("features missing signing flag: %+v", resp.JSON200.Features)
 	}
-	// A bare server, with no database, key, judge or Redis, has none of the
-	// optional parts.
-	for _, flag := range []string{"signing", "redis", "judge", "s3", "publicPublish2FA", "knowledge", "voice"} {
+	// A bare server, with no database, key or judge, has none of the optional
+	// parts.
+	for _, flag := range []string{"signing", "judge", "s3", "publicPublish2FA", "knowledge", "voice"} {
 		if on, ok := resp.JSON200.Features[flag]; !ok || on {
 			t.Fatalf("features[%s] = %v (present %v) on a bare server, want false", flag, on, ok)
 		}

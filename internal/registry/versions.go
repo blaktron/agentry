@@ -1,6 +1,7 @@
 package registry
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -108,8 +109,8 @@ var ErrUnscannedOnPublic = errors.New("registry: an unscanned version is publish
 // unscannedMayPublish locks the agent's row and says whether a version
 // admitted unscanned may be published on it now: the agent is private and
 // an organization's; and on the gate-skipping edge the flag is still set,
-// so a flag cleared or a visibility changed since the submission began is
-// seen here, not after. The lock is held to the end of the caller's
+// so a flag cleared, a visibility changed or a quarantine placed since the
+// submission began is seen here, not after. The lock is held to the end of the caller's
 // transaction, which is what keeps UpdateAgent's own locked decision and
 // this one from crossing.
 func unscannedMayPublish(ctx context.Context, q *storegen.Queries, agentID uuid.UUID, from Status) error {
@@ -117,7 +118,7 @@ func unscannedMayPublish(ctx context.Context, q *storegen.Queries, agentID uuid.
 	if err != nil {
 		return fmt.Errorf("registry: lock agent: %w", err)
 	}
-	if a.Visibility != "private" || a.NamespaceKind != "org" || (from == StatusSubmitted && !a.PipelineSkip) {
+	if a.Visibility != "private" || a.NamespaceKind != "org" || (from == StatusSubmitted && (!a.PipelineSkip || a.QuarantineState != "none")) {
 		return ErrUnscannedOnPublic
 	}
 	return nil
@@ -272,7 +273,7 @@ func (s *Service) Transition(ctx context.Context, versionID uuid.UUID, to Status
 
 // TransitionWith is Transition with the pipeline's cause on the event.
 func (s *Service) TransitionWith(ctx context.Context, versionID uuid.UUID, to Status, reason string, actorEvent audit.Event, cause TransitionCause) error {
-	return s.transitionWith(ctx, versionID, "", to, reason, actorEvent, cause)
+	return s.transitionWith(ctx, versionID, "", to, reason, actorEvent, cause, nil)
 }
 
 // TransitionFrom is TransitionWith with a precondition: the version must
@@ -281,10 +282,18 @@ func (s *Service) TransitionWith(ctx context.Context, versionID uuid.UUID, to St
 // must not be applied to it in another — a scan's verdict reaching a
 // version the watchdog has since handed to a reviewer.
 func (s *Service) TransitionFrom(ctx context.Context, versionID uuid.UUID, from, to Status, reason string, actorEvent audit.Event, cause TransitionCause) error {
-	return s.transitionWith(ctx, versionID, from, to, reason, actorEvent, cause)
+	return s.transitionWith(ctx, versionID, from, to, reason, actorEvent, cause, nil)
 }
 
-func (s *Service) transitionWith(ctx context.Context, versionID uuid.UUID, expectFrom, to Status, reason string, actorEvent audit.Event, cause TransitionCause) error {
+// TransitionAlong is TransitionFrom with a step of the caller's own in the
+// same transaction, for what must be true exactly when the version has moved:
+// the review item of a version held for a person. When along fails, nothing
+// moves.
+func (s *Service) TransitionAlong(ctx context.Context, versionID uuid.UUID, from, to Status, reason string, actorEvent audit.Event, cause TransitionCause, along func(q *storegen.Queries) error) error {
+	return s.transitionWith(ctx, versionID, from, to, reason, actorEvent, cause, along)
+}
+
+func (s *Service) transitionWith(ctx context.Context, versionID uuid.UUID, expectFrom, to Status, reason string, actorEvent audit.Event, cause TransitionCause, along func(q *storegen.Queries) error) error {
 	var res TransitionResult
 	err := s.st.WithTx(ctx, func(q *storegen.Queries) error {
 		if expectFrom != "" {
@@ -297,8 +306,10 @@ func (s *Service) transitionWith(ctx context.Context, versionID uuid.UUID, expec
 			}
 		}
 		var terr error
-		res, terr = s.TransitionInTx(ctx, q, versionID, to, reason, actorEvent)
-		return terr
+		if res, terr = s.TransitionInTx(ctx, q, versionID, to, reason, actorEvent); terr != nil || along == nil {
+			return terr
+		}
+		return along(q)
 	})
 	if err != nil {
 		return err
@@ -475,9 +486,12 @@ type SubmitInput struct {
 	// copied, not pushed.
 	shippedVia string
 	// pipeline, when set, is where the version goes once recorded, in place
-	// of the service's own: a fork's first version is submitted by a
-	// worker, whose service keeps no hand-off of its own.
+	// of the service's own: a fork's first version and a pushed tag are
+	// submitted by a worker, whose service keeps no hand-off of its own.
 	pipeline Pipeline
+	// submitterIPHash, when set, is SubmitterIPHash as taken at the door: a
+	// worker submitting a pushed tag has no request to take it from.
+	submitterIPHash string
 }
 
 // skipsPipeline says whether a submission to the agent is admitted
@@ -486,7 +500,7 @@ type SubmitInput struct {
 // unscanned agents now. A resolver that cannot answer is "no": the
 // version is scanned.
 func (s *Service) skipsPipeline(ctx context.Context, a Agent) bool {
-	if !a.PipelineSkip || a.Visibility != "private" || a.NamespaceKind != "org" {
+	if !a.PipelineSkip || a.Visibility != "private" || a.NamespaceKind != "org" || a.QuarantineState != "none" {
 		return false
 	}
 	f, err := s.Entitlements().Features(ctx, entitlements.ForOrg(a.NamespaceID))
@@ -519,57 +533,60 @@ func (e *ErrValidation) Error() string {
 	return "registry: validation failed: " + strings.Join(msgs, "; ")
 }
 
-// SubmitVersion validates, archives, records, and hands the version to the
-// pipeline: submitted→scanning.
-func (s *Service) SubmitVersion(ctx context.Context, p *auth.Principal, a Agent, in SubmitInput, actorEvent audit.Event) (Version, error) {
+// judged is a submission every gate of the core has passed, and what judging it
+// read.
+type judged struct {
+	manifest  *manifest.Manifest
+	canonical []byte
+	files     []manifest.FileInfo
+	shipped   *shippedKnowledge
+}
+
+// judge runs every gate of the core over a submission and records nothing. ahead
+// is how many submissions of the same agent are certain to come before this
+// one and are not recorded yet, for the daily quota.
+func (s *Service) judge(ctx context.Context, p *auth.Principal, a Agent, in SubmitInput, ahead int) (judged, error) {
 	if p == nil || p.Anonymous {
-		return Version{}, auth.ErrUnauthorized
+		return judged{}, auth.ErrUnauthorized
 	}
 	// A retired agent takes no submission until it is restored,
 	// whichever door the submission came through.
 	if a.RetiredAt != nil {
-		return Version{}, ErrRetired
+		return judged{}, ErrRetired
 	}
-	// A git-tag submission on a role that hands the archive write off
-	// (the git role) builds the archive for its digest and leaves the
-	// store to the worker.
-	deferStore := s.archiveHandOff != nil && in.Source == SourceGitTag
-	if s.blobs == nil && !deferStore {
-		return Version{}, errors.New("registry: no blob store configured")
-	}
-
 	// The quotas for this agent's owner, resolved once and used for both the
 	// publish-velocity check and the archive limits below.
 	lim, err := s.Entitlements().Limits(ctx, subjectFor(a))
 	if err != nil {
-		return Version{}, fmt.Errorf("registry: entitlements: %w", err)
+		return judged{}, fmt.Errorf("registry: entitlements: %w", err)
 	}
 
 	// Publish-velocity quota.
 	today, err := s.st.Queries().CountVersionsToday(ctx, a.ID)
 	if err != nil {
-		return Version{}, err
+		return judged{}, err
 	}
-	if today >= lim.VersionsPerDay {
-		return Version{}, fmt.Errorf("%w: daily version quota reached", ErrDenied)
+	if today+int64(ahead) >= lim.VersionsPerDay {
+		return judged{}, fmt.Errorf("%w: this QuickAgent has reached its quota of %d versions a day. Submit this one tomorrow, or ask the server's administrator to raise the quota",
+			ErrDenied, lim.VersionsPerDay)
 	}
 
 	// Inventory the workspace and validate the manifest against it.
 	files, err := WalkWorkspace(in.Workspace)
 	if err != nil {
-		return Version{}, fmt.Errorf("registry: walk workspace: %w", err)
+		return judged{}, fmt.Errorf("registry: walk workspace: %w", err)
 	}
 	rawManifest, err := os.ReadFile(in.Workspace + "/agent.yaml") //nolint:gosec // server-created workspace
 	if err != nil {
-		return Version{}, &ErrValidation{Issues: []error{errors.New("the submission has no agent.yaml")}}
+		return judged{}, &ErrValidation{Issues: []error{errors.New("the submission has no agent.yaml")}}
 	}
 	m, err := manifest.Parse(rawManifest)
 	if err != nil {
-		return Version{}, &ErrValidation{Issues: []error{err}}
+		return judged{}, &ErrValidation{Issues: []error{err}}
 	}
 	existing, err := s.existingVersions(ctx, a.ID)
 	if err != nil {
-		return Version{}, err
+		return judged{}, err
 	}
 	// V8's archive quotas come from the resolver too, so an org on a larger
 	// plan gets a larger archive without a second source of truth.
@@ -595,19 +612,19 @@ func (s *Service) SubmitVersion(ctx context.Context, p *auth.Principal, a Agent,
 		},
 	})
 	if blocking := manifest.Blocking(issues); len(blocking) > 0 {
-		return Version{}, &ErrValidation{Issues: blocking}
+		return judged{}, &ErrValidation{Issues: blocking}
 	}
 
 	canonical, err := manifest.CanonicalJSON(m)
 	if err != nil {
-		return Version{}, err
+		return judged{}, err
 	}
 
 	// 2FA before public publish. Checked here rather than in a
 	// handler so it covers BOTH sources: the CLI upload and the git-tag
 	// auto-publish that a push triggers without any API call.
 	if err := s.checkPublicPublish2FA(ctx, p, a); err != nil {
-		return Version{}, err
+		return judged{}, err
 	}
 	// Policy knobs that reject at V-validation time: blocked
 	// capabilities, disallowed licenses, missing evals.
@@ -620,7 +637,7 @@ func (s *Service) SubmitVersion(ctx context.Context, p *auth.Principal, a Agent,
 			ManifestJSON:  canonical,
 			Files:         files,
 		}); len(issues) > 0 {
-			return Version{}, &ErrValidation{Issues: issues}
+			return judged{}, &ErrValidation{Issues: issues}
 		}
 	}
 
@@ -628,8 +645,27 @@ func (s *Service) SubmitVersion(ctx context.Context, p *auth.Principal, a Agent,
 	// origin it claims is true, before anything is stored.
 	shipped, err := s.checkKnowledgeShipping(ctx, p, a, m, in, time.Now().UTC())
 	if err != nil {
+		return judged{}, err
+	}
+	return judged{manifest: m, canonical: canonical, files: files, shipped: shipped}, nil
+}
+
+// SubmitVersion validates, archives, records, and hands the version to the
+// pipeline: submitted→scanning.
+func (s *Service) SubmitVersion(ctx context.Context, p *auth.Principal, a Agent, in SubmitInput, actorEvent audit.Event) (Version, error) {
+	// A git-tag submission on a role that hands the archive write off
+	// (the git role) builds the archive for its digest and leaves the
+	// store to the worker.
+	deferStore := s.archiveHandOff != nil && in.Source == SourceGitTag
+	if s.blobs == nil && !deferStore {
+		return Version{}, errors.New("registry: no blob store configured")
+	}
+
+	j, err := s.judge(ctx, p, a, in, 0)
+	if err != nil {
 		return Version{}, err
 	}
+	m, canonical, files, shipped := j.manifest, j.canonical, j.files, j.shipped
 
 	// Admission (admission.go): after every core gate, before anything is
 	// stored. From here on, a failure hands the ticket back.
@@ -694,6 +730,11 @@ func (s *Service) SubmitVersion(ctx context.Context, p *auth.Principal, a Agent,
 		shippingRecord = shipped.record
 	}
 	versionID := newUUID()
+	// A version whose archive is stored enters the scan in the transaction
+	// that records it: a version left in `submitted` is one nobody scans, and
+	// its number is spent. The other two leave later, each by its own door.
+	scanNow := !deferStore && !s.skipsPipeline(ctx, a)
+	var entered TransitionResult
 	err = s.st.WithTx(ctx, func(q *storegen.Queries) error {
 		// The agent as it is now, under its row lock: a delete or a retire
 		// that landed after this submission resolved the agent must not
@@ -713,7 +754,7 @@ func (s *Service) SubmitVersion(ctx context.Context, p *auth.Principal, a Agent,
 		// the middleware resolved it once onto the context, for the API
 		// upload and the git push alike.
 		var ipHash *string
-		if h := IPClusterHash(s.ipClusterSecret, auth.ClientIPFrom(ctx), time.Now()); h != "" {
+		if h := cmp.Or(in.submitterIPHash, s.SubmitterIPHash(ctx)); h != "" {
 			ipHash = &h
 		}
 		v, err := q.CreateAgentVersion(ctx, storegen.CreateAgentVersionParams{
@@ -754,9 +795,15 @@ func (s *Service) SubmitVersion(ctx context.Context, p *auth.Principal, a Agent,
 			return err
 		}
 		if shipped != nil {
-			return s.auditShippedOrgPacks(ctx, q, actorEvent, a, v, shipped.orgPacks)
+			if err := s.auditShippedOrgPacks(ctx, q, actorEvent, a, v, shipped.orgPacks); err != nil {
+				return err
+			}
 		}
-		return nil
+		if !scanNow {
+			return nil
+		}
+		entered, err = s.TransitionInTx(ctx, q, v.ID, StatusScanning, enteredReason, actorEvent)
+		return err
 	})
 	if err != nil {
 		if isUniqueViolationErr(err) {
@@ -805,8 +852,15 @@ func (s *Service) SubmitVersion(ctx context.Context, p *auth.Principal, a Agent,
 	if in.pipeline != nil {
 		pipeline = in.pipeline
 	}
+	if scanNow {
+		s.EmitTransition(ctx, entered)
+		return s.handToPipeline(ctx, a, versionID, submitted, pipeline)
+	}
 	return s.enterPipeline(ctx, a, versionID, submitted, sysEvent, pipeline)
 }
+
+// enteredReason is the status reason of a version entering its scan.
+const enteredReason = "archive built"
 
 // enterPipeline takes a recorded version whose archive is in the store
 // into the machine: published unscanned when its agent skips the pipeline,
@@ -840,9 +894,15 @@ func (s *Service) enterPipeline(ctx context.Context, a Agent, versionID uuid.UUI
 	}
 
 	// Enter the machine: submitted → scanning, then hand off.
-	if err := s.Transition(ctx, versionID, StatusScanning, "archive built", sysEvent); err != nil {
+	if err := s.Transition(ctx, versionID, StatusScanning, enteredReason, sysEvent); err != nil {
 		return Version{}, err
 	}
+	return s.handToPipeline(ctx, a, versionID, submitted, pipeline)
+}
+
+// handToPipeline hands a version in `scanning` to the pipeline. submitted is
+// enterPipeline's.
+func (s *Service) handToPipeline(ctx context.Context, a Agent, versionID uuid.UUID, submitted map[string]any, pipeline Pipeline) (Version, error) {
 	if submitted != nil {
 		s.EmitAgentEvent(ctx, a.ID, "version.submitted", submitted)
 	}

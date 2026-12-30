@@ -170,15 +170,13 @@ func (p *Pipeline) publishAfterReinstate(ctx context.Context, v storegen.AgentVe
 // run.
 func (p *Pipeline) holdAfterReinstate(ctx context.Context, v storegen.AgentVersion, from registry.Status, rj rejudged, reinstateReason string) error {
 	reason := fmt.Sprintf("Reinstated (%s); the gate would not publish it: %s", reinstateReason, rj.result.Decision.Reason)
+	fileItem := func(q *storegen.Queries) error { return createReviewItem(ctx, q, v.ID, rj.agent, "platform") }
 	if from == registry.StatusBlocked {
-		if err := p.reg.TransitionFrom(ctx, v.ID, registry.StatusBlocked, registry.StatusQuarantined, reason,
-			audit.Event{ActorKind: audit.ActorSystem}, registry.TransitionCause{}); err != nil {
+		if err := p.reg.TransitionAlong(ctx, v.ID, registry.StatusBlocked, registry.StatusQuarantined, reason,
+			audit.Event{ActorKind: audit.ActorSystem}, registry.TransitionCause{}, fileItem); err != nil {
 			return err
 		}
-	}
-	if err := p.st.WithTx(ctx, func(q *storegen.Queries) error {
-		return createReviewItem(ctx, q, v.ID, rj.agent, "platform")
-	}); err != nil {
+	} else if err := p.st.WithTx(ctx, fileItem); err != nil {
 		return err
 	}
 	p.logReinstateVerdict(ctx, v, rj, reason)

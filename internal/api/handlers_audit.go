@@ -107,7 +107,7 @@ func (s *Server) ListPlatformAudit(w http.ResponseWriter, r *http.Request, param
 	if !s.requireDB(w, r) {
 		return
 	}
-	if !s.requireStaff(w, r) {
+	if !s.requireStaffRead(w, r, auth.ScopeAuditRead) {
 		return
 	}
 	limit := clampLimit(params.Limit, auditDefaultLimit, auditMaxLimit)

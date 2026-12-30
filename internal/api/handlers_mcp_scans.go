@@ -17,7 +17,7 @@ import (
 
 // ListUserDependencyAlerts implements GET /user/dependency-alerts: the open
 // alerts on published versions the caller submitted, newest first. This is
-// what the site's sign-in banner and dashboard read.
+// what a client that manages the account shows a publisher.
 func (s *Server) ListUserDependencyAlerts(w http.ResponseWriter, r *http.Request) {
 	if !s.authorize(w, r, auth.ActUserSelfRead, uuid.Nil) {
 		return
@@ -115,7 +115,7 @@ func (s *Server) GetMcpServerScan(w http.ResponseWriter, r *http.Request, params
 func mcpServerScanToAPI(row storegen.McpServerScan) McpServerScan {
 	out := McpServerScan{
 		Ecosystem: McpServerScanEcosystem(row.Ecosystem), Package: row.Package, Version: row.Version,
-		Status: McpServerScanStatus(row.Status), FirstSeenAt: row.FirstSeenAt, LastCheckedAt: row.LastCheckedAt,
+		Status: McpServerScanStatus(scan.MCPScanStatus(row.Status)), FirstSeenAt: row.FirstSeenAt, LastCheckedAt: row.LastCheckedAt,
 		Advisories: []McpAdvisory{},
 	}
 	if row.MaxSeverity != nil {
@@ -125,7 +125,7 @@ func mcpServerScanToAPI(row storegen.McpServerScan) McpServerScan {
 	out.LastError = row.LastError
 	// A version its registry does not publish is no answer
 	// about advisories: served as error, with the reason, so the response
-	// keeps its contract and never reads as safe.
+	// keeps its contract and never reads as not affected.
 	if row.Status == "not-found" {
 		out.Status = Error
 		why := "the package registry does not publish this version"
