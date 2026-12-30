@@ -40,6 +40,7 @@ PURPOSES = {
     "internal/testidp": "Stand-in OpenID provider: protocol checks and the claims it signs",
     "internal/ui": "The sign-in hand-off and device-authorize pages through the in-process API",
     "internal/voice": "Voice review stages, text bounds and question corpus",
+    "internal/apicontract": "The API description: callers, scopes, problem types, examples and the problem catalogue",
     "internal/webhook": "Signed webhook delivery and guarded external HTTP",
     "cmd/messenger-relay": "Messenger relay command: key and pairing-document generation",
     "pkg/archive": "Reproducible packing and hostile archive extraction",
