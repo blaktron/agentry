@@ -36,7 +36,8 @@ info:
     - `session`: a signed-in person in a browser session, never a token.
     - `reviewer`: platform staff, or an organization's security reviewer
       for its own queue; a token needs one of `scopes`.
-    - `staff`: platform staff only.
+    - `staff`: platform staff in a session, or a token of theirs with one
+      of `scopes`; with no scope listed, a session alone.
     - `job`: platform staff in a session, or a hosted job's own
       credential.
 
@@ -6883,7 +6884,7 @@ paths:
   /platform/redteam/reports:
     get:
       operationId: listRedTeamReports
-      x-access: {caller: staff, scopes: []}
+      x-access: {caller: staff, scopes: ["audit:read"]}
       x-problem-types: [bad-request, forbidden, internal, rate-limited, unauthorized, unavailable]
       tags: [platform]
       summary: Reports of the scheduled red-team job against the S3/S4 gate (platform staff).
@@ -7545,7 +7546,7 @@ paths:
   /platform/audit:
     get:
       operationId: listPlatformAudit
-      x-access: {caller: staff, scopes: []}
+      x-access: {caller: staff, scopes: ["audit:read"]}
       x-problem-types:
         - bad-request
         - forbidden
@@ -7593,7 +7594,7 @@ paths:
   /platform/ruleset-releases:
     get:
       operationId: listRulesetReleases
-      x-access: {caller: staff, scopes: []}
+      x-access: {caller: staff, scopes: ["audit:read"]}
       x-problem-types: [forbidden, internal, rate-limited, unauthorized, unavailable]
       tags: [platform]
       summary: Ruleset releases, newest first (platform staff).
@@ -7794,7 +7795,7 @@ paths:
   /platform/abuse-reports:
     get:
       operationId: listAbuseReports
-      x-access: {caller: staff, scopes: []}
+      x-access: {caller: staff, scopes: ["audit:read"]}
       x-problem-types:
         - bad-request
         - forbidden

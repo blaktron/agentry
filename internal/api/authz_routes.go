@@ -58,7 +58,8 @@ const (
 	// CallerReviewer is a reviewer: platform staff, or an organization's own
 	// security reviewer for its own queue.
 	CallerReviewer Caller = "reviewer"
-	// CallerStaff is platform staff.
+	// CallerStaff is platform staff: a session, or a token of theirs with one
+	// of the scopes. With no scope listed, a session alone.
 	CallerStaff Caller = "staff"
 	// CallerJob is a hosted job's credential, or platform staff's session.
 	CallerJob Caller = "job"
@@ -196,9 +197,9 @@ var routeAuthz = map[string]RouteDecl{
 	// Platform-staff surfaces: the staff flag is not an org role, so the
 	// generic chokepoint cannot express them (requireStaff does).
 	"createRulesetRelease": {Action: auth.ActPublicRead, SelfAuthorized: true, Caller: CallerStaff},
-	"listRulesetReleases":  {Action: auth.ActPublicRead, SelfAuthorized: true, Caller: CallerStaff},
-	"listPlatformAudit":    {Action: auth.ActPublicRead, SelfAuthorized: true, Caller: CallerStaff},
-	"listRedTeamReports":   {Action: auth.ActPublicRead, SelfAuthorized: true, Caller: CallerStaff},
+	"listRulesetReleases":  {Action: auth.ActPublicRead, SelfAuthorized: true, Caller: CallerStaff, Scopes: []auth.Scope{auth.ScopeAuditRead}},
+	"listPlatformAudit":    {Action: auth.ActPublicRead, SelfAuthorized: true, Caller: CallerStaff, Scopes: []auth.Scope{auth.ScopeAuditRead}},
+	"listRedTeamReports":   {Action: auth.ActPublicRead, SelfAuthorized: true, Caller: CallerStaff, Scopes: []auth.Scope{auth.ScopeAuditRead}},
 	// Sign-in establishes a credential, so it sits outside the chokepoint
 	// and is rate-limited instead.
 	"socialOidcStart":      {NoAuthz: true, Anonymous: true},
@@ -207,7 +208,7 @@ var routeAuthz = map[string]RouteDecl{
 	"deleteCurrentUser":    {Action: auth.ActUserSecurityManage, SessionOnly: true},
 	"clearCurrentUserData": {Action: auth.ActUserSecurityManage, SessionOnly: true},
 	"reportAbuse":          {Action: auth.ActPublicRead, SelfAuthorized: true, Caller: CallerPerson},
-	"listAbuseReports":     {Action: auth.ActPublicRead, SelfAuthorized: true, Caller: CallerStaff},
+	"listAbuseReports":     {Action: auth.ActPublicRead, SelfAuthorized: true, Caller: CallerStaff, Scopes: []auth.Scope{auth.ScopeAuditRead}},
 	// Staff see an account's knowledge packs by name and size, nothing of
 	// their content: requireStaff, and knowledge:read on a
 	// token, inside the handler.
