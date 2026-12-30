@@ -55,6 +55,8 @@ const ensureAuditPartition = `-- name: EnsureAuditPartition :exec
 SELECT audit_ensure_partition($1::date)
 `
 
+// Creates the month's partition when it is missing. Only
+// Store.EnsureAuditPartitions calls it, in a transaction of its own.
 func (q *Queries) EnsureAuditPartition(ctx context.Context, dollar_1 pgtype.Date) error {
 	_, err := q.db.Exec(ctx, ensureAuditPartition, dollar_1)
 	return err
@@ -95,6 +97,17 @@ func (q *Queries) InsertAuditEvent(ctx context.Context, arg InsertAuditEventPara
 		arg.UserAgent,
 		arg.Detail,
 	)
+	return err
+}
+
+const limitLockWait = `-- name: LimitLockWait :exec
+SELECT set_config('lock_timeout', $1::text, true)
+`
+
+// For the rest of the transaction, a statement that waits longer than this
+// for a lock fails instead.
+func (q *Queries) LimitLockWait(ctx context.Context, wait string) error {
+	_, err := q.db.Exec(ctx, limitLockWait, wait)
 	return err
 }
 

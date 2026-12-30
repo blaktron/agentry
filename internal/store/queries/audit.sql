@@ -5,7 +5,14 @@ INSERT INTO audit_events (id, occurred_at, actor_id, actor_kind, org_id, action,
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11);
 
 -- name: EnsureAuditPartition :exec
+-- Creates the month's partition when it is missing. Only
+-- Store.EnsureAuditPartitions calls it, in a transaction of its own.
 SELECT audit_ensure_partition($1::date);
+
+-- name: LimitLockWait :exec
+-- For the rest of the transaction, a statement that waits longer than this
+-- for a lock fails instead.
+SELECT set_config('lock_timeout', sqlc.arg(wait)::text, true);
 
 -- name: ListOrgAuditEvents :many
 SELECT a.*, h.handle AS actor_handle

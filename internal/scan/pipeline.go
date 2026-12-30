@@ -55,6 +55,9 @@ type Pipeline struct {
 	rulesetVer  string
 	// rescanBatch is the sweep page size (tests shrink it to force paging).
 	rescanBatch int32
+	// sweepSlice is how long one job of a ruleset sweep scans (tests shorten
+	// it).
+	sweepSlice time.Duration
 	// gitHistory is the S2 history seam; nil = history not scanned.
 	gitHistory GitHistory
 	// drafts answers a version's claimed draft (DraftProvenance); nil =
@@ -157,7 +160,7 @@ func NewPipeline(d PipelineDeps) *Pipeline {
 		st: d.Store, reg: d.Registry, blobs: d.Blobs, orch: d.Orchestrator,
 		signer: d.Signer, aud: d.Audit, notifier: notifier, log: log,
 		registryURL: d.RegistryURL, rulesetID: d.RulesetID, rulesetVer: d.RulesetVer,
-		rescanBatch: 100, jobs: d.Jobs,
+		rescanBatch: 100, sweepSlice: sweepSlice, jobs: d.Jobs,
 	}
 	// A version that leaves published reaches the holders of the
 	// persistent releases that use it as a subagent.
@@ -1032,17 +1035,31 @@ func (p *Pipeline) FailToReview(ctx context.Context, v storegen.AgentVersion, ag
 // and never came out (terminally failed job, worker killed mid-DAG) are
 // routed to review with an S0/pipeline-error finding once they pass the
 // 30-minute cap. Without it a lost scan job would park a version forever, visible
-// to nobody. Returns how many it moved.
+// to nobody. The cap counts from when the scan started. A version whose scan
+// has not started is only waiting for a worker while the queue still holds
+// its job, and is left; one whose job is gone is routed too. Returns how many
+// it moved.
 func (p *Pipeline) ReconcileStuckScans(ctx context.Context) (int, error) {
 	cutoff := time.Now().Add(-StuckScanCap)
 	rows, err := p.st.Queries().ListStuckScanningVersions(ctx, storegen.ListStuckScanningVersionsParams{
-		UpdatedAt: cutoff, Limit: 200,
+		Cutoff: cutoff, RowLimit: 200,
 	})
 	if err != nil {
 		return 0, fmt.Errorf("scan: list stuck scans: %w", err)
 	}
-	moved := 0
-	for _, v := range rows {
+	moved, waiting := 0, 0
+	for _, row := range rows {
+		v := row.AgentVersion
+		if !row.Started && p.jobs != nil {
+			queued, err := p.jobs.Unfinished(ctx, JobScanVersion, map[string]any{"versionId": v.ID})
+			if err != nil {
+				return moved, fmt.Errorf("scan: look for the scan job of version %s: %w", v.ID, err)
+			}
+			if queued {
+				waiting++
+				continue
+			}
+		}
 		agent, err := p.st.Queries().GetAgentByID(ctx, v.AgentID)
 		if err != nil {
 			p.log.Error("scan: watchdog agent lookup", "version", v.ID, "err", err)
@@ -1055,6 +1072,9 @@ func (p *Pipeline) ReconcileStuckScans(ctx context.Context) (int, error) {
 		}
 		p.log.Warn("scan: stuck version routed to review", "version", v.ID, "agent", agent.Name)
 		moved++
+	}
+	if waiting > 0 {
+		p.log.WarnContext(ctx, "scan: submissions have waited past the scan cap for a worker", "count", waiting, "cap", StuckScanCap)
 	}
 	return moved, nil
 }
@@ -1488,6 +1508,11 @@ func (p *Pipeline) SetRulesetForTest(id uuid.UUID, semver string) {
 // SetRescanBatchForTest shrinks the sweep page size so paging behaviour is
 // exercisable without publishing hundreds of versions. Not for production use.
 func (p *Pipeline) SetRescanBatchForTest(n int32) { p.rescanBatch = n }
+
+// SetSweepSliceForTest sets how long one job of a ruleset sweep scans before
+// it hands on, so a chain of jobs is exercisable on a few versions. Not for
+// production use.
+func (p *Pipeline) SetSweepSliceForTest(d time.Duration) { p.sweepSlice = d }
 
 // historyReader returns the S2 history stream for a git-tag version, or nil
 // when this role has no repository access.

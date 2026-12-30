@@ -191,6 +191,12 @@ func RunWith(ctx context.Context, cfgPath, role string, opts Options, exts ...Ex
 	}
 	if st != nil {
 		defer st.Close()
+		// Every role makes the audit log's partitions for this month and the
+		// next at start; the worker keeps doing it hourly. Without one,
+		// events go to the default partition, so a failure stops nothing.
+		if err := st.EnsureAuditPartitions(ctx, time.Now()); err != nil {
+			log.Error("audit partitions not created at start; the worker tries again hourly", "err", err)
+		}
 	}
 
 	// Telemetry. OTLP export is opt-in (AGENTRY_OTEL_ENDPOINT); the
@@ -318,6 +324,9 @@ func newWorkerQueue(ctx context.Context, cfg config.Config, srv *api.Server, st 
 	// The pending members digest: daily by default, and once at start;
 	// the handler mails only what no digest has named yet.
 	go periodicTicker(ctx, q, api.JobPendingMembersDigest, "core", api.PendingDigestPeriod(cfg), log)
+	// The audit log's partitions for this month and the next: hourly, and
+	// once at start; the handler creates only what is missing.
+	go periodicTicker(ctx, q, api.JobAuditPartitions, "core", time.Hour, log)
 	// Remembered browsers past their expiry: hourly, and once at start;
 	// the handler deletes only what has expired.
 	go periodicTicker(ctx, q, api.JobTrustedDeviceSweep, "core", time.Hour, log)
