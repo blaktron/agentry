@@ -216,6 +216,10 @@ page carries the warning, and an advisory is raised against it. A version
 or agent that trust & safety has confirmed malicious is **blocked**, and
 downloads then return `410 Gone`.
 
+While platform staff have a QuickAgent quarantined or blocked, a clean scan
+does not publish a new version of it: the version waits for a reviewer, and
+so does one a private QuickAgent would otherwise admit without a scan.
+
 Lifting a block or a quarantine is a scan too. Platform staff's
 reinstate publishes nothing by itself: it asks for a fresh scan of each
 blocked or quarantined version of the agent and runs it through the same

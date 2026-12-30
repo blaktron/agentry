@@ -4032,6 +4032,18 @@
           "benchmarks": [],
           "fixtureEntryPoint": false,
           "dependencyHints": []
+        },
+        {
+          "path": "internal/scan/withheld_test.go",
+          "tests": [
+            "TestAPersonDecidesTheVersionsOfAWithheldAgent"
+          ],
+          "fuzz": [],
+          "benchmarks": [],
+          "fixtureEntryPoint": false,
+          "dependencyHints": [
+            "database fixture"
+          ]
         }
       ]
     },

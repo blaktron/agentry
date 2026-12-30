@@ -738,6 +738,20 @@ func (p *Pipeline) finishRun(ctx context.Context, runID uuid.UUID, result RunRes
 // applyDecision maps the gate outcome onto version transitions and, on publish,
 // signs the attestation.
 func (p *Pipeline) applyDecision(ctx context.Context, agent storegen.GetAgentByIDRow, v storegen.AgentVersion, runID uuid.UUID, result RunResult, policyVer int) error {
+	// A clean scan does not lift what trust & safety decided about the
+	// QuickAgent: while it is quarantined or blocked, a person decides its new
+	// versions. Read now, not when the scan began; publishUnderLock reads it
+	// once more under the lock.
+	if result.Decision.Outcome == OutcomePublish {
+		now, err := p.st.Queries().GetAgentByID(ctx, agent.ID)
+		if err != nil {
+			return fmt.Errorf("scan: load agent: %w", err)
+		}
+		if now.QuarantineState != "none" {
+			result.Decision.Outcome, result.Decision.Queue = OutcomeNeedsReview, "platform"
+			result.Decision.Reason = "This QuickAgent is " + now.QuarantineState + " by trust & safety, so a person decides its new versions."
+		}
+	}
 	// Event catalog: the scan finished, whatever the gate says
 	// next; subscribers that want the outcome also get the version.* event.
 	counts := map[string]int{}
@@ -806,6 +820,10 @@ func (p *Pipeline) applyDecision(ctx context.Context, agent storegen.GetAgentByI
 	return nil
 }
 
+// errAgentWithheld is publishUnderLock finding the QuickAgent quarantined or
+// blocked. A submission's retry then holds the version for a person.
+var errAgentWithheld = errors.New("scan: trust & safety has withheld this QuickAgent")
+
 // errNotAPublishVerdict is publishUnderLock refusing a result whose verdict
 // is not publish.
 var errNotAPublishVerdict = errors.New("scan: not a publish verdict")
@@ -820,7 +838,8 @@ var errNotAPublishVerdict = errors.New("scan: not a publish verdict")
 // before the transition, outside a transaction, would sign a version the
 // watchdog had meanwhile held for review. So: lock the row, refuse a version
 // no longer in `from` (registry.ErrVersionMoved), run the route's own step
-// (inTx, nil for a submission), sign, transition, commit — a failure
+// (inTx, nil for a submission), refuse a QuickAgent trust & safety has
+// withheld (errAgentWithheld), sign, transition, commit — a failure
 // anywhere leaves the version where it was with no attestation, and the
 // queue's retry finishes the job. The attest sweep backfills anything that
 // still slips through. A submission publishes from `scanning`; a new
@@ -847,6 +866,13 @@ func (p *Pipeline) publishUnderLock(ctx context.Context, agent storegen.GetAgent
 			if err := inTx(q); err != nil {
 				return err
 			}
+		}
+		a, err := q.GetAgentForUpdate(ctx, v.AgentID)
+		if err != nil {
+			return fmt.Errorf("scan: lock agent: %w", err)
+		}
+		if a.QuarantineState != "none" {
+			return fmt.Errorf("%w: it is %s", errAgentWithheld, a.QuarantineState)
 		}
 		if err := p.sign(ctx, q, agent, v, runID, result.ReportDigest, result.JudgeModel, policyVer); err != nil {
 			return err

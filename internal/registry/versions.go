@@ -108,8 +108,8 @@ var ErrUnscannedOnPublic = errors.New("registry: an unscanned version is publish
 // unscannedMayPublish locks the agent's row and says whether a version
 // admitted unscanned may be published on it now: the agent is private and
 // an organization's; and on the gate-skipping edge the flag is still set,
-// so a flag cleared or a visibility changed since the submission began is
-// seen here, not after. The lock is held to the end of the caller's
+// so a flag cleared, a visibility changed or a quarantine placed since the
+// submission began is seen here, not after. The lock is held to the end of the caller's
 // transaction, which is what keeps UpdateAgent's own locked decision and
 // this one from crossing.
 func unscannedMayPublish(ctx context.Context, q *storegen.Queries, agentID uuid.UUID, from Status) error {
@@ -117,7 +117,7 @@ func unscannedMayPublish(ctx context.Context, q *storegen.Queries, agentID uuid.
 	if err != nil {
 		return fmt.Errorf("registry: lock agent: %w", err)
 	}
-	if a.Visibility != "private" || a.NamespaceKind != "org" || (from == StatusSubmitted && !a.PipelineSkip) {
+	if a.Visibility != "private" || a.NamespaceKind != "org" || (from == StatusSubmitted && (!a.PipelineSkip || a.QuarantineState != "none")) {
 		return ErrUnscannedOnPublic
 	}
 	return nil
@@ -486,7 +486,7 @@ type SubmitInput struct {
 // unscanned agents now. A resolver that cannot answer is "no": the
 // version is scanned.
 func (s *Service) skipsPipeline(ctx context.Context, a Agent) bool {
-	if !a.PipelineSkip || a.Visibility != "private" || a.NamespaceKind != "org" {
+	if !a.PipelineSkip || a.Visibility != "private" || a.NamespaceKind != "org" || a.QuarantineState != "none" {
 		return false
 	}
 	f, err := s.Entitlements().Features(ctx, entitlements.ForOrg(a.NamespaceID))
