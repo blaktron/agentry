@@ -39,6 +39,9 @@ spec:
       ports:
         {{- range . }}
         - port: {{ .port }}
+          {{- with .endPort }}
+          endPort: {{ . }}
+          {{- end }}
           protocol: {{ .protocol | default "TCP" }}
         {{- end }}
       {{- end }}

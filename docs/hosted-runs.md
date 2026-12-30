@@ -1,4 +1,4 @@
-# Hosted runs
+# How hosted runs work
 
 A hosted run is `agentry run` on the platform's machine instead of yours.
 An account asks the registry to run a published release, the registry queues

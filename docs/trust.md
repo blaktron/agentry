@@ -292,12 +292,13 @@ page are checkable against the code that makes them.
 
 ## Reporting
 
-- **Malicious content on a registry:** there is no report control on the agent
-  page yet. A signed-in account posts the report to
+- **Malicious content on a registry:** on the hosted registry, email
+  abuse@secureagentry.net. On a self-hosted one, email the address its operator
+  publishes. A signed-in account can also post the report to
   `POST /api/v1/agents/{ns}/{name}/abuse-reports`, and it lands in the platform
-  triage queue. Without an account, email the security address the instance's
-  operator publishes; that is where abuse reports go until the control ships.
-- **A vulnerability in Agentry itself:** [SECURITY.md](https://github.com/blaktron/agentry/blob/main/SECURITY.md), which
+  triage queue. Name the QuickAgent and its version either way.
+- **A vulnerability in Agentry itself:** email security@secureagentry.net.
+  [SECURITY.md](https://github.com/blaktron/agentry/blob/main/SECURITY.md)
   documents the coordinated-disclosure process and, deliberately, the
   classes of finding that are *not* vulnerabilities because they are
   documented limitations of a static pipeline.
