@@ -2221,6 +2221,10 @@
             "TestFileStreamWritesNDJSON",
             "TestFileStreamRotatesDaily",
             "TestFileStreamDropsWhenBufferFull",
+            "TestFileStreamDropsOnlyTheRecordItCannotEncode",
+            "TestFileStreamKeepsWhatTheFileRefuses",
+            "TestFileStreamStaysBoundedWhenTheFileRefuses",
+            "TestFileStreamWritesARecordWholeAfterATornLine",
             "TestNewStreamKinds",
             "TestFileStreamBackgroundFlushAndClose",
             "TestWriterStreamDefaultsToNop",
@@ -2232,7 +2236,8 @@
           "benchmarks": [],
           "fixtureEntryPoint": false,
           "dependencyHints": [
-            "source/file contract"
+            "source/file contract",
+            "explicit skip"
           ]
         }
       ]
@@ -2550,6 +2555,7 @@
           "tests": [
             "TestForkCopiesOnlyTheReleasesHistoryAndWritesOneRenamingCommit",
             "TestForkFromAnArchiveAndAnOriginNeverPushed",
+            "TestTwoDotsInsideAFileNameAreAnOrdinaryName",
             "TestForkRefusesWhatIsNotAnObjectOrARef",
             "TestForkFromAnArchiveNeverLetsGitReadItAsAWorkTree",
             "TestForkCopiesNothingNoTagPointsAt",
@@ -3212,6 +3218,7 @@
             "TestExtensionInstrumentIsScrapedWithTheResourceLabels",
             "TestExtensionCannotShadowACoreName",
             "TestExtensionInstrumentLeavesThroughOTLP",
+            "TestAMalformedOTLPEndpointIsRefused",
             "TestNilMetricsHandsANoOpExtensionMeter",
             "TestExtensionCannotShadowAHistogramSeries",
             "TestASeriesAttributeNeverOverridesAResourceLabel",
@@ -3322,6 +3329,7 @@
           "tests": [
             "TestRiverRunsJobAndCompletes",
             "TestRiverRetriesWithBackoffThenFails",
+            "TestRetryDelayIsCappedAtADay",
             "TestRiverRecoversFromHandlerPanic",
             "TestRiverUnknownKindIsCancelled",
             "TestRiverDelayedJobWaits",
@@ -3700,6 +3708,7 @@
           "path": "internal/scan/remote_server_caps_test.go",
           "tests": [
             "TestARemoteServerIsNetwork",
+            "TestS9ComparesARemoteServersHostWithoutCase",
             "TestS2ManifestOAuthReadsUnquotedValues"
           ],
           "fuzz": [],
@@ -3740,6 +3749,18 @@
           "benchmarks": [],
           "fixtureEntryPoint": false,
           "dependencyHints": []
+        },
+        {
+          "path": "internal/scan/cache_test.go",
+          "tests": [
+            "TestARescanJudgesThePublisherSignalsAfresh"
+          ],
+          "fuzz": [],
+          "benchmarks": [],
+          "fixtureEntryPoint": false,
+          "dependencyHints": [
+            "database fixture"
+          ]
         },
         {
           "path": "internal/scan/desktop_test.go",
@@ -4603,7 +4624,8 @@
           "tests": [
             "TestScanHistoryPatch",
             "TestScanHistoryPatchCap",
-            "TestS2HistoryOutcomes"
+            "TestS2HistoryOutcomes",
+            "TestScanHistoryPatchLineLimit"
           ],
           "fuzz": [],
           "benchmarks": [],
@@ -4919,6 +4941,8 @@
             "TestOnlyTheSignInAndAuthorizePagesAreServed",
             "TestLandingSaysWhoIsSignedIn",
             "TestLogoutRevokesAndClears",
+            "TestLogoutGoesWhereItIsConfigured",
+            "TestAnAPICallCarriesOnlyWhatTheAPIReads",
             "TestVerifyEmailConfirmsThroughTheAPI",
             "TestCSPAdmitsTheSignOutOrigin",
             "TestCSPIsExactlyThisString",

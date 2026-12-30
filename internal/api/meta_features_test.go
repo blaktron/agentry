@@ -67,9 +67,9 @@ func TestMetaReportsPublicPublish2FA(t *testing.T) {
 	}
 }
 
-// /meta says which optional parts a deployment has: a signing key, a Redis,
-// a judge. A bare deployment has none of them; each one configured is
-// reported, and only that one.
+// /meta says which optional parts a deployment has: a signing key, a judge.
+// A bare deployment has none of them; each one configured is reported, and
+// only that one.
 func TestMetaReportsWhichFeaturesTheDeploymentHas(t *testing.T) {
 	features := func(cfgFn func(*config.Config)) map[string]bool {
 		t.Helper()
@@ -81,13 +81,15 @@ func TestMetaReportsWhichFeaturesTheDeploymentHas(t *testing.T) {
 		return meta.Features
 	}
 	bare := features(nil)
-	for _, flag := range []string{"redis", "signing", "judge", "s3"} {
+	if _, ok := bare["redis"]; ok {
+		t.Error("features reports redis, which no part of the server uses")
+	}
+	for _, flag := range []string{"signing", "judge", "s3"} {
 		if on, ok := bare[flag]; !ok || on {
 			t.Fatalf("a bare deployment reports %s = %v (present %v), want false", flag, on, ok)
 		}
 	}
 	for flag, set := range map[string]func(*config.Config){
-		"redis":   func(c *config.Config) { c.Redis.URL = "redis://127.0.0.1:6379" },
 		"signing": func(c *config.Config) { c.Signing.Kind, c.Signing.KeyFile = "file", writeTestSigningKey(t) },
 		"judge":   func(c *config.Config) { c.Judge.Provider = "static" },
 	} {
@@ -95,7 +97,7 @@ func TestMetaReportsWhichFeaturesTheDeploymentHas(t *testing.T) {
 		if !got[flag] {
 			t.Fatalf("with %s configured, features = %v", flag, got)
 		}
-		for _, other := range []string{"redis", "signing", "judge", "s3"} {
+		for _, other := range []string{"signing", "judge", "s3"} {
 			if other != flag && got[other] {
 				t.Fatalf("with only %s configured, %s is reported too: %v", flag, other, got)
 			}

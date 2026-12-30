@@ -284,6 +284,14 @@ func TestRiverRunsJobAndCompletes(t *testing.T) {
 		if n := attempts(seven); n != 7 {
 			t.Errorf("max attempts with WithMaxAttempts(7) = %d, want 7", n)
 		}
+		// One attempt is a budget too: the job is never retried.
+		one, err := c.Enqueue(ctx, "river.budget", q, struct{}{}, WithMaxAttempts(1))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if n := attempts(one); n != 1 {
+			t.Errorf("max attempts with WithMaxAttempts(1) = %d, want 1", n)
+		}
 	})
 
 	// A job that cannot be stored is refused with its reason and nothing
@@ -306,8 +314,10 @@ func TestRiverRunsJobAndCompletes(t *testing.T) {
 		if id, err := c.Enqueue(ctx, kind, "Not A Queue", struct{}{}); err == nil || !strings.Contains(err.Error(), "queue: enqueue") || id != uuid.Nil {
 			t.Errorf("queue name River refuses: id %s, err %v, want an enqueue error and no id", id, err)
 		}
-		if id, err := c.Enqueue(ctx, kind, q, struct{}{}, WithMaxAttempts(-1)); err == nil || !strings.Contains(err.Error(), "queue: enqueue") || id != uuid.Nil {
-			t.Errorf("a negative attempt budget: id %s, err %v, want the table's refusal as an enqueue error and no id", id, err)
+		for _, n := range []int{0, -1} {
+			if id, err := c.Enqueue(ctx, kind, q, struct{}{}, WithMaxAttempts(n)); err == nil || !strings.Contains(err.Error(), "want at least 1") || id != uuid.Nil {
+				t.Errorf("a budget of %d attempts: id %s, err %v, want a refusal and no id", n, id, err)
+			}
 		}
 		cancelled, cancel := context.WithCancel(ctx)
 		cancel()
@@ -574,6 +584,22 @@ func TestRiverRetriesWithBackoffThenFails(t *testing.T) {
 			t.Fatalf("after the fourth attempt: %+v, want discarded after 4 attempts", r)
 		}
 	})
+}
+
+// The delay doubles up to a day and stays there: it never overflows into a
+// retry that is already due.
+func TestRetryDelayIsCappedAtADay(t *testing.T) {
+	for attempt, want := range map[int]time.Duration{
+		1: 2 * time.Second, 5: 32 * time.Second, 12: 4096 * time.Second, 16: 65536 * time.Second,
+		17: 24 * time.Hour, 25: 24 * time.Hour, 32: 24 * time.Hour, 33: 24 * time.Hour, 34: 24 * time.Hour, 64: 24 * time.Hour, 1000: 24 * time.Hour,
+	} {
+		before := time.Now()
+		at := (&riverWorker{}).NextRetry(&river.Job[envelope]{JobRow: &rivertype.JobRow{Attempt: attempt}})
+		after := time.Now()
+		if at.Before(before.Add(want)) || at.After(after.Add(want)) {
+			t.Errorf("the retry after attempt %d is due %v after the failure, want %v", attempt, at.Sub(before), want)
+		}
+	}
 }
 
 func TestRiverRecoversFromHandlerPanic(t *testing.T) {

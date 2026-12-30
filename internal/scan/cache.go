@@ -4,7 +4,10 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
+	"slices"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
 	storegen "github.com/blaktron/agentry/internal/store/gen"
@@ -19,8 +22,12 @@ import (
 // re-does the entire catalogue's work on every bundle release, and the
 // cost of shipping a rule grows with the size of the registry.
 
-// cacheable reports whether a stage's result is a pure function of the
-// archive bytes and the rule bundle (S2–S4, S6–S8).
+// One part of S8 is not a function of the bytes: its publisher signals say
+// who submitted a version and how often they publish. They are never cached,
+// and a rescan that answers S8 from the cache works them out for the version
+// it scans.
+
+// cacheable reports whether the results cache holds a stage's result.
 func cacheable(scanner string) bool {
 	for _, s := range CacheableStages() {
 		if s == scanner {
@@ -30,10 +37,17 @@ func cacheable(scanner string) bool {
 	return false
 }
 
+// digestFindings is findings without S8's publisher signals: the part that
+// is the same for every version with these bytes.
+func digestFindings(findings []Finding) []Finding {
+	return slices.DeleteFunc(slices.Clone(findings), isPublisherSignal)
+}
+
 // mergeCachedStages folds cache hits into a resume set. Stages the caller
 // already decided to skip win: a completed stage of THIS run is at least as
-// fresh as anything cached.
-func (p *Pipeline) mergeCachedStages(ctx context.Context, digest string, resume Resume) Resume {
+// fresh as anything cached. A hit is persisted as the run's own stage
+// result, as a stage that ran is, so the run's report lists its findings.
+func (p *Pipeline) mergeCachedStages(ctx context.Context, runID uuid.UUID, digest string, in *Input, resume Resume) (Resume, error) {
 	q := p.st.Queries()
 	if resume.Skip == nil {
 		resume.Skip = map[string]bool{}
@@ -57,16 +71,25 @@ func (p *Pipeline) mergeCachedStages(ctx context.Context, digest string, resume 
 			p.log.Warn("scan: results cache decode", "scanner", scanner, "err", err)
 			continue
 		}
+		// Dropped on the way out as well as on the way in: a stored signal
+		// is about the submission that stored it.
+		findings = digestFindings(findings)
+		if scanner == "S8" {
+			findings = append(findings, s8PublisherSignals(in)...)
+		}
+		if err := p.persistStage(ctx, runID, StageResult{Scanner: scanner, Findings: findings}); err != nil {
+			return Resume{}, fmt.Errorf("scan: persist cached stage result: %w", err)
+		}
 		resume.Skip[scanner] = true
 		resume.Findings = append(resume.Findings, findings...)
 	}
-	return resume
+	return resume, nil
 }
 
 // storeCachedStage records a clean stage result for reuse by later sweeps.
 // Best-effort: a cache write failure costs time on the next sweep, nothing more.
 func (p *Pipeline) storeCachedStage(ctx context.Context, digest string, res StageResult) {
-	payload, err := json.Marshal(res.Findings)
+	payload, err := json.Marshal(digestFindings(res.Findings))
 	if err != nil {
 		p.log.Warn("scan: results cache encode", "scanner", res.Scanner, "err", err)
 		return

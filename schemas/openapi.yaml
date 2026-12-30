@@ -5185,7 +5185,7 @@ components:
         features:
           type: object
           description: >
-            Self-host feature flags: `judge`, `signing`, `redis`, `s3`,
+            Self-host feature flags: `judge`, `signing`, `s3`,
             `publicPublish2FA` (the server refuses a public publish from an
             account it holds no second-factor evidence for, an OpenID
             provider sign-in whose `amr` named a factor; on only under

@@ -734,6 +734,36 @@ func TestExtensionInstrumentLeavesThroughOTLP(t *testing.T) {
 	}
 }
 
+// An address the exporter cannot send to is refused when the server starts,
+// not discovered later as metrics that never arrived. The refusal does not
+// repeat the address, which can carry a password.
+func TestAMalformedOTLPEndpointIsRefused(t *testing.T) {
+	for _, endpoint := range []string{
+		"collector:4318", "collector", "//collector:4318", "/v1/metrics", "http://", "http://:4318", "https:///v1/metrics",
+		"ftp://collector:4318", "grpc://collector:4317", "http://user:hunter2@coll ector:4318", "http://collector:port", " http://collector:4318", "http://[::1",
+	} {
+		m, err := New(t.Context(), Config{OTLPEndpoint: endpoint})
+		if err == nil || m != nil || !strings.Contains(err.Error(), "OTLP endpoint") {
+			t.Errorf("New with the endpoint %q = %v, %v, want a refusal naming the setting", endpoint, m, err)
+			continue
+		}
+		if strings.Contains(err.Error(), "hunter2") {
+			t.Errorf("the refusal of %q repeats its password: %v", endpoint, err)
+		}
+	}
+	for _, endpoint := range []string{"", "http://localhost:4318", "https://collector.example", "HTTPS://collector.example/otlp/v1/metrics", "http://[::1]:4318"} {
+		m, err := New(t.Context(), Config{OTLPEndpoint: endpoint, ExportInterval: time.Hour})
+		if err != nil {
+			t.Errorf("New with the endpoint %q: %v", endpoint, err)
+			continue
+		}
+		// Stopped without the last export, which has no collector to reach.
+		ctx, cancel := context.WithCancel(t.Context())
+		cancel()
+		_ = m.Shutdown(ctx)
+	}
+}
+
 // A nil *Metrics still hands an extension a usable meter.
 func TestNilMetricsHandsANoOpExtensionMeter(t *testing.T) {
 	var m *Metrics

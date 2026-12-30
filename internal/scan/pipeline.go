@@ -445,8 +445,24 @@ func (p *Pipeline) runOrchestrator(
 	if v.ArchiveDigest != nil {
 		digest = *v.ArchiveDigest
 	}
+	in := Input{
+		Dir: extractDir, ManifestJSON: v.Manifest,
+		Version: v.Version, Summary: agent.Summary,
+		PrevManifestJSON: prevManifest, PrevVersion: prevVersion,
+		PrevArchiveDir: prevDir, AccountAgeDays: accountAge,
+		RecentPublishCount: int(recent),
+		IPClusterAccounts:  clusterAccounts, IPClusterVersions: clusterVersions,
+		SubmitterIsStaff: u.PlatformStaff,
+		Source:           v.Source,
+		DraftRevision:    revision,
+		History:          p.historyReader(agent.RepoID, v.CommitSha),
+		Subagents:        subagents,
+	}
 	if useCache && digest != "" {
-		resume = p.mergeCachedStages(ctx, digest, resume)
+		resume, err = p.mergeCachedStages(ctx, runID, digest, &in, resume)
+		if err != nil {
+			return RunResult{}, err
+		}
 	}
 
 	// Persisting per stage (rather than in one bulk write at the end) is what
@@ -466,19 +482,7 @@ func (p *Pipeline) runOrchestrator(
 	}
 
 	result := p.orch.Run(ctx, RunParams{
-		Input: Input{
-			Dir: extractDir, ManifestJSON: v.Manifest,
-			Version: v.Version, Summary: agent.Summary,
-			PrevManifestJSON: prevManifest, PrevVersion: prevVersion,
-			PrevArchiveDir: prevDir, AccountAgeDays: accountAge,
-			RecentPublishCount: int(recent),
-			IPClusterAccounts:  clusterAccounts, IPClusterVersions: clusterVersions,
-			SubmitterIsStaff: u.PlatformStaff,
-			Source:           v.Source,
-			DraftRevision:    revision,
-			History:          p.historyReader(agent.RepoID, v.CommitSha),
-			Subagents:        subagents,
-		},
+		Input:  in,
 		Policy: pol, Public: agent.Visibility == "public", AgentName: agent.Name,
 		PopularAgentNames: popular,
 		NamespaceIsOrg:    agent.NamespaceKind == "org",

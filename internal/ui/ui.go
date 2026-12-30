@@ -44,16 +44,14 @@ type Provider struct {
 
 // Options wires the surface to the server.
 type Options struct {
-	// API is the server's full handler chain (middleware included); every
-	// page call goes through it in-process.
+	// API is the server's API routes; every page call goes through it
+	// in-process, inside the browser request's own middleware.
 	API http.Handler
 	// Mode is config ui.mode: full or authorize (off is never mounted).
 	Mode string
 	// SiteURL is config web.url: when set, sign-in is the site's, and only
 	// the authorize page is served here.
 	SiteURL string
-	// BaseURL is the server's public origin (for absolute links); may be "".
-	BaseURL string
 	Brand   Brand
 	// Providers are the configured sign-in providers, in display order.
 	Providers []Provider
@@ -90,7 +88,6 @@ func New(opt Options) http.Handler {
 		opt.Brand.Name = "Agentry"
 	}
 	opt.SiteURL = strings.TrimRight(opt.SiteURL, "/")
-	opt.BaseURL = strings.TrimRight(opt.BaseURL, "/")
 	tmpl, err := loadTemplates()
 	if err != nil {
 		panic(err) // embedded templates: a build-time mistake, never a request-time one

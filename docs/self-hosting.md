@@ -139,10 +139,17 @@ what lets you give the scanning workers a no-egress security group.
 
 Whatever `api` replicas must see alike lives in the database, not in any one
 process: sessions and the job queue, so a login started on one replica
-completes on another. Nothing has to be enabled for that;
-Redis (`AGENTRY_REDIS_URL`) remains optional and unused by these. What is
-still per process is the rate-limit buckets, which an N-replica
-deployment multiplies by N (the edge's limits are the ones that hold).
+completes on another. Nothing has to be enabled for that, and the server
+uses no Redis. What is still per process is the rate-limit buckets, which an
+N-replica deployment multiplies by N (the edge's limits are the ones that
+hold).
+
+Older versions accepted a Redis address (`redis.url`, `AGENTRY_REDIS_URL`,
+the chart's `secret.redisUrl`) and did nothing with it except report
+`features.redis` on `GET /api/v1/meta`. The setting and the flag are gone.
+Delete the `redis:` section from `agentry.yaml` before upgrading, because an
+unknown key stops the server at startup. The environment variable, the chart
+value and a key of that name in an existing Secret are ignored.
 
 ### The Helm chart
 
@@ -651,7 +658,7 @@ Env: `AGENTRY_AUDIT_STREAM_KIND`, `AGENTRY_AUDIT_STREAM_DIR`,
 `AGENTRY_AUDIT_STREAM_FLUSH`, `AGENTRY_AUDIT_STREAM_S3_BUCKET`,
 `AGENTRY_AUDIT_RETENTION_DAYS`.
 
-- `file` appends one `audit-YYYY-MM-DD.ndjson` per UTC day to `streamDir`.
+- `file` appends one `audit-YYYYMMDD.ndjson` per UTC day to `streamDir`.
   Rotate and ship those with whatever you already use.
 - `log` mirrors every event as one line on the server's own log,
   `event=audit.<action>` ([the log contract](logging.md)), so it lands

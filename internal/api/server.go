@@ -694,7 +694,6 @@ func (s *Server) requireDB(w http.ResponseWriter, r *http.Request) bool {
 // GetMeta implements GET /api/v1/meta: server version + feature flags.
 func (s *Server) GetMeta(w http.ResponseWriter, r *http.Request) {
 	features := map[string]bool{
-		"redis":   s.cfg.Redis.URL != "",
 		"signing": s.cfg.Signing.Kind != "none",
 		"judge":   s.cfg.Judge.Provider != "none",
 		"s3":      s.cfg.Storage.Kind == "s3",
@@ -1070,7 +1069,6 @@ func NewHandlerWithGit(s *Server, mountGit func(httpmux.Mux)) http.Handler {
 			API:          apiHandler,
 			Mode:         s.cfg.UI.Mode,
 			SiteURL:      s.cfg.Web.URL,
-			BaseURL:      s.cfg.BaseURL,
 			Brand:        s.uiBrand(),
 			Providers:    s.socialProviders(),
 			IdPLogoutURL: s.cfg.Auth.IdPLogoutURL,

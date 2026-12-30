@@ -358,6 +358,17 @@ func TestReadRefusesWhatIsNotADraftOrPastItsBounds(t *testing.T) {
 		"a path out":         {append(good, File{Path: "../x", Content: "x"}), false, false, "must be relative and clean", ""},
 		"a path of two dots": {append(good, File{Path: "..", Content: "x"}), false, false, "must be relative and clean", ""},
 		"an unclean path":    {append(good, File{Path: "a/../b", Content: "x"}), false, false, "must be relative and clean", ""},
+		"a dot segment":      {append(good, File{Path: "./x.md", Content: "x"}), false, false, "must be relative and clean", ""},
+		"an empty segment":   {append(good, File{Path: "a//x.md", Content: "x"}), false, false, "must be relative and clean", ""},
+		"a path of one dot":  {append(good, File{Path: ".", Content: "x"}), false, false, "must be relative and clean", ""},
+		"a backslash path":   {append(good, File{Path: `..\x`, Content: "x"}), false, false, "must be relative and clean", ""},
+		"a backslash inside": {append(good, File{Path: `a\b.md`, Content: "x"}), false, false, "must be relative and clean", ""},
+		"a NUL in a path":    {append(good, File{Path: "a\x00b.md", Content: "x"}), false, false, "must be relative and clean", ""},
+		"two dots in a name": {append(good, File{Path: "release..notes.md", Content: "x"}), false, false, "must be relative and clean", ""},
+		"a file and a folder of one name": {append(good, File{Path: "notes", Content: "x"}, File{Path: "notes/x.md", Content: "x"}), false, false,
+			"another file's folder", ""},
+		"a folder two levels up that is a file": {append(good, File{Path: "notes/a/x.md", Content: "x"}, File{Path: "notes", Content: "x"}), false, false,
+			"another file's folder", ""},
 		"a path twice":       {append(good, File{Path: "AGENT.md", Content: "x"}), false, false, "named twice", ""},
 		"another path twice": {append(good, File{Path: "x.md", Content: "x"}, File{Path: "x.md", Content: "y"}), false, false, "named twice", ""},
 		"not UTF-8":          {append(good, File{Path: "x.md", Content: "\xff\xfe"}), false, false, "not UTF-8", ""},
@@ -382,6 +393,17 @@ func TestReadRefusesWhatIsNotADraftOrPastItsBounds(t *testing.T) {
 				t.Fatalf("%s: the refusal quotes the path %q: %v", name, f.Path, err)
 			}
 		}
+	}
+
+	// A path the archive takes is read: a name that only starts like
+	// another file's, a folder and a file of different names, a dotfile, and
+	// two names that differ only in case.
+	fine := append([]File(nil), good...)
+	for _, p := range []string{"notes", "notes.md", "notes-old/x.md", "other/x.md", ".gitignore", "a/b/c.md", "A.md", "a.md"} {
+		fine = append(fine, File{Path: p, Content: "x"})
+	}
+	if rd, err := Read(Package{Files: fine}); err != nil || len(rd.Files) != len(fine) {
+		t.Fatalf("paths the archive takes: %d files read of %d, %v", len(rd.Files), len(fine), err)
 	}
 
 	// The bounds are the figures the check is documented to read: 32 files

@@ -31,8 +31,8 @@ const (
 	GateError Event = "gate.error"
 	// ScanStage is one scanner stage finishing, with its outcome.
 	ScanStage Event = "scan.stage"
-	// FailOpenAuditStreamDrop is an audit archive record dropped on a full
-	// buffer.
+	// FailOpenAuditStreamDrop is an audit archive record dropped, on a full
+	// buffer or because it cannot be written as JSON.
 	FailOpenAuditStreamDrop Event = "failopen.audit_stream_drop"
 	// FailOpenHistoryNotScanned is a git history the S2 stage could not
 	// scan.

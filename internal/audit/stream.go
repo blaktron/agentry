@@ -20,7 +20,9 @@ package audit
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"os"
 	"path/filepath"
@@ -185,8 +187,9 @@ func NewS3Stream(bucket string, _ time.Duration, _ *slog.Logger) (Stream, error)
 
 // FileStream appends NDJSON to one file per UTC day in a directory.
 type FileStream struct {
-	// OnDrop, when set, is called for every record dropped on a full buffer
-	// (the metrics layer counts it as a fail-open event).
+	// OnDrop, when set, is called for every record dropped, on a full buffer
+	// or because it cannot be written as JSON (the metrics layer counts it as
+	// a fail-open event).
 	OnDrop func()
 	dir    string
 	log    *slog.Logger
@@ -194,11 +197,14 @@ type FileStream struct {
 
 	// mu guards buf and the file/day pair; wmu serializes whole flushes so two
 	// concurrent flushers cannot interleave half-written JSON lines.
-	mu   sync.Mutex
-	wmu  sync.Mutex
-	buf  []Record
-	f    *os.File
-	day  string
+	mu  sync.Mutex
+	wmu sync.Mutex
+	buf []Record
+	f   *os.File
+	day string
+	// torn says the last write to f stopped part way through a line. wmu
+	// guards it.
+	torn bool
 	done chan struct{}
 	once sync.Once
 }
@@ -231,17 +237,29 @@ func NewFileStream(dir string, flush time.Duration, log *slog.Logger) (*FileStre
 func (fs *FileStream) Append(rec Record) {
 	fs.mu.Lock()
 	defer fs.mu.Unlock()
+	fs.queue(rec)
+}
+
+// queue adds a record to the buffer, or drops it when the buffer is full.
+// fs.mu is held.
+func (fs *FileStream) queue(rec Record) {
 	if len(fs.buf) >= fileStreamBufferMax {
 		fs.log.Error("audit stream: buffer full, dropping record", logevent.FailOpenAuditStreamDrop.Attr(), "action", rec.Action, "id", rec.ID)
-		if fs.OnDrop != nil {
-			fs.OnDrop()
-		}
+		fs.dropped()
 		return
 	}
 	fs.buf = append(fs.buf, rec)
 }
 
-// Flush implements Stream.
+func (fs *FileStream) dropped() {
+	if fs.OnDrop != nil {
+		fs.OnDrop()
+	}
+}
+
+// Flush implements Stream. A record the file does not take stays queued, and
+// so does every record after it. One that cannot be written as JSON would
+// never be taken: it alone is dropped, and the error says so.
 func (fs *FileStream) Flush(context.Context) error {
 	fs.wmu.Lock()
 	defer fs.wmu.Unlock()
@@ -253,21 +271,51 @@ func (fs *FileStream) Flush(context.Context) error {
 		return nil
 	}
 	f, err := fs.fileFor(time.Now().UTC())
-	if err != nil {
-		// Put the records back so a transient failure (a full disk that is
-		// then cleared) does not lose them.
-		fs.mu.Lock()
-		fs.buf = append(pending, fs.buf...)
-		fs.mu.Unlock()
-		return err
-	}
-	enc := json.NewEncoder(f)
-	for _, rec := range pending {
-		if err := enc.Encode(rec); err != nil {
-			return fmt.Errorf("audit: stream encode: %w", err)
+	if err == nil {
+		if pending, err = fs.write(f, pending); len(pending) == 0 {
+			return errors.Join(err, f.Sync())
 		}
 	}
-	return f.Sync()
+	// Put the records back so a transient failure (a full disk that is then
+	// cleared) does not lose them, ahead of the ones queued meanwhile and
+	// within the same bound.
+	fs.mu.Lock()
+	defer fs.mu.Unlock()
+	meanwhile := fs.buf
+	fs.buf = pending
+	for _, rec := range meanwhile {
+		fs.queue(rec)
+	}
+	return err
+}
+
+// write appends recs to w, one line each, and returns the ones still to
+// write: none, or the one w refused and all after it. A record that cannot
+// be written as JSON is dropped and is in the error.
+func (fs *FileStream) write(w io.Writer, recs []Record) ([]Record, error) {
+	var refused error
+	for i, rec := range recs {
+		line, err := json.Marshal(rec)
+		if err != nil {
+			fs.log.Error("audit stream: record is not JSON, dropping it", logevent.FailOpenAuditStreamDrop.Attr(), "action", rec.Action, "id", rec.ID, "err", err)
+			fs.dropped()
+			refused = errors.Join(refused, fmt.Errorf("audit: stream encode: %w", err))
+			continue
+		}
+		line = append(line, '\n')
+		if fs.torn {
+			// The part of a line already there keeps a line to itself, so
+			// this record's line is whole.
+			line = append([]byte{'\n'}, line...)
+		}
+		n, err := w.Write(line)
+		if err != nil {
+			fs.torn = fs.torn || n > 0
+			return recs[i:], errors.Join(refused, fmt.Errorf("audit: stream write: %w", err))
+		}
+		fs.torn = false
+	}
+	return nil, refused
 }
 
 // fileFor returns the handle for day t, rotating at the UTC date boundary.
@@ -280,7 +328,7 @@ func (fs *FileStream) fileFor(t time.Time) (*os.File, error) {
 	}
 	if fs.f != nil {
 		_ = fs.f.Close()
-		fs.f = nil
+		fs.f, fs.torn = nil, false
 	}
 	path := filepath.Join(fs.dir, "audit-"+day+".ndjson")
 	f, err := os.OpenFile(path, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o640)

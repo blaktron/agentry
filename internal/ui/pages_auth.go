@@ -81,14 +81,7 @@ func (h *handler) logout(w http.ResponseWriter, r *http.Request) {
 	if h.opt.IdPLogoutURL != "" {
 		dest = h.opt.IdPLogoutURL
 	}
-	if res, err := h.call(r).do(http.MethodPost, "/auth/logout", nil); err == nil && res.Status == http.StatusOK {
-		var body struct {
-			IdpLogoutUrl string `json:"idpLogoutUrl"`
-		}
-		if res.decode(&body) == nil && (strings.HasPrefix(body.IdpLogoutUrl, "https://") || strings.HasPrefix(body.IdpLogoutUrl, "http://")) {
-			dest = body.IdpLogoutUrl
-		}
-	}
+	_, _ = h.call(r).do(http.MethodPost, "/auth/logout", nil)
 	for _, name := range []string{sessionCookie, csrfCookie} {
 		http.SetCookie(w, &http.Cookie{Name: name, Value: "", Path: "/", HttpOnly: true, SameSite: http.SameSiteLaxMode, Secure: h.opt.CookieSecure, MaxAge: -1})
 	}

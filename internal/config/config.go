@@ -38,7 +38,6 @@ type Config struct {
 
 	HTTP      HTTP      `yaml:"http"`
 	Database  Database  `yaml:"database"`
-	Redis     Redis     `yaml:"redis"`
 	Storage   Storage   `yaml:"storage"`
 	Git       Git       `yaml:"git"`
 	Log       Log       `yaml:"log"`
@@ -120,16 +119,6 @@ type Database struct {
 	URL string `yaml:"url"`
 	// MigrateOnStart runs goose migrations at boot (self-host convenience).
 	MigrateOnStart bool `yaml:"migrateOnStart"`
-}
-
-// Redis is an optional dependency, and nothing in the core reads the
-// URL today: it is reported as features.redis on GET /api/v1/meta and that is
-// all. The state a replica set must share lives in Postgres — sessions and
-// the queue — so there is no
-// in-memory fallback this would replace. The rate-limit buckets stay per
-// process either way (docs/self-hosting.md).
-type Redis struct {
-	URL string `yaml:"url"`
 }
 
 // Storage selects the archive/evidence object store: local FS (self-host,
@@ -371,7 +360,8 @@ type VerificationKey struct {
 type Telemetry struct {
 	// OTLPEndpoint is the collector base URL, e.g. http://localhost:4318 for
 	// the ADOT sidecar. Empty disables OTLP export; /metrics stays on either
-	// way, so a self-hosted instance is never dark.
+	// way, so a self-hosted instance is never dark. Anything but an http or
+	// https URL with a host stops the server from starting.
 	OTLPEndpoint string `yaml:"otlpEndpoint"`
 	// ExportInterval is the OTLP flush period (default 30s, matching the
 	// collector's batch timeout).
@@ -762,7 +752,6 @@ func applyEnv(c *Config) error {
 	str("AGENTRY_HTTP_ADDR", &c.HTTP.Addr)
 	str("AGENTRY_HTTP_GIT_ADDR", &c.HTTP.GitAddr)
 	str("AGENTRY_DATABASE_URL", &c.Database.URL)
-	str("AGENTRY_REDIS_URL", &c.Redis.URL)
 	str("AGENTRY_STORAGE_KIND", &c.Storage.Kind)
 	str("AGENTRY_STORAGE_LOCAL_DIR", &c.Storage.LocalDir)
 	str("AGENTRY_STORAGE_S3_BUCKET", &c.Storage.S3Bucket)
