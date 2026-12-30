@@ -5,9 +5,12 @@
       Every sentence of protected.txt is present, byte for byte after
       whitespace normalisation, in each file named beside it.
 
-  gates.py never [--never FILE] [--allow FILE] [--root DIR] [--markdown T]
-      No never-word (never.txt) appears in the core's markdown, except inside
-      an allowlisted span (allow.txt).
+  gates.py never [--never FILE] [--names FILE] [--allow FILE] [--root DIR]
+                 [--markdown T] [--spec T] [--template T]
+      No never-word (never.txt) appears in the core's markdown, the API
+      description's prose or the server's HTML templates, except inside an
+      allowlisted span (allow.txt). The API description and the templates
+      are also read for the names in never-names.txt.
 
 Why a grep and not a scanner: every unslop script passes the softened
 disclaimer "Static analysis does not claim an agent is safe." A word ban alone
@@ -16,10 +19,10 @@ satisfies it. The two halves are one gate: the protected list says the
 disclaimers must be there, the never list says nothing else may use the word.
 
 This is the core's copy of the hosted site's gate, with the TSX extractor
-dropped: the core ships markdown, its HTML templates and its Go strings, and
-only the markdown is gated. The templates and the notifier are read by the
-advisory half in check.sh. It masks quoted spans as well, which the site's
-copy does not. A never-word inside "…" on one line is a mention rather than a
+dropped: the core ships markdown, an API description, its HTML templates and
+its Go strings, and all but the strings are gated here. The notifier's are
+read by the advisory half in check.sh. It masks quoted spans as well, which
+the site's copy does not. A never-word inside "…" on one line is a mention rather than a
 claim, so it is not a hit, and allow.txt carries the reasons only for the
 occurrences outside quotes.
 
@@ -36,6 +39,8 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 
 MARKDOWN_TARGETS = ["docs", "README.md", "CONTRIBUTING.md", "SECURITY.md"]
+SPEC_TARGETS = ["schemas/openapi.yaml"]
+TEMPLATE_TARGETS = ["internal/ui/templates"]
 
 ENTITIES = [
     ("&apos;", "'"), ("&#39;", "'"), ("&amp;", "&"), ("&nbsp;", " "),
@@ -211,6 +216,63 @@ def markdown_units(root: Path, targets: list[str]) -> list[Unit]:
     return units
 
 
+# The keys of the API description whose values a reader meets as prose.
+PROSE_KEY = re.compile(r"^(\s*)(?:- )?(?:title|summary|description):(?:[ \t]+(\S.*))?$")
+
+
+def spec_prose(text: str) -> str:
+    """The file with everything but the prose of its titles, summaries and
+    descriptions blanked, line for line. A key with nothing after its colon
+    is a schema property that happens to be called one of these, not prose."""
+    out: list[str] = []
+    inside: int | None = None
+    for line in text.split("\n"):
+        indent = len(line) - len(line.lstrip(" "))
+        if inside is not None and (not line.strip() or indent > inside):
+            out.append(line)
+            continue
+        inside = None
+        m = PROSE_KEY.match(line)
+        if m and m.group(2):
+            inside = len(m.group(1))
+            value = m.group(2)
+            out.append("" if re.fullmatch(r"[|>][+-]?", value) else value)
+            continue
+        out.append("")
+    return "\n".join(out)
+
+
+def template_prose(text: str) -> str:
+    """An HTML template with its actions, comments and tags blanked."""
+    def gap(match: re.Match) -> str:
+        return re.sub(r"[^\n]", " ", match.group(0))
+
+    for rx in (r"(?is)<(script|style)\b.*?</\1>", r"(?s)<!--.*?-->", r"(?s)\{\{.*?\}\}", r"(?is)<code>.*?</code>", r"(?s)<[^>]+>"):
+        text = re.sub(rx, gap, text)
+    return text
+
+
+def mask_wrapped_code(text: str) -> str:
+    """Inline code, which a folded description may break over two lines."""
+    return re.sub(r"`[^`]{0,200}`", lambda m: re.sub(r"[^\n]", " ", m.group(0)), text)
+
+
+def extracted_units(root: Path, targets: list[str], suffix: str, extract) -> list[Unit]:
+    files: list[Path] = []
+    for t in targets:
+        p = root / t
+        if p.is_dir():
+            files += sorted(p.rglob(f"*{suffix}"))
+        elif p.exists():
+            files.append(p)
+    units = []
+    for f in files:
+        masked = mask_markdown(mask_wrapped_code(extract(f.read_text(encoding="utf-8"))))
+        text, lines = normalise_with_lines(unescape(masked))
+        units.append(Unit(str(f.relative_to(root)), text, lines))
+    return units
+
+
 def check_never(units: list[Unit], never: Path, allow: Path) -> int:
     bans = [(p, flexible(p)) for p in phrases(never)]
     allows = [(reason, span, flexible(span)) for reason, span in records(allow)]
@@ -230,7 +292,7 @@ def check_never(units: list[Unit], never: Path, allow: Path) -> int:
                 print(f"              …{unit.text[lo:hi]}…")
                 hits += 1
     if hits:
-        print(f"\nnever: {hits} banned word(s) outside an allowlisted span (never.txt)")
+        print(f"\nnever: {hits} banned word(s) outside an allowlisted span ({never.name})")
     return 1 if hits else 0
 
 
@@ -242,15 +304,26 @@ def main() -> int:
     ap.add_argument("--root", default=str(ROOT))
     ap.add_argument("--protected", default=str(HERE / "protected.txt"))
     ap.add_argument("--never", default=str(HERE / "never.txt"))
+    ap.add_argument("--names", default=str(HERE / "never-names.txt"))
     ap.add_argument("--allow", default=str(HERE / "allow.txt"))
     ap.add_argument("--markdown", action="append", default=[], help="markdown target (repeatable)")
+    ap.add_argument("--spec", action="append", default=[], help="API description target (repeatable)")
+    ap.add_argument("--template", action="append", default=[], help="HTML template target (repeatable)")
     args = ap.parse_args()
 
     root = Path(args.root).resolve()
     if args.command == "protected":
         return check_protected(root, Path(args.protected))
-    markdown = args.markdown or MARKDOWN_TARGETS
-    return check_never(markdown_units(root, markdown), Path(args.never), Path(args.allow))
+    # Naming any target checks the named ones alone.
+    named = bool(args.markdown or args.spec or args.template)
+    markdown = args.markdown if named else MARKDOWN_TARGETS
+    spec = args.spec if named else SPEC_TARGETS
+    template = args.template if named else TEMPLATE_TARGETS
+    product = extracted_units(root, spec, ".yaml", spec_prose) + extracted_units(root, template, ".html", template_prose)
+    allow = Path(args.allow)
+    words = check_never(markdown_units(root, markdown) + product, Path(args.never), allow)
+    names = check_never(product, Path(args.names), allow)
+    return words or names
 
 
 if __name__ == "__main__":

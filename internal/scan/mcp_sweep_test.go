@@ -440,7 +440,7 @@ func TestMCPSweepLookupFailureKeepsTheAnswer(t *testing.T) {
 	long := time.Now().Add(-48 * time.Hour)
 	adv := []scan.OSVVulnerability{{ID: "GHSA-kept", Severity: "medium", Summary: "kept"}}
 	for _, r := range []scan.MCPScanRecord{
-		{Ecosystem: "npm", Package: "sweep-outage-safe", Version: "1.0.0", Status: "safe", LastChecked: long},
+		{Ecosystem: "npm", Package: "sweep-outage-safe", Version: "1.0.0", Status: scan.MCPNotAffected, LastChecked: long},
 		{Ecosystem: "npm", Package: "sweep-outage-vuln", Version: "1.0.0", Status: "vulnerable", MaxSeverity: "medium", Advisories: adv, LastChecked: long},
 	} {
 		if err := cache.Put(ctx, r); err != nil {
@@ -456,7 +456,7 @@ func TestMCPSweepLookupFailureKeepsTheAnswer(t *testing.T) {
 		t.Fatalf("sweep during an outage: %+v %v", sum, err)
 	}
 	safe, _ := cache.Get(ctx, "npm", "sweep-outage-safe", "1.0.0")
-	if safe == nil || safe.Status != "safe" || safe.LastError == "" {
+	if safe == nil || safe.Status != scan.MCPNotAffected || safe.LastError == "" {
 		t.Fatalf("safe row after a failed sweep: %+v", safe)
 	}
 	vuln, _ := cache.Get(ctx, "npm", "sweep-outage-vuln", "1.0.0")

@@ -4690,6 +4690,16 @@
           "dependencyHints": []
         },
         {
+          "path": "internal/store/mcp_scan_status_migration_test.go",
+          "tests": [
+            "TestMCPScanStatusMigration"
+          ],
+          "fuzz": [],
+          "benchmarks": [],
+          "fixtureEntryPoint": false,
+          "dependencyHints": []
+        },
+        {
           "path": "internal/store/migrate_extension_test.go",
           "tests": [
             "TestMigrateExtension"
@@ -5872,6 +5882,19 @@
             "TestDiffCapabilitiesPersistent",
             "TestV2SchemaPersistentShape",
             "TestThePersistentDesktopKeyIsPartOfTheContract"
+          ],
+          "fuzz": [],
+          "benchmarks": [],
+          "fixtureEntryPoint": false,
+          "dependencyHints": [
+            "source/file contract"
+          ]
+        },
+        {
+          "path": "pkg/manifest/quickagentsdoc_test.go",
+          "tests": [
+            "TestDocsOpeningExampleValidates",
+            "TestDocsStateTheQuotas"
           ],
           "fuzz": [],
           "benchmarks": [],

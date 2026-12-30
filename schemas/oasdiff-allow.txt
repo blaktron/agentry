@@ -1,0 +1,1 @@
+GET /mcp-servers/scan added the new `not_affected` enum value to the `status` response property for the response status `200`

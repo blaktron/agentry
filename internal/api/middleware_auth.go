@@ -73,7 +73,7 @@ func (s *Server) principalMiddlewareOpts(next http.Handler, opts principalOpts) 
 			if auth.IsPAT(tok) {
 				pp, err := s.resolvePAT(r, tok)
 				if err != nil {
-					problemUnauthorized(w, r, "This token is invalid or expired. Create a new token in account settings.")
+					problemUnauthorized(w, r, "This token is invalid or expired. Sign in again from the program that sent it, or create a new token for it.")
 					return
 				}
 				p = pp
