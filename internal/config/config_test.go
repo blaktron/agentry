@@ -374,6 +374,7 @@ func TestNewEnvOverridesApply(t *testing.T) {
 	t.Setenv("AGENTRY_OTEL_ENDPOINT", "http://collector:4318")
 	t.Setenv("AGENTRY_TRUSTED_PROXIES", "2")
 	t.Setenv("AGENTRY_DATABASE_MAX_CONNS", "24")
+	t.Setenv("AGENTRY_DATABASE_REQUIRED", "true")
 	t.Setenv("AGENTRY_NOTIFY_KIND", "smtp")
 	t.Setenv("AGENTRY_SMTP_HOST", "relay.example")
 	t.Setenv("AGENTRY_SMTP_PORT", "2525")
@@ -402,6 +403,9 @@ func TestNewEnvOverridesApply(t *testing.T) {
 	}
 	if cfg.Database.MaxConns != 24 {
 		t.Errorf("database maxConns = %d, want 24", cfg.Database.MaxConns)
+	}
+	if !cfg.Database.Required {
+		t.Error("database required = false, want true")
 	}
 	if cfg.Notify.Kind != "smtp" || cfg.SMTP.Port != 2525 || !cfg.SMTP.StartTLS {
 		t.Errorf("smtp config = %+v", cfg.SMTP)
@@ -769,6 +773,21 @@ func TestConnectorPublicClientsAreValidated(t *testing.T) {
 		}
 		if _, err := Load(path); err == nil || !strings.Contains(err.Error(), "connectors.publicClients") {
 			t.Errorf("%s: %v", name, err)
+		}
+	}
+}
+
+// Only the dev environment may start without its database, and only when it is
+// not required there.
+func TestDatabaseRequired(t *testing.T) {
+	for _, tc := range []struct {
+		env      string
+		required bool
+		want     bool
+	}{{"dev", false, false}, {"dev", true, true}, {"staging", false, true}, {"prod", false, true}} {
+		c := Config{Env: tc.env, Database: Database{Required: tc.required}}
+		if got := c.DatabaseRequired(); got != tc.want {
+			t.Errorf("env %s, required %v: DatabaseRequired() = %v, want %v", tc.env, tc.required, got, tc.want)
 		}
 	}
 }

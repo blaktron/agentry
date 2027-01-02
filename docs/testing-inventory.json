@@ -2482,7 +2482,8 @@
             "TestSignInOIDCFromEnv",
             "TestJudgeBaseURLIsHTTPSWhereAKeyIsSent",
             "TestConnectorPublicClients",
-            "TestConnectorPublicClientsAreValidated"
+            "TestConnectorPublicClientsAreValidated",
+            "TestDatabaseRequired"
           ],
           "fuzz": [],
           "benchmarks": [],
@@ -5445,6 +5446,18 @@
             "source/file contract",
             "real-time wait",
             "explicit skip"
+          ]
+        },
+        {
+          "path": "pkg/extension/agentryd_database_test.go",
+          "tests": [
+            "TestADevServerGoesOnWithoutItsDatabaseUnlessItIsRequired"
+          ],
+          "fuzz": [],
+          "benchmarks": [],
+          "fixtureEntryPoint": false,
+          "dependencyHints": [
+            "source/file contract"
           ]
         },
         {

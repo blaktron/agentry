@@ -1,3 +1,0 @@
-GET /mcp-servers/scan added the new `not_affected` enum value to the `status` response property for the response status `200`
-POST /orgs/{org}/webhooks request property `events/items` was restricted to a list of enum values
-PATCH /orgs/{org}/webhooks/{id} request property `events/items` was restricted to a list of enum values
