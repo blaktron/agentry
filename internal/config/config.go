@@ -127,7 +127,17 @@ type Database struct {
 	// URL's pool_max_conns, and without that to the driver: the number of
 	// CPUs, and at least 4.
 	MaxConns int `yaml:"maxConns"`
+	// Required ends a process in the dev environment that cannot reach its
+	// database when it starts. Without it such a process goes on without one
+	// and never tries again, which suits a person who starts the server
+	// first and is wrong where something restarts a process that ends. Every
+	// other environment requires the database whatever this says.
+	Required bool `yaml:"required"`
 }
+
+// DatabaseRequired says whether a process that cannot reach its database when
+// it starts must end.
+func (c Config) DatabaseRequired() bool { return c.Env != "dev" || c.Database.Required }
 
 // Storage selects the archive/evidence object store: local FS (self-host,
 // dev) or S3 (SaaS).
@@ -856,6 +866,9 @@ func applyEnv(c *Config) error {
 		return err
 	}
 	if err := boolean("AGENTRY_DATABASE_MIGRATE_ON_START", &c.Database.MigrateOnStart); err != nil {
+		return err
+	}
+	if err := boolean("AGENTRY_DATABASE_REQUIRED", &c.Database.Required); err != nil {
 		return err
 	}
 	if err := integer("AGENTRY_DATABASE_MAX_CONNS", &c.Database.MaxConns); err != nil {

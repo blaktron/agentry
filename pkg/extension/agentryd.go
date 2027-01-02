@@ -162,18 +162,20 @@ func RunWith(ctx context.Context, cfgPath, role string, opts Options, exts ...Ex
 	ctx, stop := signal.NotifyContext(ctx, os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
-	// Database: required for prod roles; the api role tolerates absence in
-	// dev so `agentryd api` works before `make db-up` (readyz reports it).
+	// Database: required, except in dev, where the api role tolerates its
+	// absence so `agentryd api` works before `make db-up` (readyz reports it)
+	// unless database.required says otherwise.
+	needDB := cfg.DatabaseRequired()
 	var st *store.Store
 	if cfg.Database.MigrateOnStart {
 		if err := store.Migrate(ctx, cfg.Database.URL); err != nil {
-			if cfg.Env == "dev" {
+			if !needDB {
 				log.Warn("migrations skipped (database unreachable in dev)", "err", err)
 			} else {
 				return fmt.Errorf("migrate on start: %w", err)
 			}
 		} else if err := migrateExtensions(ctx, cfg.Database.URL, exts); err != nil {
-			if cfg.Env == "dev" {
+			if !needDB {
 				log.Warn("extension migrations skipped", "err", err)
 			} else {
 				return fmt.Errorf("extension migrations on start: %w", err)
@@ -182,7 +184,7 @@ func RunWith(ctx context.Context, cfgPath, role string, opts Options, exts ...Ex
 	}
 	st, err = store.ConnectMax(ctx, cfg.Database.URL, int32(cfg.Database.MaxConns)) //nolint:gosec // bounded by config.Validate
 	if err != nil {
-		if cfg.Env == "dev" {
+		if !needDB {
 			log.Warn("running without database (dev only)", "err", err)
 			st = nil
 		} else {
