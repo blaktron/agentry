@@ -530,6 +530,12 @@ replicas side by side, and other applications may share the server. The sum
 must stay below the server's `max_connections` (`SHOW max_connections;`), with
 a few left over for you.
 
+A process that cannot reach its database when it starts ends, so that whatever
+runs it can start it again. With `env: dev` it goes on without one instead and
+never tries again, so the server can be started before the database on a
+laptop. Where something restarts a process that ends, Kubernetes for one, set
+`database.required` (`AGENTRY_DATABASE_REQUIRED=true`) in such an environment.
+
 ### Object storage and KMS signing
 
 `storage.kind: local` keeps release archives on disk under `storage.localDir`.
